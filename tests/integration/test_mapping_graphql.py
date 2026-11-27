@@ -34,7 +34,9 @@ def _settings() -> Settings:
 
 def _context(roles: tuple[str, ...] = ("OPERATOR",)) -> GraphQLContext:
     container = build_container(_settings())
-    return GraphQLContext(container=container, tenant_id="tnt_demo", roles=roles)
+    return GraphQLContext(
+        container=container, tenant_id="tnt_demo", roles=roles, username="test-operator"
+    )
 
 
 def test_operator_role_is_required() -> None:

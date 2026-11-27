@@ -21,6 +21,7 @@ class GraphQLContext(BaseContext):
     container: Container
     tenant_id: str
     roles: tuple[str, ...]
+    username: str
 
     def require_role(self, role: str) -> None:
         if role not in self.roles:

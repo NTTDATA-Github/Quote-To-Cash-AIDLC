@@ -70,4 +70,8 @@ class KeycloakIdentityProvider:
             log.info("token rejected: no tenant_id claim (sub=%s)", claims.get("sub"))
             return None
         roles = tuple(claims.get("roles", []))
-        return Principal(tenant_id=tenant_id, roles=roles)
+        # preferred_username is Keycloak's default OIDC "profile" scope claim - present
+        # without needing a custom protocol mapper, unlike tenant_id/roles. sub (always
+        # present) is the fallback, never tenant_id - see Principal.username.
+        username = claims.get("preferred_username") or claims["sub"]
+        return Principal(tenant_id=tenant_id, roles=roles, username=username)

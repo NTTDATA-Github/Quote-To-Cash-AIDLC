@@ -18,6 +18,10 @@ if TYPE_CHECKING:
 class Principal:
     tenant_id: str
     roles: tuple[str, ...]
+    # The actual signed-in human (Keycloak/Entra's preferred_username, falling back to
+    # `sub`) - never tenant_id. An audit trail that attributes every action to a tenant
+    # instead of the operator who clicked is worse than having no audit trail at all.
+    username: str
 
 
 class IdentityProvider(Protocol):
@@ -38,4 +42,5 @@ class HeaderStubIdentityProvider:
     def authenticate(self, headers: Mapping[str, str]) -> Principal | None:
         tenant = headers.get("x-tenant-id", "tnt_demo")
         roles = tuple(r for r in headers.get("x-roles", "").split(",") if r)
-        return Principal(tenant_id=tenant, roles=roles)
+        username = headers.get("x-username", tenant)
+        return Principal(tenant_id=tenant, roles=roles, username=username)

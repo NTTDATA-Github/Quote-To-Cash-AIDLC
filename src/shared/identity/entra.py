@@ -71,4 +71,8 @@ class EntraIdentityProvider:
             )
             return None
         roles = tuple(claims.get("roles", []))
-        return Principal(tenant_id=tenant_id, roles=roles)
+        # preferred_username/name aren't guaranteed on an Entra access token depending on
+        # what's requested; sub (always present) is the fallback, never tenant_id - see
+        # Principal.username.
+        username = claims.get("preferred_username") or claims.get("name") or claims["sub"]
+        return Principal(tenant_id=tenant_id, roles=roles, username=username)

@@ -64,6 +64,21 @@ def test_valid_token_is_accepted() -> None:
     assert principal.roles == ("OPERATOR",)
 
 
+def test_username_comes_from_preferred_username() -> None:
+    principal = _provider().authenticate(_headers(_token(preferred_username="operator1")))
+    assert principal is not None
+    assert principal.username == "operator1"
+
+
+def test_username_falls_back_to_sub_when_preferred_username_is_absent() -> None:
+    """Never falls back to tenant_id - an audit trail misattributing every action to a
+    tenant instead of the person who acted would be worse than no trail at all."""
+    principal = _provider().authenticate(_headers(_token()))
+    assert principal is not None
+    assert principal.username == "user-123"
+    assert principal.username != principal.tenant_id
+
+
 def test_missing_authorization_header_is_rejected() -> None:
     assert _provider().authenticate({}) is None
 

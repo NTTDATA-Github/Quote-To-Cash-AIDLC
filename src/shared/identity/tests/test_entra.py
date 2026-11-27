@@ -69,6 +69,22 @@ def test_valid_token_is_accepted() -> None:
     assert principal.roles == ("OPERATOR",)
 
 
+def test_username_comes_from_preferred_username_when_present() -> None:
+    principal = _provider().authenticate(_headers(_token(preferred_username="operator1")))
+    assert principal is not None
+    assert principal.username == "operator1"
+
+
+def test_username_falls_back_to_name_then_sub() -> None:
+    principal = _provider().authenticate(_headers(_token(name="Operator One")))
+    assert principal is not None
+    assert principal.username == "Operator One"
+
+    principal = _provider().authenticate(_headers(_token()))
+    assert principal is not None
+    assert principal.username == "user-123"
+
+
 def test_missing_authorization_header_is_rejected() -> None:
     assert _provider().authenticate({}) is None
 

@@ -42,7 +42,12 @@ async def _build_context(request: Request) -> GraphQLContext:
         # starts, so an invalid/expired/missing token is a clean 401, not a GraphQL
         # response with a partial/empty result a caller could mistake for "no data".
         raise HTTPException(status_code=401, detail="missing or invalid credentials")
-    return GraphQLContext(container=container, tenant_id=principal.tenant_id, roles=principal.roles)
+    return GraphQLContext(
+        container=container,
+        tenant_id=principal.tenant_id,
+        roles=principal.roles,
+        username=principal.username,
+    )
 
 
 def create_app() -> FastAPI:
