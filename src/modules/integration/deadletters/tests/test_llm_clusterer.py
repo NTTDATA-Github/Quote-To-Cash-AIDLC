@@ -100,6 +100,37 @@ def test_a_client_that_always_raises_falls_back_to_rule_clusters(
     assert clusters[0].verdict_source == "RULE"
 
 
+def test_a_failed_call_is_not_cached_and_is_retried_next_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A transient provider failure must never pin a batch to the rule fallback - the
+    very next call for the same batch has to try the model again."""
+    monkeypatch.setattr("src.shared.llm.client.time.sleep", lambda _seconds: None)
+
+    class _FailsThreeTimesThenSucceeds:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def ask(self, system: str, user: str, max_tokens: int = 0) -> str:
+            self.calls += 1
+            if self.calls <= 3:  # retry_with_backoff's max_attempts for one cluster() call
+                raise RuntimeError("provider down")
+            return json.dumps(
+                {"clusters": [{"label": "x", "verdict": "SAFE_TO_RESEND", "ids": ["a"]}]}
+            )
+
+    client = _FailsThreeTimesThenSucceeds()
+    clusterer = LlmDeadLetterClusterer(lambda: client)
+
+    first = clusterer.cluster([_dl("a")])
+    assert first[0].verdict_source == "RULE"
+    assert client.calls == 3
+
+    second = clusterer.cluster([_dl("a")])
+    assert second[0].verdict_source == "AI"
+    assert client.calls == 4
+
+
 def test_empty_input_short_circuits_without_calling_the_client() -> None:
     client = _Client("irrelevant")
     assert LlmDeadLetterClusterer(lambda: client).cluster([]) == []

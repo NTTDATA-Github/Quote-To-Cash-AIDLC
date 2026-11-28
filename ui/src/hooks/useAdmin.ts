@@ -42,6 +42,17 @@ import {
   type Reseller,
   type NotificationDelivery,
   type OperatorOrder,
+  DEAD_LETTERS_QUERY,
+  DEAD_LETTER_CLUSTERS_QUERY,
+  DEAD_LETTER_AI_CLUSTERS_QUERY,
+  DEAD_LETTER_HISTORY_QUERY,
+  RESEND_DEAD_LETTERS_MUTATION,
+  PURGE_DEAD_LETTERS_MUTATION,
+  type DeadLetter,
+  type DeadLetterCluster,
+  type DeadLetterActionOutcome,
+  type ResendPurgeRecord,
+  type ClusterVerdict,
 } from "../api/queries/admin";
 import type { AuthConfigInput, ProbeSample } from "../api/queries/mapping";
 import { useAuth } from "../auth/AuthContext";
@@ -477,5 +488,106 @@ export function useCreateSubsidiary() {
       notify("Subsidiary created.");
     },
     onError: (err) => notify((err as Error).message, "danger"),
+  });
+}
+
+// Live Service Bus state — the queue itself, polled, not stored history.
+export function useDeadLetters() {
+  const { idToken, isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ["deadLetters"],
+    queryFn: () =>
+      graphqlRequest<{ deadLetters: DeadLetter[] }>("operator", DEAD_LETTERS_QUERY, {}, idToken).then(
+        (d) => d.deadLetters,
+      ),
+    enabled: isAuthenticated,
+    refetchInterval: LIVE_REFETCH_MS,
+  });
+}
+
+// Rule-based grouping — always fast, the one the page loads first.
+export function useDeadLetterClusters() {
+  const { idToken, isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ["deadLetterClusters"],
+    queryFn: () =>
+      graphqlRequest<{ deadLetterClusters: DeadLetterCluster[] }>(
+        "operator",
+        DEAD_LETTER_CLUSTERS_QUERY,
+        {},
+        idToken,
+      ).then((d) => d.deadLetterClusters),
+    enabled: isAuthenticated,
+    refetchInterval: LIVE_REFETCH_MS,
+  });
+}
+
+// AI grouping — only asked for once the operator opts in (can be slow; never blocks the
+// rule-based clusters above).
+export function useDeadLetterAiClusters(enabled: boolean) {
+  const { idToken, isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ["deadLetterAiClusters"],
+    queryFn: () =>
+      graphqlRequest<{ deadLetterAiClusters: DeadLetterCluster[] }>(
+        "operator",
+        DEAD_LETTER_AI_CLUSTERS_QUERY,
+        {},
+        idToken,
+      ).then((d) => d.deadLetterAiClusters),
+    enabled: isAuthenticated && enabled,
+    staleTime: 60_000,
+  });
+}
+
+export function useDeadLetterHistory() {
+  const { idToken, isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ["deadLetterHistory"],
+    queryFn: () =>
+      graphqlRequest<{ deadLetterHistory: ResendPurgeRecord[] }>(
+        "operator",
+        DEAD_LETTER_HISTORY_QUERY,
+        {},
+        idToken,
+      ).then((d) => d.deadLetterHistory),
+    enabled: isAuthenticated,
+  });
+}
+
+function invalidateDeadLetterQueries(queryClient: ReturnType<typeof useQueryClient>) {
+  queryClient.invalidateQueries({ queryKey: ["deadLetters"] });
+  queryClient.invalidateQueries({ queryKey: ["deadLetterClusters"] });
+  queryClient.invalidateQueries({ queryKey: ["deadLetterAiClusters"] });
+  queryClient.invalidateQueries({ queryKey: ["deadLetterHistory"] });
+}
+
+export function useResendDeadLetters() {
+  const { idToken } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { ids: string[]; verdictAtTime?: ClusterVerdict | null; bulk?: boolean }) =>
+      graphqlRequest<{ resendDeadLetters: DeadLetterActionOutcome[] }, typeof input>(
+        "operator",
+        RESEND_DEAD_LETTERS_MUTATION,
+        input,
+        idToken,
+      ).then((d) => d.resendDeadLetters),
+    onSuccess: () => invalidateDeadLetterQueries(queryClient),
+  });
+}
+
+export function usePurgeDeadLetters() {
+  const { idToken } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { ids: string[]; verdictAtTime?: ClusterVerdict | null; bulk?: boolean }) =>
+      graphqlRequest<{ purgeDeadLetters: DeadLetterActionOutcome[] }, typeof input>(
+        "operator",
+        PURGE_DEAD_LETTERS_MUTATION,
+        input,
+        idToken,
+      ).then((d) => d.purgeDeadLetters),
+    onSuccess: () => invalidateDeadLetterQueries(queryClient),
   });
 }

@@ -412,3 +412,95 @@ export const NOTIFICATIONS_QUERY = /* GraphQL */ `
     }
   }
 `;
+
+// A message Service Bus gave up delivering. Read live, not stored — there is no history
+// for one beyond what's currently stuck.
+export interface DeadLetter {
+  id: string;
+  source: string;
+  eventId: string;
+  eventType: string;
+  streamId: string;
+  reason: string;
+  description: string | null;
+  deliveryCount: number;
+  enqueuedAt: string;
+  deadLetteredAt: string;
+}
+
+export type ClusterVerdict = "SAFE_TO_RESEND" | "NEEDS_HUMAN" | "PURGE";
+
+export interface DeadLetterCluster {
+  clusterId: string;
+  label: string;
+  verdict: ClusterVerdict;
+  memberIds: string[];
+  verdictSource: "RULE" | "AI";
+}
+
+export interface DeadLetterActionOutcome {
+  deadLetterId: string;
+  status: "RESENT" | "PURGED" | "NOT_FOUND" | "FAILED";
+  error: string | null;
+}
+
+export interface ResendPurgeRecord {
+  recordId: string;
+  deadLetterId: string;
+  source: string;
+  eventType: string;
+  action: "RESENT" | "PURGED";
+  performedBy: string;
+  performedAt: string;
+  verdictAtTime: ClusterVerdict | null;
+  bulk: boolean;
+}
+
+const DEAD_LETTER_FIELDS = `
+  id source eventId eventType streamId reason description deliveryCount enqueuedAt deadLetteredAt
+`;
+const DEAD_LETTER_CLUSTER_FIELDS = `clusterId label verdict memberIds verdictSource`;
+
+export const DEAD_LETTERS_QUERY = /* GraphQL */ `
+  query DeadLetters {
+    deadLetters { ${DEAD_LETTER_FIELDS} }
+  }
+`;
+
+export const DEAD_LETTER_CLUSTERS_QUERY = /* GraphQL */ `
+  query DeadLetterClusters {
+    deadLetterClusters { ${DEAD_LETTER_CLUSTER_FIELDS} }
+  }
+`;
+
+// Slower, lazier, and smarter than deadLetterClusters — groups by likely meaning, not
+// exact string match. Asked for only when the operator opts in.
+export const DEAD_LETTER_AI_CLUSTERS_QUERY = /* GraphQL */ `
+  query DeadLetterAiClusters {
+    deadLetterAiClusters { ${DEAD_LETTER_CLUSTER_FIELDS} }
+  }
+`;
+
+export const DEAD_LETTER_HISTORY_QUERY = /* GraphQL */ `
+  query DeadLetterHistory {
+    deadLetterHistory {
+      recordId deadLetterId source eventType action performedBy performedAt verdictAtTime bulk
+    }
+  }
+`;
+
+export const RESEND_DEAD_LETTERS_MUTATION = /* GraphQL */ `
+  mutation ResendDeadLetters($ids: [String!]!, $verdictAtTime: String, $bulk: Boolean) {
+    resendDeadLetters(ids: $ids, verdictAtTime: $verdictAtTime, bulk: $bulk) {
+      deadLetterId status error
+    }
+  }
+`;
+
+export const PURGE_DEAD_LETTERS_MUTATION = /* GraphQL */ `
+  mutation PurgeDeadLetters($ids: [String!]!, $verdictAtTime: String, $bulk: Boolean) {
+    purgeDeadLetters(ids: $ids, verdictAtTime: $verdictAtTime, bulk: $bulk) {
+      deadLetterId status error
+    }
+  }
+`;
