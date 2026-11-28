@@ -39,6 +39,10 @@ from src.modules.integration.conflicts.infrastructure.postgres import (
     PostgresSeverityRuleRepository,
 )
 from src.modules.integration.deadletters.application.service import DeadLetterService
+from src.modules.integration.deadletters.infrastructure.llm_clusterer import (
+    LlmDeadLetterClusterer,
+    UnavailableDeadLetterClusterer,
+)
 from src.modules.integration.deadletters.infrastructure.memory import (
     InMemoryDeadLetterQueue,
     InMemoryResendPurgeHistory,
@@ -172,6 +176,7 @@ if TYPE_CHECKING:
         CauseClassifier,
         ConflictExplainer,
     )
+    from src.modules.integration.deadletters.application.ports import DeadLetterClusterer
     from src.modules.integration.mapping.application.ports import (
         LlmClient,
         MappingJobRepository,
@@ -220,6 +225,15 @@ def _cause_classifier(settings: Settings, secrets: SecretStore) -> CauseClassifi
     if not (settings.llm_provider or settings.mapping_llm_provider):
         return UnavailableCauseClassifier()
     return LlmCauseClassifier(lambda: _llm_client(settings, secrets))
+
+
+def _dead_letter_clusterer(settings: Settings, secrets: SecretStore) -> DeadLetterClusterer:
+    """Same provider rule as the other AI features: none configured falls back to the
+    rule-based clusterer, not an error - unlike the conflict summaries, clustering always
+    has a legitimate non-AI answer."""
+    if not (settings.llm_provider or settings.mapping_llm_provider):
+        return UnavailableDeadLetterClusterer()
+    return LlmDeadLetterClusterer(lambda: _llm_client(settings, secrets))
 
 
 class OrderConflictRecorder:
@@ -546,7 +560,11 @@ def _build_memory_container(settings: Settings) -> Container:
     dead_letter_queue = InMemoryDeadLetterQueue()
     if settings.demo_seed_dead_letters:
         dead_letter_queue.seed_demo()
-    dead_letters = DeadLetterService(dead_letter_queue, InMemoryResendPurgeHistory())
+    dead_letters = DeadLetterService(
+        dead_letter_queue,
+        InMemoryResendPurgeHistory(),
+        ai_clusterer=_dead_letter_clusterer(settings, secrets),
+    )
     delivery = DeliveryHandler(
         connections=ConnectionsResolver(connections, secrets),
         orders_read=OrderReaderAdapter(projections, TenancyCustomerDirectory(bindings)),
@@ -813,7 +831,9 @@ def _build_postgres_container(settings: Settings) -> Container:
     # StubDeadLetterQueue until the real Service Bus adapter exists (slice 4) - the
     # audit trail (PostgresResendPurgeHistory) is real now; the queue it acts on isn't yet.
     dead_letters = DeadLetterService(
-        StubDeadLetterQueue(), PostgresResendPurgeHistory(session_factory)
+        StubDeadLetterQueue(),
+        PostgresResendPurgeHistory(session_factory),
+        ai_clusterer=_dead_letter_clusterer(settings, secrets),
     )
     delivery = DeliveryHandler(
         connections=connections_resolver,

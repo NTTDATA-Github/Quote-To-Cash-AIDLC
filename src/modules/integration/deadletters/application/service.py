@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from ..domain.models import ClusterVerdict, DeadLetter, DeadLetterCluster
-    from .ports import DeadLetterQueue, ResendPurgeHistoryRepository
+    from .ports import DeadLetterClusterer, DeadLetterQueue, ResendPurgeHistoryRepository
 
 
 class DeadLetterService:
@@ -35,19 +35,32 @@ class DeadLetterService:
         self,
         queue: DeadLetterQueue,
         history: ResendPurgeHistoryRepository,
+        ai_clusterer: DeadLetterClusterer | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._queue = queue
         self._history = history
+        self._ai_clusterer = ai_clusterer
         self._clock = clock
 
     def list_dead_letters(self) -> list[DeadLetter]:
         return self._queue.list_dead_letters()
 
     def clusters(self) -> list[DeadLetterCluster]:
-        """Rule-based only today (see domain/clustering.py). An AI triage field is a
-        separate, lazily-loaded thing (slice 3) — never blocks this list."""
+        """Rule-based, always fast, never calls a model — the one every page load uses
+        (see ADR-0024: cheap things run on the read path, not anything that can call a
+        model)."""
         return cluster_by_rule(self.list_dead_letters())
+
+    def ai_clusters(self) -> list[DeadLetterCluster]:
+        """Separate and lazy, like conflictExplanation - the caller (a GraphQL field the
+        UI asks for after the page's first paint, not during it) opts into the possible
+        model latency. Falls back to the same rule-based clusters on any failure, so this
+        never has a "no AI" error case to show."""
+        dead_letters = self.list_dead_letters()
+        if self._ai_clusterer is None:
+            return cluster_by_rule(dead_letters)
+        return self._ai_clusterer.cluster(dead_letters)
 
     def history(self, limit: int = 100) -> list[ResendPurgeRecord]:
         return self._history.list_recent(limit)

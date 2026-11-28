@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from ..domain.models import DeadLetter, ResendPurgeRecord
+    from ..domain.models import DeadLetter, DeadLetterCluster, ResendPurgeRecord
 
 
 class DeadLetterQueue(Protocol):
@@ -30,3 +30,11 @@ class DeadLetterQueue(Protocol):
 class ResendPurgeHistoryRepository(Protocol):
     def add(self, record: ResendPurgeRecord) -> None: ...
     def list_recent(self, limit: int = 100) -> list[ResendPurgeRecord]: ...
+
+
+class DeadLetterClusterer(Protocol):
+    """Groups dead letters by likely shared root cause. Never raises - on any failure
+    (no provider configured, a provider error, an answer that doesn't validate), falls
+    back to the rule-based clusterer for the whole batch (see domain/clustering.py)."""
+
+    def cluster(self, dead_letters: list[DeadLetter]) -> list[DeadLetterCluster]: ...

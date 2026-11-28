@@ -492,6 +492,18 @@ class Query:
         return [_cluster_to_gql(c) for c in ctx.container.dead_letters.clusters()]
 
     @strawberry.field
+    def dead_letter_ai_clusters(
+        self, info: Info[GraphQLContext, None]
+    ) -> list[DeadLetterClusterType]:
+        """Same shape as deadLetterClusters, but groups by likely meaning, not exact
+        string match - a separate, lazy field the UI asks for after first paint, exactly
+        like conflictExplanation. Falls back to the rule-based clusters on any failure or
+        when no provider is configured; never an error to the operator."""
+        ctx = info.context
+        ctx.require_role("OPERATOR")
+        return [_cluster_to_gql(c) for c in ctx.container.dead_letters.ai_clusters()]
+
+    @strawberry.field
     def dead_letter_history(
         self, info: Info[GraphQLContext, None], limit: int = 100
     ) -> list[ResendPurgeRecordType]:
