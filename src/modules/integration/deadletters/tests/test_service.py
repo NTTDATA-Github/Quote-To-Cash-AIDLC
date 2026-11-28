@@ -2,11 +2,14 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
+
 from src.modules.integration.deadletters.application.service import DeadLetterService
-from src.modules.integration.deadletters.domain.models import ActionStatus
+from src.modules.integration.deadletters.domain.models import ActionStatus, DeadLetterNotFound
 from src.modules.integration.deadletters.infrastructure.memory import (
     InMemoryDeadLetterQueue,
     InMemoryResendPurgeHistory,
+    StubDeadLetterQueue,
 )
 
 NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
@@ -132,3 +135,24 @@ def test_resend_with_no_verdict_context_records_none() -> None:
     service.resend([one_id], performed_by="operator1")
 
     assert service.history()[0].verdict_at_time is None
+
+
+def test_stub_queue_is_always_empty_and_never_finds_anything_to_act_on() -> None:
+    """The postgres profile's placeholder until the real Service Bus adapter exists
+    (slice 4) - must never silently pretend to succeed."""
+    queue = StubDeadLetterQueue()
+    assert queue.list_dead_letters() == []
+
+    with pytest.raises(DeadLetterNotFound):
+        queue.resend("anything")
+    with pytest.raises(DeadLetterNotFound):
+        queue.purge("anything")
+
+
+def test_service_over_the_stub_queue_reports_not_found_not_an_error() -> None:
+    service = DeadLetterService(StubDeadLetterQueue(), InMemoryResendPurgeHistory())
+
+    outcomes = service.resend(["anything"], performed_by="operator1")
+
+    assert outcomes[0].status is ActionStatus.NOT_FOUND
+    assert service.history() == []

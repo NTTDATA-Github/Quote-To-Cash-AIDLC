@@ -98,6 +98,10 @@ class Settings:
     # Demo only: ERP customer ids whose orders the stub ERP rejects, so conflicts can be seen.
     # Empty in every real environment.
     demo_reject_erp_customers: frozenset[str]
+    # Demo only: seeds the in-memory dead-letter queue with realistic bursts, so the
+    # dead-letter viewer has something to cluster and act on locally. Nothing dead-letters
+    # on its own in the memory profile - there's no real transport retry to exhaust.
+    demo_seed_dead_letters: bool
 
 
 def _parse_worker_roles(raw: str) -> frozenset[str]:
@@ -121,6 +125,7 @@ def get_settings() -> Settings:
             for c in os.environ.get("DEMO_REJECT_ERP_CUSTOMERS", "").split(",")
             if c.strip()
         ),
+        demo_seed_dead_letters=os.environ.get("DEMO_SEED_DEAD_LETTERS", "false").lower() == "true",
         database_url=os.environ.get(
             "DATABASE_URL", "postgresql+psycopg2://portal:portal@localhost:5432/portal"
         ),

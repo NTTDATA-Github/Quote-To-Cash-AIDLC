@@ -38,6 +38,15 @@ from src.modules.integration.conflicts.infrastructure.postgres import (
     PostgresConflictRepository,
     PostgresSeverityRuleRepository,
 )
+from src.modules.integration.deadletters.application.service import DeadLetterService
+from src.modules.integration.deadletters.infrastructure.memory import (
+    InMemoryDeadLetterQueue,
+    InMemoryResendPurgeHistory,
+    StubDeadLetterQueue,
+)
+from src.modules.integration.deadletters.infrastructure.postgres import (
+    PostgresResendPurgeHistory,
+)
 from src.modules.integration.erp.application.delivery import DeliveryHandler
 from src.modules.integration.erp.application.ports import (
     ErpAdapter,
@@ -351,6 +360,10 @@ class Container:
     # Order conflicts: failed or rejected deliveries awaiting an operator (view-only for now).
     conflicts: ConflictService
     conflict_explainer: ConflictExplainer
+    # Dead letters live in Service Bus itself (not here) - read on demand, clustered, and
+    # acted on (resend/purge). StubDeadLetterQueue in the postgres profile until the real
+    # Service Bus adapter exists.
+    dead_letters: DeadLetterService
     mapping_proposer: MappingProposer
     mapping_process_pending: Callable[[], int]
     # Suggests which record kinds/paths to pull live during onboarding (separate from
@@ -530,6 +543,10 @@ def _build_memory_container(settings: Settings) -> Container:
         rules=InMemorySeverityRules(),
         classifier=_cause_classifier(settings, secrets),
     )
+    dead_letter_queue = InMemoryDeadLetterQueue()
+    if settings.demo_seed_dead_letters:
+        dead_letter_queue.seed_demo()
+    dead_letters = DeadLetterService(dead_letter_queue, InMemoryResendPurgeHistory())
     delivery = DeliveryHandler(
         connections=ConnectionsResolver(connections, secrets),
         orders_read=OrderReaderAdapter(projections, TenancyCustomerDirectory(bindings)),
@@ -626,6 +643,7 @@ def _build_memory_container(settings: Settings) -> Container:
         mapping_service=mapping_service,
         conflicts=conflicts,
         conflict_explainer=_conflict_explainer(settings, secrets),
+        dead_letters=dead_letters,
         mapping_jobs=mapping_jobs,
         mapping_proposer=mapping_proposer,
         # memory profile has no worker — process the just-submitted job inline (offline stub)
@@ -792,6 +810,11 @@ def _build_postgres_container(settings: Settings) -> Container:
         rules=PostgresSeverityRuleRepository(session_factory),
         classifier=_cause_classifier(settings, secrets),
     )
+    # StubDeadLetterQueue until the real Service Bus adapter exists (slice 4) - the
+    # audit trail (PostgresResendPurgeHistory) is real now; the queue it acts on isn't yet.
+    dead_letters = DeadLetterService(
+        StubDeadLetterQueue(), PostgresResendPurgeHistory(session_factory)
+    )
     delivery = DeliveryHandler(
         connections=connections_resolver,
         orders_read=OrderReaderAdapter(projections, TenancyCustomerDirectory(bindings)),
@@ -933,6 +956,7 @@ def _build_postgres_container(settings: Settings) -> Container:
         mapping_service=mapping_service,
         conflicts=conflicts,
         conflict_explainer=_conflict_explainer(settings, secrets),
+        dead_letters=dead_letters,
         mapping_jobs=mapping_jobs,
         mapping_proposer=mapping_proposer,
         # the `mapping` worker role runs the LLM off the request path — not inline here

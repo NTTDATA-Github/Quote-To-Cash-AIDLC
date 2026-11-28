@@ -108,6 +108,21 @@ class InMemoryDeadLetterQueue:
         del self._items[dead_letter_id]
 
 
+class StubDeadLetterQueue:
+    """Placeholder for the postgres profile until the real Azure Service Bus adapter
+    exists (slice 4) - always empty, never a working integration. Not used by the memory
+    profile, which gets the real (in-process) `InMemoryDeadLetterQueue` above."""
+
+    def list_dead_letters(self) -> list[DeadLetter]:
+        return []
+
+    def resend(self, dead_letter_id: str) -> None:
+        raise DeadLetterNotFound(dead_letter_id)
+
+    def purge(self, dead_letter_id: str) -> None:
+        raise DeadLetterNotFound(dead_letter_id)
+
+
 class InMemoryResendPurgeHistory:
     def __init__(self) -> None:
         self._records: list[ResendPurgeRecord] = []
