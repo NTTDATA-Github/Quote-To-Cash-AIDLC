@@ -354,3 +354,60 @@ class SuggestedRequestType:
     label: str
     method: str
     path: str
+
+
+@strawberry.type
+class DeadLetterType:
+    """One Service Bus message that exhausted its delivery retries. No payload, no
+    customer/order data — deliberately thin (see domain/models.py)."""
+
+    id: str
+    source: str
+    event_id: str
+    event_type: str
+    stream_id: str
+    reason: str | None
+    description: str | None
+    delivery_count: int
+    enqueued_at: str
+    dead_lettered_at: str
+
+
+@strawberry.type
+class DeadLetterClusterType:
+    """Dead letters grouped by likely shared root cause, with a verdict. Rule-based only
+    today (verdict_source is always "RULE") — an AI triage field is separate and lazy,
+    like `conflictExplanation`, not part of this list."""
+
+    cluster_id: str
+    label: str
+    verdict: str  # SAFE_TO_RESEND | NEEDS_HUMAN | PURGE (never PURGE from the rule layer)
+    member_ids: list[str]
+    verdict_source: str
+
+
+@strawberry.type
+class DeadLetterActionOutcomeType:
+    """Result of acting on one dead-letter id. A bulk action returns one of these per id —
+    the queue can change between page load and click, so "not found" is normal, not an
+    error."""
+
+    dead_letter_id: str
+    status: str  # RESENT | PURGED | NOT_FOUND | FAILED
+    error: str | None
+
+
+@strawberry.type
+class ResendPurgeRecordType:
+    """One row of the audit trail — the thing Service Bus itself doesn't keep once a
+    message is resent or purged."""
+
+    record_id: str
+    dead_letter_id: str
+    source: str
+    event_type: str
+    action: str  # RESENT | PURGED
+    performed_by: str
+    performed_at: str
+    verdict_at_time: str | None
+    bulk: bool

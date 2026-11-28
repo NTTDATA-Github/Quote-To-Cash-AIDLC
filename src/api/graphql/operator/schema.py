@@ -30,6 +30,13 @@ from src.modules.integration.conflicts.domain.models import (
     OrderConflict,
     SeverityRule,
 )
+from src.modules.integration.deadletters.domain.models import (
+    ClusterVerdict,
+    DeadLetter,
+    DeadLetterActionOutcome,
+    DeadLetterCluster,
+    ResendPurgeRecord,
+)
 from src.modules.integration.mapping.domain.canonical_order_schema import (
     build_canonical_order_fields_csv,
 )
@@ -61,6 +68,9 @@ from .types import (
     CanonicalSchemaType,
     ConflictExplanationType,
     ConnectionType,
+    DeadLetterActionOutcomeType,
+    DeadLetterClusterType,
+    DeadLetterType,
     ErpFieldType,
     ErpRouteType,
     ErpTypeType,
@@ -76,6 +86,7 @@ from .types import (
     OrderEventType,
     ProbeSampleType,
     ResellerType,
+    ResendPurgeRecordType,
     SampleFileInput,
     SampleRequestInput,
     SeverityRuleType,
@@ -221,6 +232,53 @@ def _conflict_to_gql(conflict: OrderConflict) -> OrderConflictType:
         resolution_note=conflict.resolution_note,
         category=category,
         category_source=category_source,
+    )
+
+
+def _dead_letter_to_gql(dl: DeadLetter) -> DeadLetterType:
+    return DeadLetterType(
+        id=dl.id,
+        source=dl.source,
+        event_id=dl.event_id,
+        event_type=dl.event_type,
+        stream_id=dl.stream_id,
+        reason=dl.reason,
+        description=dl.description,
+        delivery_count=dl.delivery_count,
+        enqueued_at=dl.enqueued_at.isoformat(),
+        dead_lettered_at=dl.dead_lettered_at.isoformat(),
+    )
+
+
+def _cluster_to_gql(cluster: DeadLetterCluster) -> DeadLetterClusterType:
+    return DeadLetterClusterType(
+        cluster_id=cluster.cluster_id,
+        label=cluster.label,
+        verdict=cluster.verdict.value,
+        member_ids=list(cluster.member_ids),
+        verdict_source=cluster.verdict_source,
+    )
+
+
+def _outcome_to_gql(outcome: DeadLetterActionOutcome) -> DeadLetterActionOutcomeType:
+    return DeadLetterActionOutcomeType(
+        dead_letter_id=outcome.dead_letter_id,
+        status=outcome.status.value,
+        error=outcome.error,
+    )
+
+
+def _history_record_to_gql(record: ResendPurgeRecord) -> ResendPurgeRecordType:
+    return ResendPurgeRecordType(
+        record_id=record.record_id,
+        dead_letter_id=record.dead_letter_id,
+        source=record.source,
+        event_type=record.event_type,
+        action=record.action.value,
+        performed_by=record.performed_by,
+        performed_at=record.performed_at.isoformat(),
+        verdict_at_time=record.verdict_at_time.value if record.verdict_at_time else None,
+        bulk=record.bulk,
     )
 
 
@@ -416,6 +474,31 @@ class Query:
                 unavailable="The summary could not be written right now. Try again in a moment.",
             )
         return ConflictExplanationType(text=text, unavailable=None)
+
+    @strawberry.field
+    def dead_letters(self, info: Info[GraphQLContext, None]) -> list[DeadLetterType]:
+        """Every currently dead-lettered message, read live from Service Bus (never
+        stored here) — the full table behind Tab 2, independent of how Tab 1 groups it."""
+        ctx = info.context
+        ctx.require_role("OPERATOR")
+        return [_dead_letter_to_gql(dl) for dl in ctx.container.dead_letters.list_dead_letters()]
+
+    @strawberry.field
+    def dead_letter_clusters(self, info: Info[GraphQLContext, None]) -> list[DeadLetterClusterType]:
+        """Rule-based groupings with a verdict, recomputed on every call (see ADR-0024:
+        cheap things run on the read path, not anything that calls a model)."""
+        ctx = info.context
+        ctx.require_role("OPERATOR")
+        return [_cluster_to_gql(c) for c in ctx.container.dead_letters.clusters()]
+
+    @strawberry.field
+    def dead_letter_history(
+        self, info: Info[GraphQLContext, None], limit: int = 100
+    ) -> list[ResendPurgeRecordType]:
+        """The audit trail: what was actually resent or purged, by whom, newest first."""
+        ctx = info.context
+        ctx.require_role("OPERATOR")
+        return [_history_record_to_gql(r) for r in ctx.container.dead_letters.history(limit)]
 
     @strawberry.field
     def connections(self, info: Info[GraphQLContext, None]) -> list[ConnectionType]:
@@ -671,6 +754,47 @@ class Mutation:
         except ValueError as e:
             raise Exception(str(e)) from e
         return _rule_to_gql(rule)
+
+    @strawberry.mutation
+    def resend_dead_letters(
+        self,
+        info: Info[GraphQLContext, None],
+        ids: list[str],
+        verdict_at_time: str | None = None,
+        bulk: bool = False,
+    ) -> list[DeadLetterActionOutcomeType]:
+        """Takes the exact ids the operator saw on screen, never a cluster id — the
+        dead-letter queue is live Service Bus state that can change between a page load
+        and a click. One outcome per id; a missing or failed id is reported, not raised."""
+        ctx = info.context
+        ctx.require_role("OPERATOR")
+        outcomes = ctx.container.dead_letters.resend(
+            ids,
+            performed_by=ctx.username,
+            bulk=bulk,
+            verdict_at_time=ClusterVerdict(verdict_at_time) if verdict_at_time else None,
+        )
+        return [_outcome_to_gql(o) for o in outcomes]
+
+    @strawberry.mutation
+    def purge_dead_letters(
+        self,
+        info: Info[GraphQLContext, None],
+        ids: list[str],
+        verdict_at_time: str | None = None,
+        bulk: bool = False,
+    ) -> list[DeadLetterActionOutcomeType]:
+        """Permanent — purging discards the message. The UI must confirm with the
+        operator (stating the count) before ever calling this."""
+        ctx = info.context
+        ctx.require_role("OPERATOR")
+        outcomes = ctx.container.dead_letters.purge(
+            ids,
+            performed_by=ctx.username,
+            bulk=bulk,
+            verdict_at_time=ClusterVerdict(verdict_at_time) if verdict_at_time else None,
+        )
+        return [_outcome_to_gql(o) for o in outcomes]
 
     @strawberry.mutation
     def pause_webhook_endpoint(
