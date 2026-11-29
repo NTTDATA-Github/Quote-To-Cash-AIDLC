@@ -1,487 +1,116 @@
-# Order-to-Cash Flow: End-to-End Testing Guide
+# Order-to-Cash Integration: Testing Guide
 
-**System:** ERP & Supply Chain Order Portal  
-**Version:** 0.2.0  
-**Last Updated:** 2026-10-16
+**System:** ERP Integration & Mapping Platform
+**Last Updated:** 2026-11-30
 
-## Overview
+## What this system actually is
 
-This document describes the complete order-to-cash workflow, from reseller order submission through invoice delivery. It includes professional example organizations, testing steps, and integration points with NetSuite and external services.
+This is an **ERP integration/mapping platform**, not a reseller order-submission
+portal. There is no `createOrder` mutation and no reseller-facing API — only
+`src/api/graphql/operator` is mounted (see `src/api/app.py`). Orders are tracked once
+they exist in the connected ERP; this platform ingests their status changes, maps them
+to a canonical schema, and surfaces failures (dead letters) and data conflicts for an
+operator to resolve.
 
----
+An earlier version of this document described a reseller order-submission flow
+(`createOrder`, outbound webhook self-registration via a `/graphql/reseller` endpoint)
+that was never implemented. That content has been removed — everything below is
+verified against the real schema and real staging infrastructure.
 
-## Actors & Organizations
-
-### Resellers (Order Initiators)
-- **Tech Solutions Inc.** — Primary reseller, US-based (Texas)
-- **European Logistics Group** — EU reseller, multi-country operations
-- **Asia Pacific Distributors Ltd.** — APAC reseller, regional hub
-
-### Subsidiaries (Internal Fulfillment)
-- **Global Supply Co.** (subsidiary of Tech Solutions Inc.) — Order fulfillment
-- **Express Logistics** (subsidiary of European Logistics Group) — Shipping & delivery
-- **APAC Operations Center** (subsidiary of Asia Pacific Distributors Ltd.) — Regional processing
-
-### ERPs & External Systems
-- **NetSuite** — Primary ERP for all orders, invoicing, inventory
-- **Odoo** — Backup ERP (local testing)
-- **Order Portal** — Web UI for resellers to submit orders
-
----
-
-## Complete Order-to-Cash Flow
-
-### Phase 1: Order Creation & Submission
+## The real flow
 
 ```
-Reseller (Tech Solutions Inc.)
-    ↓
-    └─→ [Order Portal] Submit Order
-        - Product: Industrial Equipment (SKU: IND-500-A)
-        - Quantity: 50 units
-        - Delivery: Tech Solutions subsidiary "Global Supply Co."
-        - Required dates: Oct 20, 2026
-        ↓
-    └─→ [Portal API] Create Order
-        - Validate against NetSuite products
-        - Create Order aggregate (domain model)
-        - Publish: OrderSubmitted event
-        ↓
-    └─→ [Event Bus] OrderSubmitted event
-        ├─→ Order Processor (order-processing role)
-        ├─→ Order Projector (projections)
-        └─→ Webhook Dispatcher (if webhook configured)
+Operator (via operator GraphQL)
+  1. registerConnection   — register an ERP (NetSuite/Odoo), with its credentials
+  2. createSubsidiary     — a fulfillment entity
+  3. setErpRoute          — point the subsidiary at the ERP connection
+  4. createBinding        — bind a reseller/tenant to that connection
+  5. verifyBinding        — mark the binding usable
+  6. registerResellerWebhook — notification channel for that reseller (optional)
+
+ERP (NetSuite/Odoo) — order origination happens here, not in this platform
+  └─→ Order created in the ERP directly
+
+This platform — order tracking (status sync only, not creation)
+  ├─→ ReconcileSweeper (RECONCILE_INTERVAL_SECONDS) — polls the ERP, applies any
+  │     status transition for orders it already knows about
+  └─→ POST /erp/webhook/{connection_id}[/{webhook_secret}] — inbound ERP push,
+        same "already known" constraint (InboundWebhookService.handle, ingress.py)
+
+Operator visibility & remediation
+  ├─→ query { orders { orderId status } }
+  ├─→ query { deadLetters { id source eventId } } — failed event processing,
+  │     backed by the real Azure Service Bus dead-letter sub-queue
+  ├─→ mutation { resendDeadLetters(ids: [...]) } / purgeDeadLetters(ids: [...])
+  ├─→ query { orderConflicts { conflictId status } } — data conflicts needing a call
+  └─→ mutation { resolveConflict(conflictId: ..., resolution: ..., note: ...) }
 ```
 
-**Test Step 1: Submit Order via Portal**
+## Step-by-step (verified against real staging)
+
+### 1. Get an operator token
+
 ```bash
-curl -X POST https://o2c-staging-api.../graphql/reseller \
-  -H "Authorization: Bearer <reseller-token>" \
-  -d '{
-    "query": "mutation { createOrder(input: { ... }) { orderId } }"
-  }'
+curl -X POST https://o2c-staging-keycloak.../realms/o2c/protocol/openid-connect/token \
+  -d 'client_id=o2c-portal&username=operator1&password=<password>&grant_type=password'
 ```
 
-Expected: Order created, OrderSubmitted event published.
+### 2. Run the onboarding flow
 
----
-
-### Phase 2: Order Processing & ERP Sync
-
-```
-[Order Processor] (order-processing worker role)
-    ↓
-    └─→ Receive: OrderSubmitted event
-        - Extract order details
-        - Resolve ERP connection for Tech Solutions Inc.
-        - Fetch ERP customer ID for "Global Supply Co." subsidiary
-        ↓
-    └─→ [NetSuite Adapter] Send Order to NetSuite
-        - Create Sales Order in NetSuite
-        - Set customer: Global Supply Co. (subsidiary)
-        - Set delivery address: Tech Solutions warehouse (Texas)
-        - Status: Pending Approval
-        ↓
-    └─→ [NetSuite] Sales Order Created
-        - SO#: NET-2026-45892
-        - ERP Order ID: NET-2026-45892
-        ↓
-    └─→ Record delivery status: "OrderSent to ERP"
-        - Persist in Order aggregate
-```
-
-**Test Step 2: Verify ERP Sync**
 ```bash
-# Check NetSuite for new sales order
-curl -X GET https://netsuite.instance/api/v2/orders/NET-2026-45892 \
-  -H "Authorization: Bearer <netsuite-token>"
-
-# Expected: Sales Order exists with correct subsidiary mapping
+bash scripts/test_erp_flow.sh <bearer_token>
 ```
 
----
+Registers a NetSuite connection (pointed at the staging mock), creates a subsidiary,
+routes it to that connection, creates and verifies a reseller binding, and registers a
+reseller webhook. All five steps are checked for a real response, not just a 200.
 
-### Phase 3: ERP Processing & Shipment Preparation
+### 3. Get an order tracked
 
+There is currently no API to create an order directly in this platform. To test status
+sync, an order must exist in the connected ERP first:
+
+- **Odoo**: `scripts/seed_demo.py` creates a confirmed `sale.order` directly via Odoo's
+  XML-RPC API.
+- **NetSuite (mock)**: `POST /services/rest/record/v1/salesOrder` on the mock
+  (`scripts/mock_netsuite.py`).
+
+Once an order exists in the ERP, the reconcile sweeper (or an inbound webhook) picks it
+up on its next pass — it does not create a new tracked order on its own; `discover` (if
+configured) only adds already-existing ERP order ids to the sweep.
+
+### 4. Check it landed
+
+```graphql
+query { orders { orderId status } }
 ```
-[NetSuite] (ERP operations)
-    ↓
-    └─→ Sales Order Workflow
-        - Manager approval
-        - Inventory allocation
-        - Pick & pack
-        - Create shipment
-        ↓
-    └─→ [NetSuite Webhook] Ship Event Triggered
-        - Event: Shipment Created
-        - Shipment ID: SHIP-NET-89234
-        - Tracking: FEDEX-9872-XYZ
-        - Carrier: FedEx
-        ↓
-    └─→ [Portal Webhook Endpoint] POST /erp/webhook/...
-        - Validate webhook signature (HMAC-SHA256)
-        - Parse: shipment ID, tracking, carrier
-```
 
-**Test Step 3: Simulate NetSuite Shipment Webhook**
+### 5. Simulate an ERP status push directly
+
 ```bash
-# Send webhook to portal (test endpoint)
-curl -X POST https://o2c-staging-api.../erp/webhook/netsuite-connection \
-  -H "X-NetSuite-Signature: HMAC..." \
-  -d '{
-    "orderId": "NET-2026-45892",
-    "shipmentId": "SHIP-NET-89234",
-    "trackingNumber": "FEDEX-9872-XYZ",
-    "carrier": "FedEx"
-  }'
-
-# Expected: Portal updates order status to "Shipped"
+curl -X POST https://o2c-staging-api.../erp/webhook/<connection_id> \
+  -H "x-erp-signature: <HMAC-SHA256 over the raw body, using the connection's webhook secret>" \
+  -d '{"eventType": "shipment.created", "orderId": "<erp_order_id>", ...}'
 ```
 
----
+Outcomes: `ACCEPTED` (status transitioned), `NO_TRANSITION` (attributed, no mapped
+status), `UNATTRIBUTABLE` (order not yet tracked — not an error), `UNAUTHORIZED` (bad
+signature), `DUPLICATE` (already processed this delivery).
 
-### Phase 4: Reseller Notification (Key Flow)
+### 6. Dead letters and conflicts
 
+These are independent of order origination — they're populated by real event
+processing failures (dead letters, via the real Service Bus DLQ) and data conflicts
+flagged during mapping, not by any specific test step:
+
+```graphql
+query { deadLetters { id source eventId } }
+query { orderConflicts { conflictId status } }
+query { integrationHealth { timestamp errorCount totalCount } integrationHealthSource }
 ```
-[Portal] OrderStatusChanged event (Shipped)
-    ↓
-    └─→ [Webhook Dispatcher] (webhook-dispatch role)
-        ├─→ Retrieve reseller webhook config
-        │   └─→ Tech Solutions Inc. webhook endpoint:
-        │       https://tech-solutions.example.com/webhooks/shipments
-        │
-        └─→ Sign webhook payload (HMAC-SHA256)
-            - Include: order_id, shipment_id, tracking, status
-            - Include: timestamp, signature
-            ↓
-        └─→ POST to Reseller Service
-            ↓
-    └─→ [Tech Solutions Webhook Receiver]
-        ├─→ Validate signature
-        ├─→ Parse shipment details
-        ├─→ Send notification to reseller admin
-        │   └─→ Email: orders@tech-solutions.com
-        │       Subject: "Order NET-2026-45892 Shipped - Tracking: FEDEX-9872-XYZ"
-        │
-        └─→ Update internal systems
-            └─→ Integration with reseller's logistics platform
-```
-
-**Test Step 4: Configure & Test Reseller Webhooks**
-```bash
-# 1. Create webhook endpoint in portal (as reseller admin)
-curl -X POST https://o2c-staging-api.../graphql/reseller \
-  -H "Authorization: Bearer <reseller-token>" \
-  -d '{
-    "query": "mutation { 
-      createWebhookEndpoint(input: {
-        url: \"https://tech-solutions.example.com/webhooks/shipments\"
-        secret: \"webhook-secret-key\"
-        events: [\"shipment.created\", \"order.status_changed\"]
-      }) { 
-        endpointId 
-      } 
-    }"
-  }'
-
-# 2. Verify webhook delivery (check portal logs)
-curl -X GET https://o2c-staging-api.../graphql/reseller \
-  -H "Authorization: Bearer <reseller-token>" \
-  -d '{
-    "query": "{ webhookDeliveries { id status timestamp } }"
-  }'
-
-# Expected: Webhook delivered successfully to reseller service
-```
-
----
-
-### Phase 5: Invoice Delivery
-
-```
-[NetSuite] Invoice Workflow
-    ↓
-    └─→ Sales Order fulfillment complete
-        - Generate invoice
-        - Invoice ID: INV-NET-56123
-        - Amount: $245,000 USD
-        ↓
-    └─→ [NetSuite Webhook] Invoice Created
-        ├─→ Event type: invoice.created
-        ├─→ Invoice details sent to portal
-        ↓
-    └─→ [Portal] InvoiceRecorded event
-        ├─→ Persist invoice record
-        ├─→ Update order status: "Invoiced"
-        ├─→ Trigger webhook to reseller
-        │   └─→ Tech Solutions Inc. receives invoice notification
-        │
-        └─→ [Reseller Service]
-            └─→ Process invoice
-                - Update accounting system
-                - Send to finance team
-                - Email: finance@tech-solutions.com
-```
-
-**Test Step 5: Invoice Workflow**
-```bash
-# Simulate invoice webhook from NetSuite
-curl -X POST https://o2c-staging-api.../erp/webhook/netsuite-connection \
-  -H "X-NetSuite-Signature: HMAC..." \
-  -d '{
-    "orderId": "NET-2026-45892",
-    "invoiceId": "INV-NET-56123",
-    "amount": 245000,
-    "currency": "USD"
-  }'
-
-# Expected: Order marked as Invoiced, reseller notified
-```
-
----
-
-## NetSuite Adapter OpenAPI Specification
-
-### Swagger/OpenAPI YAML
-
-```yaml
-openapi: 3.1.0
-info:
-  title: NetSuite Adapter API
-  description: Order-to-Cash integration with NetSuite ERP
-  version: 1.0.0
-  contact:
-    name: Order Portal Team
-
-servers:
-  - url: https://o2c-staging-api.../erp
-    description: Production staging
-
-paths:
-  /webhook/{connection_id}:
-    post:
-      summary: NetSuite Webhook - Order/Invoice/Shipment Events
-      description: |
-        Receive events from NetSuite:
-        - Sales Order created
-        - Shipment prepared
-        - Invoice generated
-        
-        Webhook must be signed with HMAC-SHA256. 
-        Secret stored in portal, validated before processing.
-      operationId: receiveNetSuiteWebhook
-      parameters:
-        - name: connection_id
-          in: path
-          required: true
-          schema:
-            type: string
-            description: NetSuite connection ID (e.g., netsuite-prod-1)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/NetSuiteWebhookPayload'
-      responses:
-        '200':
-          description: Webhook processed successfully
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  status:
-                    type: string
-                    enum: [success, processed]
-                  eventId:
-                    type: string
-                  timestamp:
-                    type: string
-                    format: date-time
-        '400':
-          description: Invalid webhook format or signature
-        '401':
-          description: Signature validation failed
-        '422':
-          description: Validation error (unknown order, invalid data)
-
-components:
-  schemas:
-    NetSuiteWebhookPayload:
-      type: object
-      required:
-        - eventType
-        - orderId
-      properties:
-        eventType:
-          type: string
-          enum: 
-            - order.created
-            - shipment.created
-            - invoice.created
-          description: Type of NetSuite event
-        
-        orderId:
-          type: string
-          description: NetSuite Sales Order ID (e.g., NET-2026-45892)
-        
-        shipmentId:
-          type: string
-          description: NetSuite Fulfillment ID (for shipment events)
-        
-        trackingNumber:
-          type: string
-          description: Carrier tracking number (e.g., FEDEX-9872-XYZ)
-        
-        carrier:
-          type: string
-          enum:
-            - FedEx
-            - UPS
-            - DHL
-            - USPS
-          description: Shipping carrier
-        
-        invoiceId:
-          type: string
-          description: NetSuite Invoice ID (for invoice events)
-        
-        amount:
-          type: number
-          format: double
-          description: Invoice total amount
-        
-        currency:
-          type: string
-          pattern: '^[A-Z]{3}$'
-          description: ISO 4217 currency code
-        
-        timestamp:
-          type: string
-          format: date-time
-          description: Event timestamp in NetSuite
-        
-        metadata:
-          type: object
-          additionalProperties: true
-          description: Additional NetSuite data
-      
-      example:
-        eventType: shipment.created
-        orderId: NET-2026-45892
-        shipmentId: SHIP-NET-89234
-        trackingNumber: FEDEX-9872-XYZ
-        carrier: FedEx
-        timestamp: '2026-10-16T14:30:00Z'
-```
-
----
-
-## Testing Checklist
-
-### Pre-Test Setup
-- [ ] Reseller account created: "Tech Solutions Inc."
-- [ ] Subsidiary configured: "Global Supply Co."
-- [ ] NetSuite connection established
-- [ ] Webhook endpoint configured for Tech Solutions
-- [ ] Webhook secret stored securely
-
-### Core Flow Tests
-- [ ] **Test 1**: Order submission via portal ✓
-- [ ] **Test 2**: Order synced to NetSuite ✓
-- [ ] **Test 3**: Shipment webhook received & processed ✓
-- [ ] **Test 4**: Reseller webhook triggered & delivered ✓
-- [ ] **Test 5**: Invoice webhook received & processed ✓
-
-### Integration Tests
-- [ ] Webhook signature validation working
-- [ ] Order status transitions correct
-- [ ] Reseller notifications sent
-- [ ] NetSuite data consistency maintained
-- [ ] Error handling (invalid orders, signature failures)
-
-### Performance Tests
-- [ ] Webhook delivery within 2 seconds
-- [ ] Order processing within 5 seconds
-- [ ] Reseller notification within 30 seconds
-
----
-
-## Deployment Architecture
-
-```
-┌─────────────────────────────────────────┐
-│         Reseller Portal (UI)            │
-│  Tech Solutions Inc. (Tenant A)         │
-│  European Logistics (Tenant B)          │
-└──────────────────┬──────────────────────┘
-                   │
-         ┌─────────┴──────────┐
-         │                    │
-    ┌────▼────┐          ┌────▼──────┐
-    │ GraphQL │          │ HTTP/REST │
-    │ (Orders)│          │ (Webhooks)│
-    └────┬────┘          └────┬──────┘
-         │                    │
-    ┌────▼──────────────────┐ │
-    │   Portal API Service  │◄┘
-    │  (FastAPI + Strawberry)
-    └────┬──────────────────┘
-         │
-    ┌────▼──────────────────────────┐
-    │    Event Bus (Service Bus)     │
-    │  OrderSubmitted                │
-    │  OrderStatusChanged            │
-    │  InvoiceRecorded               │
-    └────┬──────────────────────────┘
-         │
-    ┌────┴─────────────────────┐
-    │                          │
-┌───▼────────┐        ┌────────▼──┐
-│ Order      │        │ Invoice &  │
-│ Processor  │        │ Delivery   │
-│ (Worker)   │        │ Handler    │
-└───┬────────┘        └────┬───────┘
-    │                      │
-    └──────────┬───────────┘
-               │
-        ┌──────▼────────────┐
-        │  NetSuite Adapter │
-        │   (Send Orders)   │
-        └──────┬────────────┘
-               │
-        ┌──────▼──────────────────┐
-        │   NetSuite ERP          │
-        │  Sales Orders           │
-        │  Shipments              │
-        │  Invoices               │
-        └──────┬──────────────────┘
-               │
-        ┌──────▼──────────────┐
-        │ NetSuite Webhooks   │
-        │ (Events back to API)│
-        └──────┬──────────────┘
-               │
-        ┌──────▼────────────────┐
-        │ Reseller Webhooks     │
-        │ (Notifications)       │
-        └──────────────────────┘
-```
-
----
 
 ## Support & Monitoring
 
-**API Health:** https://o2c-staging-api.../livez  
-**Swagger UI:** https://o2c-staging-api.../docs  
-**Metrics:** https://o2c-staging-api.../metrics
-
-**Contacts:**
-- Portal Team: portal-team@company.com
-- NetSuite Admin: netsuite-admin@company.com
-- Reseller Support: reseller-support@company.com
-
----
-
-**End of Document**
+**API Health:** `https://o2c-staging-api.../livez` (process up), `/readyz` (DB
+connectivity — the real check; `/livez` does not touch the database)
+**Swagger UI:** `https://o2c-staging-api.../docs`

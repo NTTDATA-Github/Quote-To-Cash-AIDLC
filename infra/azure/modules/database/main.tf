@@ -6,6 +6,21 @@
 # `publicly_accessible`, this is not a flag you flip later without recreating the server.
 # `public_access` here only controls the firewall rule, same lever semantics as the public_access flag in variables.tf.
 
+# var.db_password is "" on every normal apply (same pattern as modules/odoo and
+# modules/keycloak) - nobody should ever need to retype the real password once it's
+# set. Unlike Odoo, there's no pre-existing Key Vault secret to read back here on the
+# very first apply that adds this, so that one apply generates a new one via
+# random_password instead; every apply after that, the unchanged state value wins.
+resource "random_password" "db" {
+  count   = var.db_password == "" ? 1 : 0
+  length  = 24
+  special = false
+}
+
+locals {
+  db_password = var.db_password != "" ? var.db_password : random_password.db[0].result
+}
+
 resource "azurerm_postgresql_flexible_server" "main" {
   name                   = "${var.prefix}-pg"
   resource_group_name    = var.resource_group_name
@@ -15,11 +30,21 @@ resource "azurerm_postgresql_flexible_server" "main" {
   storage_mb             = var.storage_mb
   auto_grow_enabled      = true
   administrator_login    = var.db_username
-  administrator_password = var.db_password
+  administrator_password = local.db_password
   zone                   = "1"
 
   lifecycle {
     ignore_changes = [administrator_password, zone]
+  }
+}
+
+resource "azurerm_key_vault_secret" "db_password" {
+  name         = "portal-db-password"
+  key_vault_id = var.vault_id
+  value        = local.db_password
+
+  lifecycle {
+    ignore_changes = [value]
   }
 }
 

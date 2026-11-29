@@ -15,3 +15,11 @@ output "db_server_id" {
 output "db_admin_username" {
   value = azurerm_postgresql_flexible_server.odoo.administrator_login
 }
+
+# The real current password, resolved whether or not var.odoo_db_password was
+# supplied this run - modules/keycloak needs this directly (its own KC_DB_PASSWORD
+# isn't protected by any ignore_changes), not the raw, possibly-empty variable.
+output "resolved_db_password" {
+  value     = local.odoo_db_password
+  sensitive = true
+}

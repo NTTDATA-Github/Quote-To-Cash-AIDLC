@@ -61,6 +61,14 @@ resource "azurerm_container_app" "mock_netsuite" {
       percentage      = 100
     }
   }
+
+  # scripts/deploy_azure.sh rolls this image directly via `az containerapp update`
+  # (same build as api/worker, bypassing Terraform) - see modules/compute's api/worker
+  # resources for the full reasoning. mock_reseller below isn't touched by that script,
+  # so it keeps normal Terraform-managed image handling.
+  lifecycle {
+    ignore_changes = [template[0].container[0].image]
+  }
 }
 
 resource "azurerm_container_app" "mock_reseller" {

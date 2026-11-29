@@ -62,6 +62,11 @@ module "database" {
   sku_name            = var.postgres_sku_name
   storage_mb          = var.postgres_storage_mb
   public_access       = var.public_access
+  vault_id            = module.secrets.vault_id
+
+  # Mirrors modules/odoo's reasoning: the Key Vault secret write needs the "terraform"
+  # access policy module.secrets grants, not implied by referencing vault_id alone.
+  depends_on = [module.secrets]
 }
 
 module "iam" {
@@ -159,7 +164,7 @@ module "keycloak" {
   db_server_id                 = module.odoo.db_server_id
   db_fqdn                      = module.odoo.db_fqdn
   db_admin_username            = module.odoo.db_admin_username
-  db_admin_password            = var.odoo_db_password
+  db_admin_password            = module.odoo.resolved_db_password
   vault_id                     = module.secrets.vault_id
   admin_password               = var.keycloak_admin_password
 

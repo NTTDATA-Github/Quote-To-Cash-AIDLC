@@ -7,14 +7,17 @@
 # subscriptions and publishes the outbox relay). odoo gets read-only Key Vault access
 # (its db-password secret only).
 #
-# ACR, Key Vault, AND Service Bus access are NOT granted here as role assignments —
-# ACR uses admin credentials (modules/registry), Key Vault uses access policies
-# (modules/secrets), and Service Bus uses a SAS connection string
-# (modules/messaging's "worker" authorization rule). All three because granting a role
-# assignment needs `Microsoft.Authorization/roleAssignments/write`, which this sandbox's
-# signed-in principal lacks. Nothing here needs that permission anymore except the
-# optional GitHub deploy identity below. These identities' `principal_id`s are still
-# what Key Vault's access policies key off of — see outputs.tf.
+# ACR, Key Vault, Service Bus, AND Log Analytics access are NOT granted here as role
+# assignments — ACR uses admin credentials (modules/registry), Key Vault uses access
+# policies (modules/secrets), Service Bus uses a SAS connection string (modules/
+# messaging's "worker" authorization rule), and Log Analytics (the dead-letter viewer's
+# Azure Monitor correlation chart) has no non-RBAC alternative, so its "Log Analytics
+# Reader" grant is a manual one-time step in docs/deploy-azure.md instead. All of this
+# because granting a role assignment needs `Microsoft.Authorization/roleAssignments/write`,
+# which this sandbox's signed-in principal lacks. Nothing here needs that permission
+# anymore except the optional GitHub deploy identity below. These identities'
+# `principal_id`s are still what Key Vault's access policies (and the manual Log
+# Analytics grant) key off of — see outputs.tf.
 
 resource "azurerm_user_assigned_identity" "api" {
   name                = "${var.prefix}-api"

@@ -42,6 +42,21 @@ resource "azurerm_container_app" "api" {
     value = var.registry_admin_password
   }
 
+  # The dead-letter adapter (Query.deadLetters / resendDeadLetters / purgeDeadLetters)
+  # needs real Service Bus access from the api container too, not just the worker -
+  # without this, DefaultAzureCredential falls back to the api's managed identity, which
+  # has no RBAC grant on the namespace (Microsoft.Authorization/roleAssignments/write
+  # isn't available in this sandbox - see modules/iam's top comment), and every peek
+  # fails with ServiceBusAuthorizationError. list_dead_letters() catches that per
+  # subscription and logs it, so this failed completely silently - deadLetters just
+  # returned [] regardless of what was actually in the queue. Confirmed the hard way:
+  # publishing a real message that reached the DLQ still showed up as an empty list
+  # until this was added.
+  secret {
+    name  = "servicebus-connection-string"
+    value = var.servicebus_connection_string
+  }
+
   registry {
     server               = var.registry_login_server
     username             = var.registry_admin_username
@@ -90,6 +105,17 @@ resource "azurerm_container_app" "api" {
         value = local.agent_service_url
       }
 
+      # Appended at the end, not inserted among the above - `env` is a plain ordered
+      # list, so the azurerm provider diffs it by position; inserting in the middle
+      # makes every later entry look "renamed" in a plan even though nothing about it
+      # actually changed (same lesson as locals.tf's app_env list).
+      # See the secret block above - matches the worker's own
+      # AZURE_SERVICEBUS_CONNECTION_STRING wiring exactly.
+      env {
+        name        = "AZURE_SERVICEBUS_CONNECTION_STRING"
+        secret_name = "servicebus-connection-string"
+      }
+
       liveness_probe {
         transport = "HTTP"
         path      = "/livez"
@@ -113,6 +139,16 @@ resource "azurerm_container_app" "api" {
       latest_revision = true
       percentage      = 100
     }
+  }
+
+  # scripts/deploy_azure.sh rolls this image directly via `az containerapp update`,
+  # bypassing Terraform entirely - var.api_image defaults to a "bootstrap" placeholder
+  # when nothing overrides it, so a plain `terraform apply` with no -var would silently
+  # roll the real running image back to that placeholder. Ignoring it here means
+  # Terraform never touches it at all; the deploy script stays the one source of truth
+  # for what's actually running.
+  lifecycle {
+    ignore_changes = [template[0].container[0].image]
   }
 }
 
@@ -189,5 +225,11 @@ resource "azurerm_container_app" "worker" {
         value = local.agent_service_url
       }
     }
+  }
+
+  # Same reasoning as the api app above - scripts/deploy_azure.sh rolls this image
+  # directly, bypassing Terraform.
+  lifecycle {
+    ignore_changes = [template[0].container[0].image]
   }
 }

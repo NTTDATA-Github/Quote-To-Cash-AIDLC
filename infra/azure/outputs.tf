@@ -13,6 +13,21 @@ output "ui_storage_account" {
   value       = module.ui.storage_account_name
 }
 
+output "log_analytics_workspace_resource_id" {
+  description = "ARM resource id of the Log Analytics workspace - the RBAC scope for the manual 'Log Analytics Reader' grant in docs/deploy-azure.md."
+  value       = module.observability.workspace_id
+}
+
+output "api_identity_principal_id" {
+  description = "api's managed identity principal id - also needed for the manual Log Analytics Reader grant."
+  value       = module.iam.api_identity_principal_id
+}
+
+output "worker_identity_principal_id" {
+  description = "worker's managed identity principal id - also needed for the manual Log Analytics Reader grant."
+  value       = module.iam.worker_identity_principal_id
+}
+
 output "registry_login_server" {
   value = module.registry.login_server
 }

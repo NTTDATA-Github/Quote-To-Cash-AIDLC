@@ -53,16 +53,31 @@ mapping proposer. No AWS service is otherwise used.
    terraform plan -var-file=envs/staging.tfvars   # review before applying
    terraform apply -var-file=envs/staging.tfvars
    ```
-2. **Images and container apps.** Builds and pushes the api, worker and mock images to ACR,
+2. **Log Analytics Reader (one-time, needs elevated privilege).** The dead-letter viewer's
+   Azure Monitor correlation chart queries this workspace directly — unlike Key Vault/Service
+   Bus/ACR, there's no non-RBAC alternative, and granting a role needs
+   `Microsoft.Authorization/roleAssignments/write`, which the regular deploy principal doesn't
+   have (same reason the GitHub OIDC grant above is manual). Ask someone with `Owner` or `User
+   Access Administrator` on the resource group to run this once, after step 1:
+   ```bash
+   SCOPE=$(terraform output -raw log_analytics_workspace_resource_id)
+   az role assignment create --assignee "$(terraform output -raw api_identity_principal_id)" \
+     --role "Log Analytics Reader" --scope "$SCOPE"
+   az role assignment create --assignee "$(terraform output -raw worker_identity_principal_id)" \
+     --role "Log Analytics Reader" --scope "$SCOPE"
+   ```
+   Until this runs, the chart just shows "no signal" — never an error, per `IntegrationHealth`'s
+   contract.
+3. **Images and container apps.** Builds and pushes the api, worker and mock images to ACR,
    then updates the container apps to the new tag:
    ```bash
    bash scripts/deploy_azure.sh            # tags with a timestamp
    bash scripts/deploy_azure.sh <tag>      # or pass a tag
    ```
-3. **Migrations.** Run `alembic upgrade head` as described in the warning above.
-4. **Seed (staging only).** `scripts/seed_demo.py` recreates demo data. Staging has no real
+4. **Migrations.** Run `alembic upgrade head` as described in the warning above.
+5. **Seed (staging only).** `scripts/seed_demo.py` recreates demo data. Staging has no real
    customer data.
-5. **UI.** The UI is a static build served from the Azure storage account behind Front Door.
+6. **UI.** The UI is a static build served from the Azure storage account behind Front Door.
    Build it with the Azure endpoints (`VITE_GRAPHQL_URL`, `VITE_KEYCLOAK_ISSUER_URL`,
    `VITE_KEYCLOAK_CLIENT_ID`, from `terraform output` and `ui/.env.example`), then upload
    `ui/dist` to the UI storage container and purge the Front Door cache. This step isn't

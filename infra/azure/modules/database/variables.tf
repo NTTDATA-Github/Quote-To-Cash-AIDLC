@@ -34,3 +34,7 @@ variable "storage_mb" {
 variable "public_access" {
   type = bool
 }
+
+variable "vault_id" {
+  type = string
+}

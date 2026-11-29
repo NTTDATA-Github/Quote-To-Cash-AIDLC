@@ -3,6 +3,22 @@
 # Vault (var.vault_id) for its db password instead of a second vault, same "one secret
 # store, many secrets" shape of a single Key Vault.
 
+# var.odoo_db_password is "" on every normal apply - nobody should ever need to retype
+# the real password once it's set. A pre-existing Key Vault secret here (odoo-db-password)
+# turned out to be stale - recorded once at creation, never kept in sync with the real
+# password after it changed out-of-band - so unlike modules/database, this doesn't read
+# it back; it generates fresh via random_password, same as modules/keycloak's admin
+# password, and corrects the Key Vault copy to match in the same apply.
+resource "random_password" "db" {
+  count   = var.odoo_db_password == "" ? 1 : 0
+  length  = 24
+  special = false
+}
+
+locals {
+  odoo_db_password = var.odoo_db_password != "" ? var.odoo_db_password : random_password.db[0].result
+}
+
 resource "azurerm_postgresql_flexible_server" "odoo" {
   name                   = "${var.prefix}-odoo-pg"
   resource_group_name    = var.resource_group_name
@@ -11,16 +27,9 @@ resource "azurerm_postgresql_flexible_server" "odoo" {
   sku_name               = "B_Standard_B1ms"
   storage_mb             = 32768
   administrator_login    = "odoo"
-  administrator_password = var.odoo_db_password
+  administrator_password = local.odoo_db_password
 
   lifecycle {
-    # administrator_password IS ignored here (the server resource never re-applies it),
-    # but unlike before Keycloak existed, the real value now matters on every apply:
-    # var.odoo_db_password also becomes modules/keycloak's live KC_DB_PASSWORD. Always
-    # pass the real current password to `terraform apply` — a placeholder here is
-    # harmless for this resource but breaks Keycloak's DB connection (confirmed the hard
-    # way; see docs/deploy-azure.md).
-    #
     # zone: Azure auto-assigns one since none is set here. Without ignoring it,
     # Terraform tries to "correct" the drift back to unset on every apply, which the API
     # rejects unless paired with a high_availability.standby_availability_zone swap —
@@ -51,7 +60,7 @@ resource "azurerm_postgresql_flexible_server_firewall_rule" "allow_azure_service
 resource "azurerm_key_vault_secret" "db_password" {
   name         = "odoo-db-password"
   key_vault_id = var.vault_id
-  value        = var.odoo_db_password
+  value        = local.odoo_db_password
 
   lifecycle {
     ignore_changes = [value]

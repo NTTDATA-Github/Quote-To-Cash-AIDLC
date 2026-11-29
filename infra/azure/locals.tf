@@ -28,7 +28,11 @@ locals {
     { name = "DATABASE_URL", value = module.database.database_url },
     { name = "CLOUD_PROVIDER", value = "azure" },
     { name = "AZURE_SERVICEBUS_NAMESPACE", value = module.messaging.namespace_fqdn },
-    { name = "DOMAIN_TOPIC_NAME", value = module.messaging.topic_name },
+    # Matches settings.py's AZURE_SERVICEBUS_TOPIC exactly - was DOMAIN_TOPIC_NAME,
+    # which nothing in the app ever read (settings.py always fell back to its own
+    # hardcoded default instead, which happened to equal the real topic name - worked
+    # by coincidence, not because this was actually wired up).
+    { name = "AZURE_SERVICEBUS_TOPIC", value = module.messaging.topic_name },
     { name = "AZURE_KEY_VAULT_URI", value = module.secrets.vault_uri },
     { name = "ERP_ADAPTER_MODE", value = var.erp_adapter_mode },
     { name = "RECONCILE_INTERVAL_SECONDS", value = tostring(var.reconcile_interval_seconds) },
@@ -46,5 +50,19 @@ locals {
     { name = "FOUNDRY_ENDPOINT", value = module.foundry.foundry_endpoint },
     { name = "MAPPING_LLM_PROVIDER", value = "openai" },
     { name = "MAPPING_OPENAI_MODEL", value = module.foundry.deployment_name },
+    # Both appended at the end, not inserted among the above - `env` is a plain ordered
+    # list (not a map), so the azurerm provider diffs it by position; inserting in the
+    # middle makes every later entry look "renamed" in a plan even though nothing about
+    # it actually changed. Appending keeps the diff isolated to just these two adds.
+    #
+    # The worker's ServiceBusConsumerRunner uses this to dead-letter explicitly, with
+    # the real exception as the reason, on a message's last allowed attempt - must
+    # match max_delivery_count above exactly (see settings.py).
+    { name = "AZURE_SERVICEBUS_MAX_DELIVERY_COUNT", value = tostring(local.max_delivery_count) },
+    # Dead-letter viewer's Azure Monitor correlation chart (IntegrationHealth port) -
+    # the workspace GUID, not its ARM resource id (see modules/observability/outputs.tf).
+    # Querying it also needs the one-time "Log Analytics Reader" grant documented in
+    # docs/deploy-azure.md's bootstrap section - this env var alone isn't enough.
+    { name = "AZURE_LOG_ANALYTICS_WORKSPACE_ID", value = module.observability.workspace_guid },
   ]
 }
