@@ -12,7 +12,7 @@ import pytest
 
 from src.shared.eventsourcing import StoredEvent
 from src.shared.messaging.dead_letter import DeadLetterNotFound
-from src.shared.messaging.dead_letter_queue_azure import AzureServiceBusDeadLetterQueue, _parse_id
+from src.shared.messaging.dead_letter_queue_azure import AzureServiceBusDeadLetterQueue, _source_of
 from src.shared.messaging.envelope import to_json
 
 pytest.importorskip("azure.servicebus")
@@ -120,9 +120,14 @@ class _FakeClient:
         return _FakeTopicSender(self.sent)
 
 
-def test_parse_id_roundtrips_a_hyphenated_source_and_an_underscored_event_id() -> None:
+def test_source_of_reads_the_leading_hyphenated_segment() -> None:
     dead_letter_id = "order-delivery_evt_abc123_2026-11-29T10:00:00+00:00"
-    assert _parse_id(dead_letter_id) == ("order-delivery", "evt_abc123")
+    assert _source_of(dead_letter_id) == "order-delivery"
+
+
+def test_source_of_an_id_with_no_underscore_raises_not_found() -> None:
+    with pytest.raises(DeadLetterNotFound):
+        _source_of("not-a-valid-id")
 
 
 def test_list_dead_letters_peeks_and_never_completes_or_abandons() -> None:
@@ -215,6 +220,29 @@ def test_scan_abandons_non_matching_messages_before_finding_the_target() -> None
 
     assert receiver.abandoned == [other]
     assert receiver.completed == [target]
+
+
+def test_purge_disambiguates_two_dead_letters_sharing_an_event_id() -> None:
+    """A still-broken message that gets resent is dead-lettered again under the same
+    event_id, at a different enqueued_time_utc - exactly what happened against staging.
+    older is scanned first: matching by event_id alone (the bug) would match and purge
+    it immediately, even though newer's full id is the one actually asked for. Matching
+    the full id must skip older and purge only newer."""
+    older = _FakeMessage(_event(event_id="evt_dup"))
+    older.enqueued_time_utc = datetime(2026, 11, 29, 10, 0, tzinfo=UTC)
+    newer = _FakeMessage(_event(event_id="evt_dup"))
+    newer.enqueued_time_utc = datetime(2026, 11, 29, 10, 5, tzinfo=UTC)
+    receiver = _FakeDlqReceiver([older, newer])
+    client = _FakeClient(receiver)
+    queue = AzureServiceBusDeadLetterQueue(
+        "ns.servicebus.windows.net", "platform-domain-events", ["order-delivery"], client=client
+    )
+    newer_id = f"order-delivery_evt_dup_{newer.enqueued_time_utc.isoformat()}"
+
+    queue.purge(newer_id)
+
+    assert receiver.abandoned == [older]
+    assert receiver.completed == [newer]
 
 
 def test_resend_an_unknown_id_raises_not_found() -> None:

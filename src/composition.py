@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from src.modules.integration.conflicts.application.service import ConflictService
 from src.modules.integration.conflicts.infrastructure.llm_classifier import (
@@ -453,16 +453,45 @@ class Container:
     has_adapter: Callable[[str], bool]
 
 
-def _matched_lines(order: Order, items: list) -> list[dict[str, str]]:
-    """Map an ERP document's SKUs onto this order's line ids. An unknown SKU is skipped."""
-    line_for: dict[str, str] = {}
+def _matched_lines(
+    order: Order, items: list, already_allocated: dict[str, Decimal]
+) -> list[dict[str, str]]:
+    """Map an ERP document's SKUs onto this order's line ids, splitting one item's
+    quantity across order lines in line order when more than one line shares a
+    product_key (e.g. a backorder split into two lines of the same SKU - nothing
+    enforces one line per product_key, see order_service.py's `line_id=f"{order_id}_
+    {index}"`). Matching by product_key alone and always taking the first such line (the
+    previous behavior) silently misattributed every later line's shipped/invoiced
+    quantity onto the first one instead - confirmed as a real risk, not hypothetical, by
+    a repo-wide audit for this bug shape. `already_allocated` (the order's own
+    `shipped_qty_by_line`/`invoiced_qty_by_line`, matching which sync is calling this)
+    accounts for quantity a *previous* ERP document already placed on a line, so a line
+    already full is skipped here too, not just within one call. An unknown SKU is
+    skipped; quantity left over once every matching line's own ordered quantity is
+    exhausted lands on the last line rather than being dropped."""
+    queues: dict[str, list[list[Any]]] = {}
     for line in order.lines:
-        line_for.setdefault(line.product_key, line.line_id)
-    return [
-        {"line_id": line_for[item.product_key], "quantity": item.quantity}
-        for item in items
-        if item.product_key in line_for
-    ]
+        remaining = line.quantity - already_allocated.get(line.line_id, Decimal(0))
+        if remaining > 0:
+            queues.setdefault(line.product_key, []).append([line.line_id, remaining])
+
+    matched: list[dict[str, str]] = []
+    for item in items:
+        queue = queues.get(item.product_key)
+        if not queue:
+            continue
+        remaining_qty = Decimal(item.quantity)
+        while queue and remaining_qty > 0:
+            line_id, capacity = queue[0]
+            take = min(remaining_qty, capacity) if len(queue) > 1 else remaining_qty
+            matched.append({"line_id": line_id, "quantity": str(take)})
+            remaining_qty -= take
+            capacity -= take
+            if capacity <= 0 or len(queue) == 1:
+                queue.pop(0)
+            else:
+                queue[0][1] = capacity
+    return matched
 
 
 def _erp_shipment_sync(orders: EventSourcedRepository[Order], shipments: ShipmentService):
@@ -470,10 +499,20 @@ def _erp_shipment_sync(orders: EventSourcedRepository[Order], shipments: Shipmen
 
     def sync(order_id: str, erp_shipments: list[ErpShipment]) -> None:
         order = orders.get(order_id)
+        # Starts from the order's own persisted total, then grows across this loop -
+        # order.shipped_qty_by_line only reflects shipments already applied to the
+        # aggregate (ADR-0018's async saga), so without this running copy, two
+        # erp_shipments landing in the same poll and sharing a product_key with more
+        # than one order line would each see the line as fully available.
+        allocated_so_far = dict(order.shipped_qty_by_line)
         for erp_shipment in erp_shipments:
-            lines = _matched_lines(order, list(erp_shipment.lines))
+            lines = _matched_lines(order, list(erp_shipment.lines), allocated_so_far)
             if not lines:
                 continue
+            for matched in lines:
+                allocated_so_far[matched["line_id"]] = allocated_so_far.get(
+                    matched["line_id"], Decimal(0)
+                ) + Decimal(matched["quantity"])
             shipments.record_once(
                 shipment_id=f"shp_{erp_shipment.erp_shipment_id}",
                 order_id=order_id,
@@ -507,10 +546,16 @@ def _erp_invoice_sync(orders: EventSourcedRepository[Order], invoices: InvoiceSe
 
     def sync(order_id: str, erp_invoices: list[ErpInvoice]) -> None:
         order = orders.get(order_id)
+        # See _erp_shipment_sync's identical comment - same reasoning, invoiced_qty_by_line.
+        allocated_so_far = dict(order.invoiced_qty_by_line)
         for erp_invoice in erp_invoices:
-            lines = _matched_lines(order, list(erp_invoice.lines))
+            lines = _matched_lines(order, list(erp_invoice.lines), allocated_so_far)
             if not lines:
                 continue
+            for matched in lines:
+                allocated_so_far[matched["line_id"]] = allocated_so_far.get(
+                    matched["line_id"], Decimal(0)
+                ) + Decimal(matched["quantity"])
             invoices.record_once(
                 invoice_id=f"inv_{erp_invoice.erp_invoice_id}",
                 order_id=order_id,

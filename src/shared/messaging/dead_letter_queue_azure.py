@@ -10,24 +10,26 @@ adapter: a module may never import a cloud SDK directly (the "domain is framewor
 import-linter contract). `DeadLetter` lives in `shared` for exactly the same reason -
 see `dead_letter.py`.
 
-`DeadLetter.id` is "{source}_{event_id}_{dead_lettered_at.isoformat()}" - source names
-never contain "_" (they're hyphenated, see infra/azure/locals.tf) and a generated
-event_id has exactly one "_" (`generate_id`'s "<prefix>_<hex>"), so splitting the id
-back apart to find the one subscription + the one event to act on is unambiguous given
-today's id schemes; `resend`/`purge` never trust a cached sequence number for this
-(DeadLetter.id's own docstring is explicit that a sequence number is only valid within
-one receive session), they always do a fresh scan.
+`DeadLetter.id` is "{source}_{event_id}_{dead_lettered_at.isoformat()}". `resend`/`purge`
+only need `source` from it (to pick the subscription) - the rest of the id is matched as
+a whole, by reconstructing it for each scanned message and comparing (see `_scan_for`),
+never by re-deriving and comparing just `event_id`. event_id alone used to seem
+unambiguous (a generated id has exactly one "_"), but it isn't: the same event_id can be
+dead-lettered more than once in one subscription whenever a still-broken message gets
+resent, and matching on event_id alone then risks acting on whichever instance the scan
+reaches first, not the one actually asked for - confirmed the hard way against staging
+with a test message resent while deliberately still malformed. `resend`/`purge` never
+trust a cached sequence number either (DeadLetter.id's own docstring is explicit that a
+sequence number is only valid within one receive session), they always do a fresh scan.
 
-ponytail: unvalidated against a real deployed workspace (local dev has none to test
-against; the memory profile uses InMemoryDeadLetterQueue instead). The one risky
-assumption, used below: whether `enqueued_time_utc` on a dead-lettered message reflects
-the original topic enqueue or the dead-letter-queue arrival (used for both
-`enqueued_at` and `dead_lettered_at` here, which collapses a real distinction this
-port's domain model draws - revisit once this runs against staging). `reason`/
-`description` read `dead_letter_reason`/`dead_letter_error_description` directly - the
-worker populates those with the real exception via an explicit `dead_letter_message`
-call on a message's last allowed attempt (see azure.py's ServiceBusConsumerRunner),
-confirmed against the installed SDK's actual method signatures, not assumed.
+Validated against a real deployed workspace (staging) - list/resend/purge, the RBAC gap
+on the api container's managed identity that made list_dead_letters() silently return []
+regardless of what was actually dead-lettered, and the event_id-matching bug above were
+all found and fixed this way, not by inspection. `reason`/`description` read
+`dead_letter_reason`/`dead_letter_error_description` directly - the worker populates
+those with the real exception via an explicit `dead_letter_message` call on a message's
+last allowed attempt (see azure.py's ServiceBusConsumerRunner), confirmed against the
+installed SDK's actual method signatures, not assumed.
 """
 
 from __future__ import annotations
@@ -70,15 +72,18 @@ def _to_dead_letter(message: Any, source: str) -> DeadLetter:
     )
 
 
-def _parse_id(dead_letter_id: str) -> tuple[str, str]:
-    """Splits back into (source, event_id) - see the module docstring for why this is
-    unambiguous given today's id schemes."""
-    try:
-        source, rest = dead_letter_id.split("_", 1)
-        event_id, _dead_lettered_at_iso = rest.rsplit("_", 1)
-    except ValueError as e:
-        raise DeadLetterNotFound(dead_letter_id) from e
-    return source, event_id
+def _source_of(dead_letter_id: str) -> str:
+    """The id's leading `{source}_` segment - the only part needed to pick which
+    subscription's dead-letter sub-queue to open. `resend`/`purge` used to also pull
+    `event_id` back out here and match on that alone, dropping the timestamp - if the
+    same event_id is ever dead-lettered twice in one subscription (a message that's
+    resent while still broken, confirmed the hard way), that made both operations
+    ambiguous: whichever instance the scan reached first, not necessarily the one asked
+    for. `_scan_for` now matches the full id instead (see `_to_dead_letter`), which is
+    unambiguous regardless of how many times the same event has been dead-lettered."""
+    if "_" not in dead_letter_id:
+        raise DeadLetterNotFound(dead_letter_id)
+    return dead_letter_id.split("_", 1)[0]
 
 
 class AzureServiceBusDeadLetterQueue:
@@ -137,14 +142,14 @@ class AzureServiceBusDeadLetterQueue:
         return out
 
     def resend(self, dead_letter_id: str) -> None:
-        source, event_id = _parse_id(dead_letter_id)
+        source = _source_of(dead_letter_id)
         receiver = self._dlq_receiver(source)
         # The receiver must stay open for the whole operation - completing the
         # original only after the resend succeeds would need a second receive to
         # re-lock it (the lock from the scan below may have expired by then), so this
         # one `with` spans find -> forward -> complete.
         with receiver:
-            message = self._scan_for(receiver, event_id, source)
+            message = self._scan_for(receiver, dead_letter_id, source)
             from azure.servicebus import ServiceBusMessage
 
             forward = ServiceBusMessage(
@@ -157,10 +162,10 @@ class AzureServiceBusDeadLetterQueue:
             receiver.complete_message(message)
 
     def purge(self, dead_letter_id: str) -> None:
-        source, event_id = _parse_id(dead_letter_id)
+        source = _source_of(dead_letter_id)
         receiver = self._dlq_receiver(source)
         with receiver:
-            message = self._scan_for(receiver, event_id, source)
+            message = self._scan_for(receiver, dead_letter_id, source)
             receiver.complete_message(message)
 
     def _dlq_receiver(self, source: str) -> Any:
@@ -172,11 +177,13 @@ class AzureServiceBusDeadLetterQueue:
             sub_queue=ServiceBusSubQueue.DEAD_LETTER,
         )
 
-    def _scan_for(self, receiver: Any, event_id: str, source: str) -> Any:
+    def _scan_for(self, receiver: Any, dead_letter_id: str, source: str) -> Any:
         """Scans this one subscription's dead-letter sub-queue (on the receiver the
         caller already opened and keeps open), abandoning every message that isn't the
         one asked for so it goes straight back - never trusts a cached sequence number
-        across page loads (see the module docstring)."""
+        across page loads (see the module docstring). Matches the full id (not just
+        event_id - see `_source_of`), so a repeatedly-resent, still-broken event can't
+        make this pick the wrong one of its several dead-lettered instances."""
         from azure.servicebus.exceptions import OperationTimeoutError, ServiceBusError
 
         scanned = 0
@@ -189,9 +196,9 @@ class AzureServiceBusDeadLetterQueue:
                     break
                 for message in batch:
                     scanned += 1
-                    if from_json(str(message)).event_id == event_id:
+                    if _to_dead_letter(message, source).id == dead_letter_id:
                         return message
                     receiver.abandon_message(message)
         except (OperationTimeoutError, ServiceBusError) as e:
-            raise DeadLetterNotFound(f"{source}:{event_id}") from e
-        raise DeadLetterNotFound(f"{source}:{event_id}")
+            raise DeadLetterNotFound(dead_letter_id) from e
+        raise DeadLetterNotFound(dead_letter_id)
