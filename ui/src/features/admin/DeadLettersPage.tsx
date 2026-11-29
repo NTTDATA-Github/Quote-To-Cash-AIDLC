@@ -1,6 +1,16 @@
 import { useState } from "react";
 
-import { BurstTimelineChart, ClusterBarChart, VerdictLegend, VERDICT_LABEL, VERDICT_TONE } from "../../components/DeadLetterCharts";
+import {
+  BurstTimelineChart,
+  ClusterWorklist,
+  formatAge,
+  HealthCorrelationChart,
+  parseBullets,
+  SourceBreakdownChart,
+  VerdictLegend,
+  VERDICT_LABEL,
+  VERDICT_TONE,
+} from "../../components/DeadLetterCharts";
 import { DataTable, type Column } from "../../components/DataTable";
 import { Modal } from "../../components/Modal";
 import { PageHeader } from "../../components/PageHeader";
@@ -9,11 +19,20 @@ import {
   useDeadLetterClusters,
   useDeadLetterHistory,
   useDeadLetters,
+  useIntegrationHealth,
+  useIntegrationHealthSource,
+  useInvestigateCluster,
   usePurgeDeadLetters,
   useResendDeadLetters,
 } from "../../hooks/useAdmin";
 import { useToast } from "../../components/Toast";
-import type { ClusterVerdict, DeadLetter, DeadLetterActionOutcome, ResendPurgeRecord } from "../../api/queries/admin";
+import type {
+  ClusterVerdict,
+  DeadLetter,
+  DeadLetterActionOutcome,
+  DeadLetterCluster,
+  ResendPurgeRecord,
+} from "../../api/queries/admin";
 
 type TabKey = "clusters" | "all" | "history";
 const TABS: { key: TabKey; label: string }[] = [
@@ -50,22 +69,25 @@ function summarize(outcomes: DeadLetterActionOutcome[], verb: "resent" | "purged
 export function DeadLettersPage() {
   const [tab, setTab] = useState<TabKey>("clusters");
   const [useAi, setUseAi] = useState(false);
-  const [selectedClusterId, setSelectedClusterId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState<PendingAction | null>(null);
+  const [investigating, setInvestigating] = useState<DeadLetterCluster | null>(null);
 
   const { notify } = useToast();
   const deadLetters = useDeadLetters();
   const ruleClusters = useDeadLetterClusters();
   const aiClusters = useDeadLetterAiClusters(useAi);
   const history = useDeadLetterHistory();
+  const health = useIntegrationHealth();
+  const healthSource = useIntegrationHealthSource();
   const resend = useResendDeadLetters();
   const purge = usePurgeDeadLetters();
+  const investigate = useInvestigateCluster();
 
   const activeClusters = useAi ? aiClusters.data : ruleClusters.data;
-  const selectedCluster = (activeClusters ?? []).find((c) => c.clusterId === selectedClusterId) ?? null;
 
   const all = deadLetters.data ?? [];
+  const oldestMs = all.length > 0 ? Date.now() - Math.min(...all.map((d) => new Date(d.deadLetteredAt).getTime())) : 0;
 
   function toggleSelected(id: string) {
     setSelectedIds((prev) => {
@@ -76,6 +98,11 @@ export function DeadLettersPage() {
     });
   }
 
+  function handleInvestigate(cluster: DeadLetterCluster) {
+    setInvestigating(cluster);
+    investigate.mutate({ ids: [...cluster.memberIds], label: cluster.label, verdict: cluster.verdict });
+  }
+
   function runAction(action: PendingAction) {
     const mutation = action.kind === "resend" ? resend : purge;
     mutation.mutate(
@@ -84,7 +111,6 @@ export function DeadLettersPage() {
         onSuccess: (outcomes) => {
           notify(summarize(outcomes, action.kind === "resend" ? "resent" : "purged"));
           setSelectedIds(new Set());
-          setSelectedClusterId(null);
         },
         onError: (err) => notify((err as Error).message, "danger"),
       },
@@ -180,6 +206,10 @@ export function DeadLettersPage() {
           <b>{(ruleClusters.data ?? []).filter((c) => c.verdict === "NEEDS_HUMAN").length}</b>
           <span>Need a person</span>
         </div>
+        <div className="stat">
+          <b>{all.length > 0 ? formatAge(oldestMs).replace(" ago", "") : "—"}</b>
+          <span>Oldest open</span>
+        </div>
       </div>
 
       <div className="tabs" role="tablist">
@@ -199,70 +229,77 @@ export function DeadLettersPage() {
 
       {tab === "clusters" && (
         <>
+          <div className="split">
+            <section className="panel stack" aria-labelledby="clusters-heading">
+              <div className="panel-head">
+                <h2 id="clusters-heading">Clusters, most urgent first</h2>
+                <button
+                  className="erp-btn erp-btn--ghost erp-btn--sm"
+                  type="button"
+                  onClick={() => setUseAi((v) => !v)}
+                >
+                  {useAi ? "Show exact-match grouping" : "Group by likely meaning (AI)"}
+                </button>
+              </div>
+              <VerdictLegend />
+              {useAi && aiClusters.isFetching && <p className="muted">Asking AI to group these by likely cause…</p>}
+              {useAi &&
+                !aiClusters.isFetching &&
+                activeClusters &&
+                activeClusters.length > 0 &&
+                !activeClusters.some((c) => c.verdictSource === "AI") && (
+                  <p className="muted">AI grouping unavailable right now; showing exact-match grouping instead.</p>
+                )}
+              {(ruleClusters.isLoading || (useAi && !activeClusters)) ? (
+                <p className="muted">Loading…</p>
+              ) : (activeClusters ?? []).length === 0 ? (
+                <p className="muted">No dead letters right now.</p>
+              ) : (
+                <ClusterWorklist
+                  clusters={activeClusters ?? []}
+                  deadLetters={all}
+                  onInvestigate={handleInvestigate}
+                  onResend={(c) => setPending({ kind: "resend", ids: [...c.memberIds], verdictAtTime: c.verdict, bulk: true })}
+                  onPurge={(c) => setPending({ kind: "purge", ids: [...c.memberIds], verdictAtTime: c.verdict, bulk: true })}
+                />
+              )}
+            </section>
+
+            <section className="panel stack" aria-labelledby="source-heading">
+              <div className="panel-head">
+                <h2 id="source-heading">By pipeline stage</h2>
+              </div>
+              <span className="muted">
+                Each bar is one Service Bus subscription — the actual queue these fell out of (there's one topic for the
+                whole platform, so that's never the useful split)
+              </span>
+              {deadLetters.isLoading ? (
+                <p className="muted">Loading…</p>
+              ) : (
+                <SourceBreakdownChart deadLetters={all} clusters={ruleClusters.data ?? []} />
+              )}
+            </section>
+          </div>
+
           <section className="panel stack" aria-labelledby="burst-heading">
             <div className="panel-head">
-              <h2 id="burst-heading">When they happened</h2>
-              <span className="muted">Whether this is still an active burst or already settling</span>
+              <h2 id="burst-heading">Overall activity</h2>
+              <span className="muted">All clusters together, over time</span>
             </div>
             {deadLetters.isLoading ? <p className="muted">Loading…</p> : <BurstTimelineChart deadLetters={all} clusters={ruleClusters.data ?? []} />}
           </section>
 
-          <section className="panel stack" aria-labelledby="clusters-heading">
+          <section className="panel stack" aria-labelledby="health-heading">
             <div className="panel-head">
-              <h2 id="clusters-heading">Clusters</h2>
-              <button
-                className="erp-btn erp-btn--ghost erp-btn--sm"
-                type="button"
-                onClick={() => setUseAi((v) => !v)}
-              >
-                {useAi ? "Show exact-match grouping" : "Group by likely meaning (AI)"}
-              </button>
+              <h2 id="health-heading">API errors</h2>
+              <span className="muted">Same time range, so a burst and a traffic spike line up</span>
             </div>
-            <VerdictLegend />
-            {useAi && aiClusters.isFetching && <p className="muted">Asking AI to group these by likely cause…</p>}
-            {useAi &&
-              !aiClusters.isFetching &&
-              activeClusters &&
-              activeClusters.length > 0 &&
-              !activeClusters.some((c) => c.verdictSource === "AI") && (
-                <p className="muted">AI grouping unavailable right now; showing exact-match grouping instead.</p>
-              )}
-            {(ruleClusters.isLoading || (useAi && !activeClusters)) ? (
+            {deadLetters.isLoading || health.isLoading || healthSource.isLoading ? (
               <p className="muted">Loading…</p>
-            ) : (activeClusters ?? []).length === 0 ? (
-              <p className="muted">No dead letters right now.</p>
             ) : (
-              <ClusterBarChart clusters={activeClusters ?? []} selectedId={selectedClusterId} onSelect={(c) => setSelectedClusterId(c.clusterId)} />
+              <HealthCorrelationChart deadLetters={all} healthPoints={health.data ?? []} sourceName={healthSource.data} />
             )}
           </section>
-
-          {selectedCluster && (
-            <div className="panel" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)" }}>
-              <span>
-                <b>{selectedCluster.memberIds.length}</b> message{selectedCluster.memberIds.length === 1 ? "" : "s"} in "{selectedCluster.label}"
-              </span>
-              <div className="actions">
-                <button
-                  className="erp-btn erp-btn--secondary"
-                  type="button"
-                  onClick={() =>
-                    setPending({ kind: "resend", ids: [...selectedCluster.memberIds], verdictAtTime: selectedCluster.verdict, bulk: true })
-                  }
-                >
-                  Resend all
-                </button>
-                <button
-                  className="erp-btn erp-btn--danger"
-                  type="button"
-                  onClick={() =>
-                    setPending({ kind: "purge", ids: [...selectedCluster.memberIds], verdictAtTime: selectedCluster.verdict, bulk: true })
-                  }
-                >
-                  Purge all
-                </button>
-              </div>
-            </div>
-          )}
         </>
       )}
 
@@ -347,6 +384,31 @@ export function DeadLettersPage() {
           <p>
             This redelivers <b>{pending?.ids.length}</b> message{pending?.ids.length === 1 ? "" : "s"} now.
           </p>
+        )}
+      </Modal>
+
+      <Modal
+        open={investigating !== null}
+        onClose={() => setInvestigating(null)}
+        title={investigating ? `Investigate: ${investigating.label}` : "Investigate"}
+        footer={
+          <div className="actions">
+            <button className="erp-btn erp-btn--secondary" type="button" onClick={() => setInvestigating(null)}>
+              Close
+            </button>
+          </div>
+        }
+      >
+        {investigate.isPending ? (
+          <p className="muted">Asking AI to investigate…</p>
+        ) : investigate.data?.available ? (
+          <ul className="dl-investigation-list">
+            {parseBullets(investigate.data.explanation).map((line, i) => (
+              <li key={i}>{line}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">AI investigation unavailable right now.</p>
         )}
       </Modal>
     </>

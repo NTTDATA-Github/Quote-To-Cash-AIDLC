@@ -189,6 +189,7 @@ def main() -> None:  # pragma: no cover - process entrypoint
             settings.azure_servicebus_topic,
             role,
             _dedupe(role, session_factory, handler),
+            settings.azure_servicebus_max_delivery_count,
             connection_string=settings.azure_servicebus_connection_string,
             managed_identity_client_id=settings.azure_managed_identity_client_id,
         )

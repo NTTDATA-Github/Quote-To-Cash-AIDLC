@@ -39,14 +39,20 @@ from src.modules.integration.conflicts.infrastructure.postgres import (
     PostgresSeverityRuleRepository,
 )
 from src.modules.integration.deadletters.application.service import DeadLetterService
+from src.modules.integration.deadletters.infrastructure.investigator import (
+    LlmExceptionInvestigator,
+    UnavailableExceptionInvestigator,
+)
 from src.modules.integration.deadletters.infrastructure.llm_clusterer import (
     LlmDeadLetterClusterer,
     UnavailableDeadLetterClusterer,
 )
 from src.modules.integration.deadletters.infrastructure.memory import (
     InMemoryDeadLetterQueue,
+    InMemoryIntegrationHealth,
     InMemoryResendPurgeHistory,
     StubDeadLetterQueue,
+    UnavailableIntegrationHealth,
 )
 from src.modules.integration.deadletters.infrastructure.postgres import (
     PostgresResendPurgeHistory,
@@ -162,7 +168,9 @@ from src.shared.llm import (
     OpenAiLlmClient,
 )
 from src.shared.messaging import InMemoryMessageBus
+from src.shared.messaging.dead_letter_queue_azure import AzureServiceBusDeadLetterQueue
 from src.shared.messaging.facts import BusFactPublisher, FactPublisher, OutboxFactPublisher
+from src.shared.monitoring.azure import AzureMonitorIntegrationHealth
 from src.shared.persistence.engine import get_session_factory
 from src.shared.persistence.event_store import PostgresEventStore
 from src.shared.secrets import EnvSecretStore, SecretStore
@@ -176,7 +184,12 @@ if TYPE_CHECKING:
         CauseClassifier,
         ConflictExplainer,
     )
-    from src.modules.integration.deadletters.application.ports import DeadLetterClusterer
+    from src.modules.integration.deadletters.application.ports import (
+        DeadLetterClusterer,
+        DeadLetterQueue,
+        ExceptionInvestigator,
+        IntegrationHealth,
+    )
     from src.modules.integration.mapping.application.ports import (
         LlmClient,
         MappingJobRepository,
@@ -234,6 +247,58 @@ def _dead_letter_clusterer(settings: Settings, secrets: SecretStore) -> DeadLett
     if not (settings.llm_provider or settings.mapping_llm_provider):
         return UnavailableDeadLetterClusterer()
     return LlmDeadLetterClusterer(lambda: _llm_client(settings, secrets))
+
+
+def _integration_health(
+    settings: Settings, demo_queue: InMemoryDeadLetterQueue | None
+) -> IntegrationHealth:
+    """A real workspace always wins. Otherwise, the memory profile derives a demo signal
+    from its own seeded dead letters (`demo_queue`); the postgres profile without a
+    workspace configured reports no signal at all - an empty list, not an error."""
+    if settings.azure_log_analytics_workspace_id:
+        return AzureMonitorIntegrationHealth(
+            settings.azure_log_analytics_workspace_id,
+            managed_identity_client_id=settings.azure_managed_identity_client_id,
+        )
+    if demo_queue is not None:
+        return InMemoryIntegrationHealth(demo_queue)
+    return UnavailableIntegrationHealth()
+
+
+def _exception_investigator(settings: Settings, secrets: SecretStore) -> ExceptionInvestigator:
+    """Same provider rule as the other AI features - but unlike clustering, there's no
+    non-AI answer to "explain this", so none configured is a real unavailable case."""
+    if not (settings.llm_provider or settings.mapping_llm_provider):
+        return UnavailableExceptionInvestigator()
+    return LlmExceptionInvestigator(lambda: _llm_client(settings, secrets))
+
+
+# Matches infra/azure/locals.tf's subscription_filters keys exactly - the platform's
+# fixed topology (one topic, five subscriptions). Duplicated here, same as in the
+# dead-letter UI's SOURCE_HINTS and settings.py's worker-role list, because there's no
+# single source of truth for this list yet across Terraform and the app.
+_DEAD_LETTER_SUBSCRIPTIONS = (
+    "order-processing",
+    "order-delivery",
+    "order-fulfillment",
+    "projections",
+    "webhook-dispatch",
+)
+
+
+def _dead_letter_queue(settings: Settings) -> DeadLetterQueue:
+    """No Service Bus namespace configured (e.g. local postgres testing without the
+    full Azure stack) falls back to the stub - never an error, same "incomplete
+    config isn't a crash" rule as every other optional adapter here."""
+    if not settings.azure_servicebus_namespace:
+        return StubDeadLetterQueue()
+    return AzureServiceBusDeadLetterQueue(
+        settings.azure_servicebus_namespace,
+        settings.azure_servicebus_topic,
+        _DEAD_LETTER_SUBSCRIPTIONS,
+        connection_string=settings.azure_servicebus_connection_string,
+        managed_identity_client_id=settings.azure_managed_identity_client_id,
+    )
 
 
 class OrderConflictRecorder:
@@ -371,12 +436,11 @@ class Container:
     # a deterministic stub proposer) and is a no-op in postgres (the worker does it).
     mapping_service: MappingService
     mapping_jobs: MappingJobRepository
-    # Order conflicts: failed or rejected deliveries awaiting an operator (view-only for now).
+    # Order conflicts: failed or rejected deliveries awaiting an operator.
     conflicts: ConflictService
     conflict_explainer: ConflictExplainer
     # Dead letters live in Service Bus itself (not here) - read on demand, clustered, and
-    # acted on (resend/purge). StubDeadLetterQueue in the postgres profile until the real
-    # Service Bus adapter exists.
+    # acted on (resend/purge).
     dead_letters: DeadLetterService
     mapping_proposer: MappingProposer
     mapping_process_pending: Callable[[], int]
@@ -564,6 +628,8 @@ def _build_memory_container(settings: Settings) -> Container:
         dead_letter_queue,
         InMemoryResendPurgeHistory(),
         ai_clusterer=_dead_letter_clusterer(settings, secrets),
+        health=_integration_health(settings, dead_letter_queue),
+        investigator=_exception_investigator(settings, secrets),
     )
     delivery = DeliveryHandler(
         connections=ConnectionsResolver(connections, secrets),
@@ -828,12 +894,12 @@ def _build_postgres_container(settings: Settings) -> Container:
         rules=PostgresSeverityRuleRepository(session_factory),
         classifier=_cause_classifier(settings, secrets),
     )
-    # StubDeadLetterQueue until the real Service Bus adapter exists (slice 4) - the
-    # audit trail (PostgresResendPurgeHistory) is real now; the queue it acts on isn't yet.
     dead_letters = DeadLetterService(
-        StubDeadLetterQueue(),
+        _dead_letter_queue(settings),
         PostgresResendPurgeHistory(session_factory),
         ai_clusterer=_dead_letter_clusterer(settings, secrets),
+        health=_integration_health(settings, demo_queue=None),
+        investigator=_exception_investigator(settings, secrets),
     )
     delivery = DeliveryHandler(
         connections=connections_resolver,

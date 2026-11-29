@@ -21,6 +21,7 @@ azure-core==1.41.0 \
     # via
     #   azure-identity
     #   azure-keyvault-secrets
+    #   azure-monitor-query
     #   azure-servicebus
 azure-identity==1.19.0 \
     --hash=sha256:500144dc18197d7019b81501165d4fa92225f03778f17d7ca8a2a180129a9c83 \
@@ -29,6 +30,10 @@ azure-identity==1.19.0 \
 azure-keyvault-secrets==4.9.0 \
     --hash=sha256:2a03bb2ffd9a0d6c8ad1c330d9d0310113985a9de06607ece378fd72a5889fe1 \
     --hash=sha256:33c7e2aca2cc2092cebc8c6e96eca36a5cc30c767e16ea429c5fa21270e9fba6
+    # via order-to-cash-connector (pyproject.toml)
+azure-monitor-query==2.0.0 \
+    --hash=sha256:7b05f2fcac4fb67fc9f77a7d4c5d98a0f3099fb73b57c69ec1b080773994671b \
+    --hash=sha256:8f52d581271d785e12f49cd5aaa144b8910fb843db2373855a7ef94c7fc462ea
     # via order-to-cash-connector (pyproject.toml)
 azure-servicebus==7.12.3 \
     --hash=sha256:3f0759731ad2211c68eb4b21e5bca29827f7d6ff0272bdc7eef103c1c13f8322 \
@@ -624,6 +629,7 @@ isodate==0.7.2 \
     --hash=sha256:4cd1aa0f43ca76f4a6c6c0292a85f40b35ec2e43e315b59f06e6d32171a953e6
     # via
     #   azure-keyvault-secrets
+    #   azure-monitor-query
     #   azure-servicebus
 jmespath==1.1.0 \
     --hash=sha256:472c87d80f36026ae83c6ddd0f1d05d4e510134ed462851fd5f754c8c3cbb88d \
@@ -1163,6 +1169,7 @@ typing-extensions==4.16.0 \
     #   azure-core
     #   azure-identity
     #   azure-keyvault-secrets
+    #   azure-monitor-query
     #   azure-servicebus
     #   fastapi
     #   pydantic

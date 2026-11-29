@@ -10,10 +10,14 @@ the feature has something real to cluster and act on locally, the same way
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from src.shared.types import generate_id
 
-from ..domain.models import DeadLetter, DeadLetterNotFound, ResendPurgeRecord
+from ..domain.models import DeadLetter, DeadLetterNotFound, HealthPoint, ResendPurgeRecord
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class InMemoryDeadLetterQueue:
@@ -121,6 +125,67 @@ class StubDeadLetterQueue:
 
     def purge(self, dead_letter_id: str) -> None:
         raise DeadLetterNotFound(dead_letter_id)
+
+
+_HEALTH_WINDOW = timedelta(hours=4)
+_HEALTH_BUCKET = timedelta(minutes=10)
+
+
+class InMemoryIntegrationHealth:
+    """Local-only: the memory profile has no real Service Bus transport, so there's no
+    real API telemetry either. Derives a deterministic, believable error-rate series
+    from the dead-letter queue's own seeded bursts, purely so the correlation view has
+    something real to show locally - never used once an Azure Monitor workspace is
+    configured (see composition._integration_health)."""
+
+    def __init__(
+        self,
+        queue: InMemoryDeadLetterQueue,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self._queue = queue
+        self._clock = clock
+
+    def recent_error_rate(self) -> list[HealthPoint]:
+        now = self._clock()
+        start = now - _HEALTH_WINDOW
+        n_buckets = int(_HEALTH_WINDOW / _HEALTH_BUCKET)
+        # Deterministic low baseline noise (not real randomness, so the page doesn't
+        # jitter on every reload) plus a bump wherever a dead letter actually landed -
+        # each one implies the upstream call that produced it also errored.
+        error_counts = [1 if i % 4 == 0 else 0 for i in range(n_buckets + 1)]
+        for dl in self._queue.list_dead_letters():
+            offset = dl.dead_lettered_at - start
+            if offset < timedelta(0):
+                continue
+            bucket = int(offset / _HEALTH_BUCKET)
+            if 0 <= bucket <= n_buckets:
+                error_counts[bucket] += 2
+        return [
+            HealthPoint(
+                timestamp=start + i * _HEALTH_BUCKET,
+                error_count=err,
+                # Deterministic baseline traffic volume (not real randomness) the errors
+                # sit within, so the demo shows a rate, not a count with nothing to
+                # divide by - total always covers at least the errors it contains.
+                total_count=25 + (i % 5) * 4 + err,
+            )
+            for i, err in enumerate(error_counts)
+        ]
+
+    def source_name(self) -> str:
+        return "Local demo signal (not live Azure Monitor)"
+
+
+class UnavailableIntegrationHealth:
+    """No workspace configured and no demo queue to derive from (e.g. the postgres
+    profile without Azure Monitor set up) - an empty signal, not an error."""
+
+    def recent_error_rate(self) -> list[HealthPoint]:
+        return []
+
+    def source_name(self) -> str:
+        return "No signal available"
 
 
 class InMemoryResendPurgeHistory:

@@ -10,7 +10,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from ..domain.models import DeadLetter, DeadLetterCluster, ResendPurgeRecord
+    from ..domain.models import (
+        ClusterVerdict,
+        DeadLetter,
+        DeadLetterCluster,
+        HealthPoint,
+        Investigation,
+        ResendPurgeRecord,
+    )
 
 
 class DeadLetterQueue(Protocol):
@@ -38,3 +45,32 @@ class DeadLetterClusterer(Protocol):
     back to the rule-based clusterer for the whole batch (see domain/clustering.py)."""
 
     def cluster(self, dead_letters: list[DeadLetter]) -> list[DeadLetterCluster]: ...
+
+
+class IntegrationHealth(Protocol):
+    """Recent API error/traffic signal, independent of any one dead letter - the UI
+    correlates it with dead-letter timing itself. Never raises; an adapter with nothing
+    to report (no workspace configured, a query failure) returns an empty list."""
+
+    def recent_error_rate(self) -> list[HealthPoint]: ...
+
+    def source_name(self) -> str:
+        """A short label naming where this signal actually comes from - shown in the UI
+        so an operator never mistakes a local demo signal for live Azure Monitor data."""
+        ...
+
+
+class ExceptionInvestigator(Protocol):
+    """Explains one cluster's likely root cause in plain text, given its own evidence
+    plus recent integration health. Never raises - an unavailable or failed call returns
+    `Investigation(available=False, ...)`, the same "no AI configured is not an error"
+    rule as DeadLetterClusterer."""
+
+    def investigate(
+        self,
+        *,
+        label: str,
+        verdict: ClusterVerdict,
+        members: list[DeadLetter],
+        health: list[HealthPoint],
+    ) -> Investigation: ...

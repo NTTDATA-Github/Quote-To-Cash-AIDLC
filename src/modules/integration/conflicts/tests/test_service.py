@@ -11,8 +11,10 @@ from src.modules.integration.conflicts.application.service import (
 )
 from src.modules.integration.conflicts.domain.categories import ConflictCategory
 from src.modules.integration.conflicts.domain.models import (
+    ConflictClosed,
     ConflictNotFound,
     ConflictStatus,
+    Resolution,
     Severity,
 )
 from src.modules.integration.conflicts.infrastructure.memory import InMemoryConflictRepository
@@ -145,6 +147,62 @@ def test_delivery_succeeding_on_retry_closes_the_open_conflict() -> None:
 def test_closing_an_order_with_nothing_open_is_a_no_op() -> None:
     svc = _service()
     assert svc.close_for_order("ord_never_failed") is None
+
+
+def test_resolve_with_accept_erp_lands_on_resolved_and_records_who() -> None:
+    svc = _service()
+    conflict = _fail(svc)
+
+    resolved = svc.resolve(
+        conflict.conflict_id,
+        resolution=Resolution.ACCEPT_ERP,
+        note="fixed the price list",
+        performed_by="operator1",
+    )
+
+    assert resolved.status is ConflictStatus.RESOLVED
+    assert resolved.resolution is Resolution.ACCEPT_ERP
+    assert resolved.resolution_note == "fixed the price list"
+    assert resolved.resolved_by == "operator1"
+    assert resolved.resolved_at == NOW
+
+
+def test_resolve_with_dismiss_lands_on_dismissed_not_resolved() -> None:
+    svc = _service()
+    conflict = _fail(svc)
+
+    dismissed = svc.resolve(
+        conflict.conflict_id,
+        resolution=Resolution.DISMISS,
+        note="duplicate",
+        performed_by="operator1",
+    )
+
+    assert dismissed.status is ConflictStatus.DISMISSED
+
+
+def test_resolve_an_already_closed_conflict_raises() -> None:
+    svc = _service()
+    conflict = _fail(svc)
+    svc.resolve(
+        conflict.conflict_id, resolution=Resolution.DISMISS, note="x", performed_by="operator1"
+    )
+
+    with pytest.raises(ConflictClosed):
+        svc.resolve(
+            conflict.conflict_id,
+            resolution=Resolution.ACCEPT_ERP,
+            note="y",
+            performed_by="operator1",
+        )
+
+
+def test_resolve_an_unknown_id_raises_not_found() -> None:
+    svc = _service()
+    with pytest.raises(ConflictNotFound):
+        svc.resolve(
+            "cnf_missing", resolution=Resolution.DISMISS, note="x", performed_by="operator1"
+        )
 
 
 def test_list_filters_by_status_and_get_rejects_an_unknown_id() -> None:

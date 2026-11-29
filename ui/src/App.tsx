@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
   MailWarning,
   Plug,
-  ShoppingCart,
   Users,
   Workflow,
 } from "lucide-react";
@@ -31,7 +30,6 @@ const ADMIN_NAV: { label: string; items: { to: string; label: string; icon: Luci
   {
     label: "Operations",
     items: [
-      { to: "/admin/orders", label: "Orders", icon: ShoppingCart },
       { to: "/admin/notifications", label: "Notifications", icon: Bell },
       { to: "/admin/conflict-resolution", label: "Conflict resolution", icon: AlertTriangle },
       { to: "/admin/dead-letters", label: "Dead letters", icon: MailWarning },

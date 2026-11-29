@@ -33,6 +33,12 @@ class Settings:
     azure_key_vault_uri: str | None
     azure_servicebus_namespace: str | None  # fully-qualified, e.g. "<ns>.servicebus.windows.net"
     azure_servicebus_topic: str
+    # Must match infra/azure/locals.tf's max_delivery_count exactly - the worker uses
+    # this to dead-letter explicitly, with the real exception as the reason, on a
+    # message's last allowed attempt (see messaging/azure.py's ServiceBusConsumerRunner).
+    # A mismatch doesn't break delivery, just makes that one optimization fire a
+    # delivery early or late relative to when Service Bus itself actually gives up.
+    azure_servicebus_max_delivery_count: int
     # SAS connection string — takes priority over managed identity when set (see
     # messaging/azure.py). ADR-0023: avoids needing roleAssignments/write for the
     # "Azure Service Bus Data Sender/Receiver" RBAC roles.
@@ -102,6 +108,10 @@ class Settings:
     # dead-letter viewer has something to cluster and act on locally. Nothing dead-letters
     # on its own in the memory profile - there's no real transport retry to exhaust.
     demo_seed_dead_letters: bool
+    # Log Analytics workspace id (the "Azure Monitor" the dead-letter viewer correlates
+    # against) - None means no real workspace configured, so the memory profile derives
+    # a demo signal instead and the postgres profile reports no signal at all.
+    azure_log_analytics_workspace_id: str | None
 
 
 def _parse_worker_roles(raw: str) -> frozenset[str]:
@@ -133,6 +143,9 @@ def get_settings() -> Settings:
         azure_key_vault_uri=os.environ.get("AZURE_KEY_VAULT_URI"),
         azure_servicebus_namespace=os.environ.get("AZURE_SERVICEBUS_NAMESPACE"),
         azure_servicebus_topic=os.environ.get("AZURE_SERVICEBUS_TOPIC", "platform-domain-events"),
+        azure_servicebus_max_delivery_count=int(
+            os.environ.get("AZURE_SERVICEBUS_MAX_DELIVERY_COUNT", "5")
+        ),
         azure_servicebus_connection_string=os.environ.get("AZURE_SERVICEBUS_CONNECTION_STRING"),
         azure_managed_identity_client_id=os.environ.get("AZURE_MANAGED_IDENTITY_CLIENT_ID"),
         entra_tenant_id=os.environ.get("ENTRA_TENANT_ID"),
@@ -168,4 +181,5 @@ def get_settings() -> Settings:
             "ERP_PROBE_ALLOW_PRIVATE_ADDRESSES", "false"
         ).lower()
         == "true",
+        azure_log_analytics_workspace_id=os.environ.get("AZURE_LOG_ANALYTICS_WORKSPACE_ID"),
     )

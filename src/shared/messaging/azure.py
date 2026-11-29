@@ -13,6 +13,7 @@ redelivery is handled by the worker's
 from __future__ import annotations
 
 import logging
+import time
 from typing import TYPE_CHECKING, Any
 
 from .envelope import from_json, to_json
@@ -93,9 +94,14 @@ class ServiceBusPublisher:
 class ServiceBusConsumerRunner:
     """Receives from one session-enabled subscription and dispatches to a handler.
 
-    On success the message is completed (deleted); on handler error it is abandoned, left
-    for Service Bus to redeliver, and after `max_delivery_count` it lands in that
-    subscription's built-in dead-letter sub-queue. Handlers must be idempotent (dedupe on
+    On success the message is completed (deleted). On handler error, abandoned - left
+    for Service Bus to redeliver - *unless* this was already the last allowed attempt
+    (`message.delivery_count >= max_delivery_count`), in which case it's dead-lettered
+    explicitly, with the real exception as the reason: Service Bus never gives the
+    consumer a last receive to react to once delivery_count would exceed the max, it
+    just routes straight to the dead-letter sub-queue on the broker side, so catching
+    this one attempt early is the only way the reason is ever anything but Service Bus's
+    own generic "MaxDeliveryCountExceeded". Handlers must be idempotent (dedupe on
     event_id) because delivery is at-least-once.
     """
 
@@ -105,11 +111,14 @@ class ServiceBusConsumerRunner:
         topic_name: str,
         subscription_name: str,
         handler: MessageHandler,
+        max_delivery_count: int,
         client: Any | None = None,
         connection_string: str | None = None,
         credential: Any | None = None,
         managed_identity_client_id: str | None = None,
         max_wait_seconds: float = 10,
+        idle_sleep_seconds: float = 2.0,
+        sleep: Any = time.sleep,
     ) -> None:
         if client is None:
             client = _service_bus_client(
@@ -119,7 +128,15 @@ class ServiceBusConsumerRunner:
         self._topic_name = topic_name
         self._subscription_name = subscription_name
         self._handler = handler
+        self._max_delivery_count = max_delivery_count
         self._max_wait_seconds = max_wait_seconds
+        # run_forever's backoff when a poll finds nothing - without it, a session timeout
+        # (NEXT_AVAILABLE_SESSION with no session ready) fails fast and the loop reopens a
+        # fresh AMQP receiver immediately, over and over, across every consumer thread at
+        # once. That's what the repeated `com.microsoft:timeout` churn on a quiet topic
+        # turned out to be: not a flaky broker, just no pacing between empty polls.
+        self._idle_sleep_seconds = idle_sleep_seconds
+        self._sleep = sleep
 
     def poll_once(self) -> int:
         from azure.servicebus import NEXT_AVAILABLE_SESSION
@@ -144,13 +161,20 @@ class ServiceBusConsumerRunner:
                     event = from_json(str(message))
                     try:
                         self._handler(event)
-                    except Exception:
+                    except Exception as exc:
                         log.exception(
                             "handler failed for event_id=%s event_type=%s; left for redrive",
                             event.event_id,
                             event.event_type,
                         )
-                        receiver.abandon_message(message)
+                        if message.delivery_count >= self._max_delivery_count:
+                            receiver.dead_letter_message(
+                                message,
+                                reason=type(exc).__name__,
+                                error_description=str(exc)[:500],
+                            )
+                        else:
+                            receiver.abandon_message(message)
                         processed += 1
                         continue
                     receiver.complete_message(message)
@@ -161,4 +185,5 @@ class ServiceBusConsumerRunner:
 
     def run_forever(self) -> None:  # pragma: no cover - long-running loop
         while True:
-            self.poll_once()
+            if self.poll_once() == 0:
+                self._sleep(self._idle_sleep_seconds)

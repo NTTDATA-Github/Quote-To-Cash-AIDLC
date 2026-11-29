@@ -11,26 +11,24 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING
 
+from src.shared.messaging import DeadLetter, DeadLetterNotFound
+from src.shared.monitoring import HealthPoint
+
 if TYPE_CHECKING:
     from datetime import datetime
 
-
-@dataclass(frozen=True)
-class DeadLetter:
-    """`id` is a stable composite (source + event_id + enqueued_at), not a Service Bus
-    sequence number — sequence numbers are only valid within one receive session, and this
-    id has to survive from one page load to the next resend/purge click."""
-
-    id: str
-    source: str  # the subscription this was dead-lettered from
-    event_id: str
-    event_type: str
-    stream_id: str  # preserved on resend, so the resent message keeps its session_id
-    reason: str | None
-    description: str | None
-    delivery_count: int
-    enqueued_at: datetime
-    dead_lettered_at: datetime
+__all__ = [
+    "ActionStatus",
+    "ClusterVerdict",
+    "DeadLetter",
+    "DeadLetterAction",
+    "DeadLetterActionOutcome",
+    "DeadLetterCluster",
+    "DeadLetterNotFound",
+    "HealthPoint",
+    "Investigation",
+    "ResendPurgeRecord",
+]
 
 
 class ClusterVerdict(str, Enum):
@@ -50,6 +48,16 @@ class DeadLetterCluster:
     verdict: ClusterVerdict
     member_ids: tuple[str, ...]
     verdict_source: str  # "RULE" today; "AI" once slice 3 adds triage
+
+
+@dataclass(frozen=True)
+class Investigation:
+    """A free-text root-cause explanation for one cluster, built from its own evidence
+    plus recent integration health. Free text, not structured fields - unlike clustering,
+    nothing downstream parses this; it's read by an operator, never acted on by code."""
+
+    available: bool
+    explanation: str
 
 
 class DeadLetterAction(str, Enum):
@@ -90,7 +98,3 @@ class DeadLetterActionOutcome:
     dead_letter_id: str
     status: ActionStatus
     error: str | None = None
-
-
-class DeadLetterNotFound(Exception):
-    pass

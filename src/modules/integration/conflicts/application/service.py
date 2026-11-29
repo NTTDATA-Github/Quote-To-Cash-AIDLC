@@ -1,8 +1,12 @@
-"""ConflictService: records order conflicts and reads them for the operator queue.
+"""ConflictService: records order conflicts, reads them for the operator queue, and lets
+an operator resolve or dismiss one.
 
-View-only for now: nothing here changes an order or an ERP record. An operator can't resolve a
-conflict yet; the only closing path is the system, when a later delivery of the same order
-succeeds.
+Nothing here changes an order or an ERP record directly - resolving a conflict is an
+operator's record of their decision (and, for ACCEPT_ERP/ACCEPT_RESELLER, a signal that
+whatever fix they made elsewhere - in the ERP, in the order - should now let the next
+delivery attempt through), not an action that itself touches the order or the ERP. The
+other closing path stays separate and automatic: `close_for_order`, when a later delivery
+of the same order succeeds on its own.
 """
 
 from __future__ import annotations
@@ -15,10 +19,12 @@ from src.shared.types import generate_id
 from ..domain.categories import classify
 from ..domain.models import (
     OPEN_STATUSES,
+    ConflictClosed,
     ConflictNotFound,
     ConflictStatus,
     OpenConflictExists,
     OrderConflict,
+    Resolution,
     Severity,
     SeverityRule,
 )
@@ -100,7 +106,6 @@ class ConflictService:
                 severity=severity,
                 status=ConflictStatus.OPEN,
                 attempts=1,
-                assigned_to=None,
                 resolution=None,
                 resolution_note="",
                 opened_at=now,
@@ -137,6 +142,27 @@ class ConflictService:
         existing.resolved_at = self._clock()
         self._repo.update(existing)
         return existing
+
+    def resolve(
+        self, conflict_id: str, *, resolution: Resolution, note: str, performed_by: str
+    ) -> OrderConflict:
+        """An operator's manual decision - accept the ERP's rejection (ACCEPT_ERP), accept
+        the reseller's order was right (ACCEPT_RESELLER), or dismiss it outright (DISMISS,
+        which lands on DISMISSED rather than RESOLVED). Distinct from `close_for_order`'s
+        automatic path (a later delivery succeeding), which this never touches and never
+        races with - that path only fires from the delivery handler, this only from an
+        explicit operator action."""
+        conflict = self.get(conflict_id)
+        if not self.is_open(conflict):
+            raise ConflictClosed(conflict_id)
+        is_dismiss = resolution is Resolution.DISMISS
+        conflict.status = ConflictStatus.DISMISSED if is_dismiss else ConflictStatus.RESOLVED
+        conflict.resolution = resolution
+        conflict.resolution_note = note
+        conflict.resolved_by = performed_by
+        conflict.resolved_at = self._clock()
+        self._repo.update(conflict)
+        return conflict
 
     def list(self, status: ConflictStatus | None = None) -> list[OrderConflict]:
         return self._repo.list(status)

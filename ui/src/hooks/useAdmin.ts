@@ -20,6 +20,7 @@ import {
   SET_SEVERITY_RULE_MUTATION,
   type SeverityRule,
   ORDER_CONFLICTS_QUERY,
+  RESOLVE_CONFLICT_MUTATION,
   type ConflictExplanation,
   type OrderConflict,
   PAUSE_WEBHOOK_ENDPOINT_MUTATION,
@@ -46,6 +47,9 @@ import {
   DEAD_LETTER_CLUSTERS_QUERY,
   DEAD_LETTER_AI_CLUSTERS_QUERY,
   DEAD_LETTER_HISTORY_QUERY,
+  INTEGRATION_HEALTH_QUERY,
+  INTEGRATION_HEALTH_SOURCE_QUERY,
+  INVESTIGATE_DEAD_LETTER_CLUSTER_QUERY,
   RESEND_DEAD_LETTERS_MUTATION,
   PURGE_DEAD_LETTERS_MUTATION,
   type DeadLetter,
@@ -53,6 +57,8 @@ import {
   type DeadLetterActionOutcome,
   type ResendPurgeRecord,
   type ClusterVerdict,
+  type HealthPoint,
+  type Investigation,
 } from "../api/queries/admin";
 import type { AuthConfigInput, ProbeSample } from "../api/queries/mapping";
 import { useAuth } from "../auth/AuthContext";
@@ -180,6 +186,23 @@ export function useOrderConflicts(status: string | null) {
       ).then((d) => d.orderConflicts),
     enabled: isAuthenticated,
     refetchInterval: LIVE_REFETCH_MS,
+  });
+}
+
+export function useResolveConflict() {
+  const { idToken } = useAuth();
+  const queryClient = useQueryClient();
+  const { notify } = useToast();
+  return useMutation({
+    mutationFn: (input: { conflictId: string; resolution: string; note: string }) =>
+      graphqlRequest<{ resolveConflict: OrderConflict }, typeof input>(
+        "operator",
+        RESOLVE_CONFLICT_MUTATION,
+        input,
+        idToken,
+      ).then((d) => d.resolveConflict),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["orderConflicts"] }),
+    onError: (err) => notify((err as Error).message, "danger"),
   });
 }
 
@@ -552,6 +575,53 @@ export function useDeadLetterHistory() {
         idToken,
       ).then((d) => d.deadLetterHistory),
     enabled: isAuthenticated,
+  });
+}
+
+export function useIntegrationHealth() {
+  const { idToken, isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ["integrationHealth"],
+    queryFn: () =>
+      graphqlRequest<{ integrationHealth: HealthPoint[] }>(
+        "operator",
+        INTEGRATION_HEALTH_QUERY,
+        {},
+        idToken,
+      ).then((d) => d.integrationHealth),
+    enabled: isAuthenticated,
+    staleTime: 60_000,
+  });
+}
+
+export function useIntegrationHealthSource() {
+  const { idToken, isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ["integrationHealthSource"],
+    queryFn: () =>
+      graphqlRequest<{ integrationHealthSource: string }>(
+        "operator",
+        INTEGRATION_HEALTH_SOURCE_QUERY,
+        {},
+        idToken,
+      ).then((d) => d.integrationHealthSource),
+    enabled: isAuthenticated,
+    staleTime: 60_000,
+  });
+}
+
+// Imperative, not cached by cluster id — an operator clicks "Investigate" deliberately
+// and infrequently; a stale cached answer would be worse than a short fresh wait.
+export function useInvestigateCluster() {
+  const { idToken } = useAuth();
+  return useMutation({
+    mutationFn: (input: { ids: string[]; label: string; verdict: ClusterVerdict }) =>
+      graphqlRequest<{ investigateDeadLetterCluster: Investigation }, typeof input>(
+        "operator",
+        INVESTIGATE_DEAD_LETTER_CLUSTER_QUERY,
+        input,
+        idToken,
+      ).then((d) => d.investigateDeadLetterCluster),
   });
 }
 

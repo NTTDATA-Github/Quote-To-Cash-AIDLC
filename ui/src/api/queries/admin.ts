@@ -248,7 +248,11 @@ export interface OrderConflict {
   openedAt: string;
   slaDueAt: string;
   resolvedAt: string | null;
+  resolution: "ACCEPT_ERP" | "ACCEPT_RESELLER" | "DISMISS" | null;
   resolutionNote: string;
+  // Who manually resolved/dismissed it. Null for an open conflict, and also null for
+  // one closed by the automatic retry-succeeded path — that's the system, not a person.
+  resolvedBy: string | null;
   category: ConflictCategory;
   categorySource: "RULE" | "AI" | "UNRECOGNISED";
 }
@@ -292,7 +296,16 @@ export const ORDER_CONFLICTS_QUERY = /* GraphQL */ `
   query OrderConflicts($status: String) {
     orderConflicts(status: $status) {
       conflictId tenantId orderId reasonCode reason severity status attempts
-      openedAt slaDueAt resolvedAt resolutionNote category categorySource
+      openedAt slaDueAt resolvedAt resolution resolutionNote resolvedBy category categorySource
+    }
+  }
+`;
+
+export const RESOLVE_CONFLICT_MUTATION = /* GraphQL */ `
+  mutation ResolveConflict($conflictId: String!, $resolution: String!, $note: String!) {
+    resolveConflict(conflictId: $conflictId, resolution: $resolution, note: $note) {
+      conflictId tenantId orderId reasonCode reason severity status attempts
+      openedAt slaDueAt resolvedAt resolution resolutionNote resolvedBy category categorySource
     }
   }
 `;
@@ -456,6 +469,20 @@ export interface ResendPurgeRecord {
   bulk: boolean;
 }
 
+// Azure Monitor's API traffic signal (or a local stand-in) — its own independent read,
+// correlated with dead-letter timing in the UI, never joined server-side. `totalCount`
+// is the request volume the errors sit within, so a rate can be shown, not just a count.
+export interface HealthPoint {
+  timestamp: string;
+  errorCount: number;
+  totalCount: number;
+}
+
+export interface Investigation {
+  available: boolean;
+  explanation: string;
+}
+
 const DEAD_LETTER_FIELDS = `
   id source eventId eventType streamId reason description deliveryCount enqueuedAt deadLetteredAt
 `;
@@ -485,6 +512,28 @@ export const DEAD_LETTER_HISTORY_QUERY = /* GraphQL */ `
   query DeadLetterHistory {
     deadLetterHistory {
       recordId deadLetterId source eventType action performedBy performedAt verdictAtTime bulk
+    }
+  }
+`;
+
+export const INTEGRATION_HEALTH_QUERY = /* GraphQL */ `
+  query IntegrationHealth {
+    integrationHealth { timestamp errorCount totalCount }
+  }
+`;
+
+export const INTEGRATION_HEALTH_SOURCE_QUERY = /* GraphQL */ `
+  query IntegrationHealthSource {
+    integrationHealthSource
+  }
+`;
+
+// A lazy, operator-initiated explanation for one cluster — like deadLetterAiClusters,
+// asked for only on an explicit "Investigate" click, never during first paint.
+export const INVESTIGATE_DEAD_LETTER_CLUSTER_QUERY = /* GraphQL */ `
+  query InvestigateDeadLetterCluster($ids: [String!]!, $label: String!, $verdict: String!) {
+    investigateDeadLetterCluster(ids: $ids, label: $label, verdict: $verdict) {
+      available explanation
     }
   }
 `;

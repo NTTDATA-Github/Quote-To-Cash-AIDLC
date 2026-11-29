@@ -6,17 +6,27 @@ import { DataTable, type Column } from "../../components/DataTable";
 import { Drawer } from "../../components/Drawer";
 import { PageHeader } from "../../components/PageHeader";
 import { StatusBadge } from "../../components/StatusBadge";
+import { useToast } from "../../components/Toast";
 import {
   useConflictExplanation,
   useOperatorOrders,
   useOrderConflicts,
   useResellers,
+  useResolveConflict,
   useSetSeverityRule,
   useSeverityRules,
   useSubsidiaries,
 } from "../../hooks/useAdmin";
 import type { ConflictCategory, OrderConflict } from "../../api/queries/admin";
 import { statusLabel } from "../../lib/statusLabel";
+
+type ResolutionValue = "ACCEPT_ERP" | "ACCEPT_RESELLER" | "DISMISS";
+const RESOLUTION_LABEL: Record<ResolutionValue, string> = {
+  ACCEPT_ERP: "Accept the ERP's rejection",
+  ACCEPT_RESELLER: "Accept the reseller's order was right",
+  DISMISS: "Dismiss — doesn't need action",
+};
+const RESOLUTION_ORDER: ResolutionValue[] = ["ACCEPT_ERP", "ACCEPT_RESELLER", "DISMISS"];
 
 type StateFilter = "all" | "OPEN" | "IN_REVIEW" | "RESOLVED" | "DISMISSED";
 type CategoryFilter = ConflictCategory | "all";
@@ -216,12 +226,16 @@ export function ConflictResolutionPage() {
   const [category, setCategory] = useState<CategoryFilter>("all");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [resolutionChoice, setResolutionChoice] = useState<ResolutionValue>("ACCEPT_ERP");
+  const [resolutionNote, setResolutionNote] = useState("");
   // One fetch; everything on the page is derived from this list.
   const { data: conflicts, isLoading, error } = useOrderConflicts(null);
   const { data: resellers } = useResellers();
   const { data: orders = [] } = useOperatorOrders();
   const { data: subsidiaries = [] } = useSubsidiaries();
   const explanation = useConflictExplanation(selectedId);
+  const resolve = useResolveConflict();
+  const { notify } = useToast();
 
   const now = Date.now();
   const all = useMemo(() => conflicts ?? [], [conflicts]);
@@ -287,6 +301,24 @@ export function ConflictResolutionPage() {
     setCategory(next);
     setState("all");
     document.getElementById("all-conflicts")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function closeDrawer() {
+    setSelectedId(null);
+    setResolutionChoice("ACCEPT_ERP");
+    setResolutionNote("");
+  }
+
+  function handleResolve(conflictId: string) {
+    resolve.mutate(
+      { conflictId, resolution: resolutionChoice, note: resolutionNote.trim() },
+      {
+        onSuccess: () => {
+          notify(resolutionChoice === "DISMISS" ? "Conflict dismissed." : "Conflict resolved.");
+          closeDrawer();
+        },
+      },
+    );
   }
 
   const columns: Column<OrderConflict>[] = [
@@ -547,7 +579,7 @@ export function ConflictResolutionPage() {
         />
       </section>
 
-      <Drawer open={selected !== null} onClose={() => setSelectedId(null)} title={selected ? `Conflict on ${selected.orderId}` : ""}>
+      <Drawer open={selected !== null} onClose={closeDrawer} title={selected ? `Conflict on ${selected.orderId}` : ""}>
         {selected && (
           <div className="stack">
             <div>
@@ -586,6 +618,12 @@ export function ConflictResolutionPage() {
                   <dd>{formatWhen(selected.resolvedAt)}</dd>
                 </>
               )}
+              {selected.resolvedBy && (
+                <>
+                  <dt>Resolved by</dt>
+                  <dd>{selected.resolvedBy}</dd>
+                </>
+              )}
               {selected.resolutionNote && (
                 <>
                   <dt>Note</dt>
@@ -619,6 +657,48 @@ export function ConflictResolutionPage() {
                 </div>
               )}
             </section>
+
+            {isOpen(selected) && (
+              <section className="stack panel" aria-label="Resolve this conflict">
+                <h3 style={{ margin: 0, font: "600 14px/20px var(--font-sans)" }}>Resolve this conflict</h3>
+                <div className="field">
+                  <label htmlFor="resolution-choice">Decision</label>
+                  <select
+                    id="resolution-choice"
+                    className="input"
+                    value={resolutionChoice}
+                    onChange={(e) => setResolutionChoice(e.target.value as ResolutionValue)}
+                  >
+                    {RESOLUTION_ORDER.map((r) => (
+                      <option key={r} value={r}>
+                        {RESOLUTION_LABEL[r]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="resolution-note">Note</label>
+                  <textarea
+                    id="resolution-note"
+                    className="input"
+                    rows={3}
+                    placeholder="What did you do, or why does this not need action?"
+                    value={resolutionNote}
+                    onChange={(e) => setResolutionNote(e.target.value)}
+                  />
+                </div>
+                <div className="actions">
+                  <button
+                    className={resolutionChoice === "DISMISS" ? "erp-btn erp-btn--secondary" : "erp-btn erp-btn--primary"}
+                    type="button"
+                    disabled={resolve.isPending || resolutionNote.trim().length === 0}
+                    onClick={() => handleResolve(selected.conflictId)}
+                  >
+                    {resolutionChoice === "DISMISS" ? "Dismiss" : "Resolve"}
+                  </button>
+                </div>
+              </section>
+            )}
 
             <div className="actions">
               {group(selected.category, all, isOpen) > 1 && (

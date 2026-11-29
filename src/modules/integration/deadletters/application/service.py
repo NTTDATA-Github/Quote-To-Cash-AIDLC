@@ -20,14 +20,21 @@ from ..domain.models import (
     DeadLetterAction,
     DeadLetterActionOutcome,
     DeadLetterNotFound,
+    Investigation,
     ResendPurgeRecord,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from ..domain.models import ClusterVerdict, DeadLetter, DeadLetterCluster
-    from .ports import DeadLetterClusterer, DeadLetterQueue, ResendPurgeHistoryRepository
+    from ..domain.models import ClusterVerdict, DeadLetter, DeadLetterCluster, HealthPoint
+    from .ports import (
+        DeadLetterClusterer,
+        DeadLetterQueue,
+        ExceptionInvestigator,
+        IntegrationHealth,
+        ResendPurgeHistoryRepository,
+    )
 
 
 class DeadLetterService:
@@ -36,11 +43,15 @@ class DeadLetterService:
         queue: DeadLetterQueue,
         history: ResendPurgeHistoryRepository,
         ai_clusterer: DeadLetterClusterer | None = None,
+        health: IntegrationHealth | None = None,
+        investigator: ExceptionInvestigator | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._queue = queue
         self._history = history
         self._ai_clusterer = ai_clusterer
+        self._health = health
+        self._investigator = investigator
         self._clock = clock
 
     def list_dead_letters(self) -> list[DeadLetter]:
@@ -64,6 +75,32 @@ class DeadLetterService:
 
     def history(self, limit: int = 100) -> list[ResendPurgeRecord]:
         return self._history.list_recent(limit)
+
+    def recent_error_rate(self) -> list[HealthPoint]:
+        """Recent API error/traffic signal (Azure Monitor, or a stand-in locally) - its
+        own, independent read, correlated with dead-letter timing in the UI, not here."""
+        return self._health.recent_error_rate() if self._health else []
+
+    def integration_health_source(self) -> str:
+        """Names where `recent_error_rate` actually comes from, so the UI never implies
+        live Azure Monitor data when it's really a local stand-in."""
+        return self._health.source_name() if self._health else "No signal available"
+
+    def investigate(
+        self, dead_letter_ids: list[str], *, label: str, verdict: ClusterVerdict
+    ) -> Investigation:
+        """Explains one cluster's likely root cause. Takes the explicit ids the operator
+        is looking at, never a cluster id - same reasoning as resend/purge: the queue is
+        live state that can change between page load and click."""
+        if self._investigator is None:
+            return Investigation(available=False, explanation="")
+        by_id = {dl.id: dl for dl in self.list_dead_letters()}
+        members = [by_id[i] for i in dead_letter_ids if i in by_id]
+        if not members:
+            return Investigation(available=False, explanation="")
+        return self._investigator.investigate(
+            label=label, verdict=verdict, members=members, health=self.recent_error_rate()
+        )
 
     def resend(
         self,

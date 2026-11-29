@@ -24,10 +24,12 @@ else:
 
 from src.modules.integration.conflicts.domain.categories import LABELS, ConflictCategory, classify
 from src.modules.integration.conflicts.domain.models import (
+    ConflictClosed,
     ConflictExplanationUnavailable,
     ConflictNotFound,
     ConflictStatus,
     OrderConflict,
+    Resolution,
     SeverityRule,
 )
 from src.modules.integration.deadletters.domain.models import (
@@ -35,6 +37,8 @@ from src.modules.integration.deadletters.domain.models import (
     DeadLetter,
     DeadLetterActionOutcome,
     DeadLetterCluster,
+    HealthPoint,
+    Investigation,
     ResendPurgeRecord,
 )
 from src.modules.integration.mapping.domain.canonical_order_schema import (
@@ -74,6 +78,8 @@ from .types import (
     ErpFieldType,
     ErpRouteType,
     ErpTypeType,
+    HealthPointType,
+    InvestigationType,
     MappingEntryType,
     MappingJobType,
     MoneyType,
@@ -229,7 +235,9 @@ def _conflict_to_gql(conflict: OrderConflict) -> OrderConflictType:
         opened_at=conflict.opened_at.isoformat(),
         sla_due_at=conflict.sla_due_at.isoformat(),
         resolved_at=conflict.resolved_at.isoformat() if conflict.resolved_at else None,
+        resolution=conflict.resolution.value if conflict.resolution else None,
         resolution_note=conflict.resolution_note,
+        resolved_by=conflict.resolved_by,
         category=category,
         category_source=category_source,
     )
@@ -265,6 +273,20 @@ def _outcome_to_gql(outcome: DeadLetterActionOutcome) -> DeadLetterActionOutcome
         dead_letter_id=outcome.dead_letter_id,
         status=outcome.status.value,
         error=outcome.error,
+    )
+
+
+def _health_point_to_gql(point: HealthPoint) -> HealthPointType:
+    return HealthPointType(
+        timestamp=point.timestamp.isoformat(),
+        error_count=point.error_count,
+        total_count=point.total_count,
+    )
+
+
+def _investigation_to_gql(investigation: Investigation) -> InvestigationType:
+    return InvestigationType(
+        available=investigation.available, explanation=investigation.explanation
     )
 
 
@@ -511,6 +533,43 @@ class Query:
         ctx = info.context
         ctx.require_role("OPERATOR")
         return [_history_record_to_gql(r) for r in ctx.container.dead_letters.history(limit)]
+
+    @strawberry.field
+    def integration_health(self, info: Info[GraphQLContext, None]) -> list[HealthPointType]:
+        """Recent API error-count signal (Azure Monitor, or a local stand-in), for the
+        dead-letters page to plot alongside the burst timeline - its own independent
+        read, correlated with dead-letter timing in the UI, not joined here."""
+        ctx = info.context
+        ctx.require_role("OPERATOR")
+        return [_health_point_to_gql(p) for p in ctx.container.dead_letters.recent_error_rate()]
+
+    @strawberry.field
+    def integration_health_source(self, info: Info[GraphQLContext, None]) -> str:
+        """Names where `integrationHealth` actually comes from - a real Azure Monitor
+        workspace, or a local stand-in - so the UI never implies live data when it
+        isn't."""
+        ctx = info.context
+        ctx.require_role("OPERATOR")
+        return ctx.container.dead_letters.integration_health_source()
+
+    @strawberry.field
+    def investigate_dead_letter_cluster(
+        self,
+        info: Info[GraphQLContext, None],
+        ids: list[str],
+        label: str,
+        verdict: str,
+    ) -> InvestigationType:
+        """A lazy, operator-initiated explanation for one cluster - like
+        deadLetterAiClusters, a separate field the UI asks for only on an explicit
+        "Investigate" click, never during first paint. Takes the explicit ids the
+        operator is looking at, never a cluster id (same reasoning as resend/purge)."""
+        ctx = info.context
+        ctx.require_role("OPERATOR")
+        investigation = ctx.container.dead_letters.investigate(
+            ids, label=label, verdict=ClusterVerdict(verdict)
+        )
+        return _investigation_to_gql(investigation)
 
     @strawberry.field
     def connections(self, info: Info[GraphQLContext, None]) -> list[ConnectionType]:
@@ -766,6 +825,35 @@ class Mutation:
         except ValueError as e:
             raise Exception(str(e)) from e
         return _rule_to_gql(rule)
+
+    @strawberry.mutation
+    def resolve_conflict(
+        self,
+        info: Info[GraphQLContext, None],
+        conflict_id: str,
+        resolution: str,
+        note: str,
+    ) -> OrderConflictType:
+        """An operator's manual decision - accept the ERP's rejection (ACCEPT_ERP), accept
+        the reseller's order was right (ACCEPT_RESELLER), or dismiss it outright (DISMISS).
+        Distinct from the automatic path (a later delivery succeeding), which this never
+        touches."""
+        ctx = info.context
+        ctx.require_role("OPERATOR")
+        try:
+            conflict = ctx.container.conflicts.resolve(
+                conflict_id,
+                resolution=Resolution(resolution),
+                note=note,
+                performed_by=ctx.username,
+            )
+        except ConflictNotFound as e:
+            raise Exception(f"conflict not found: {e}") from e
+        except ConflictClosed as e:
+            raise Exception(f"conflict already resolved or dismissed: {e}") from e
+        except ValueError as e:
+            raise Exception(str(e)) from e
+        return _conflict_to_gql(conflict)
 
     @strawberry.mutation
     def resend_dead_letters(

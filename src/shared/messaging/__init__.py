@@ -11,8 +11,11 @@ from __future__ import annotations
 from src.shared.eventsourcing import EventPublisher
 
 from .bus import InMemoryMessageBus, MessageHandler, Subscription
+from .dead_letter import DeadLetter, DeadLetterNotFound
 
 __all__ = [
+    "DeadLetter",
+    "DeadLetterNotFound",
     "EventPublisher",
     "InMemoryMessageBus",
     "MessageHandler",

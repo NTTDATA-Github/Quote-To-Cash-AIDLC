@@ -82,7 +82,6 @@ class OrderConflict:
     severity: Severity
     status: ConflictStatus
     attempts: int
-    assigned_to: str | None
     resolution: Resolution | None
     resolution_note: str
     opened_at: datetime
@@ -93,3 +92,7 @@ class OrderConflict:
     # classifier for those, never a live LLM call for old history.
     category: str | None = None
     category_source: str | None = None
+    # Who manually resolved/dismissed it (ConflictService.resolve). None for both an open
+    # conflict and one closed by the automatic retry-succeeded path (close_for_order) -
+    # that path is the system acting, not a person, so there's no one to name.
+    resolved_by: str | None = None

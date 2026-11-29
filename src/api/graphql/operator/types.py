@@ -115,7 +115,8 @@ class ConnectionType:
 
 @strawberry.type
 class OrderConflictType:
-    """A delivery that failed or was rejected, waiting for an operator. View-only for now."""
+    """A delivery that failed or was rejected, waiting for an operator, or already
+    resolved/dismissed by one (see Mutation.resolveConflict)."""
 
     conflict_id: str
     tenant_id: str
@@ -128,7 +129,12 @@ class OrderConflictType:
     opened_at: str
     sla_due_at: str
     resolved_at: str | None
+    resolution: str | None  # ACCEPT_ERP | ACCEPT_RESELLER | DISMISS - set only by a manual resolve
     resolution_note: str
+    # Who manually resolved/dismissed it. None for an open conflict, and also None for
+    # one closed by the automatic retry-succeeded path - that's the system acting, not
+    # a person.
+    resolved_by: str | None
     category: str  # ConflictCategory, e.g. CUSTOMER_ON_HOLD
     # Where the cause came from: RULE (a rule recognised it), AI (suggested by the model), or
     # UNRECOGNISED (neither could say).
@@ -395,6 +401,27 @@ class DeadLetterActionOutcomeType:
     dead_letter_id: str
     status: str  # RESENT | PURGED | NOT_FOUND | FAILED
     error: str | None
+
+
+@strawberry.type
+class HealthPointType:
+    """One bucket of API traffic signal (Azure Monitor, or a local stand-in) -
+    independent of any one dead letter. The UI correlates it with dead-letter timing
+    itself, not joined to any message here."""
+
+    timestamp: str
+    error_count: int
+    total_count: int
+
+
+@strawberry.type
+class InvestigationType:
+    """A free-text root-cause explanation for one cluster. `available=False` means no AI
+    provider is configured or the call failed - `explanation` is empty in that case, the
+    same "unavailable, not an error" shape as the other AI fields on this schema."""
+
+    available: bool
+    explanation: str
 
 
 @strawberry.type

@@ -34,7 +34,6 @@ order_conflicts_table = Table(
     Column("severity", String, nullable=False),
     Column("status", String, nullable=False),
     Column("attempts", Integer, nullable=False),
-    Column("assigned_to", String),
     Column("resolution", String),
     Column("resolution_note", String, nullable=False, server_default=""),
     Column("opened_at", DateTime(timezone=True), nullable=False),
@@ -42,6 +41,7 @@ order_conflicts_table = Table(
     Column("resolved_at", DateTime(timezone=True)),
     Column("category", String),
     Column("category_source", String),
+    Column("resolved_by", String),
 )
 
 
@@ -55,7 +55,6 @@ def _to_model(row: Row) -> OrderConflict:
         severity=Severity(row.severity),
         status=ConflictStatus(row.status),
         attempts=row.attempts,
-        assigned_to=row.assigned_to,
         resolution=Resolution(row.resolution) if row.resolution else None,
         resolution_note=row.resolution_note,
         opened_at=row.opened_at,
@@ -63,6 +62,7 @@ def _to_model(row: Row) -> OrderConflict:
         resolved_at=row.resolved_at,
         category=row.category,
         category_source=row.category_source,
+        resolved_by=row.resolved_by,
     )
 
 
@@ -76,7 +76,6 @@ def _values(c: OrderConflict) -> dict[str, object]:
         "severity": c.severity.value,
         "status": c.status.value,
         "attempts": c.attempts,
-        "assigned_to": c.assigned_to,
         "resolution": c.resolution.value if c.resolution else None,
         "resolution_note": c.resolution_note,
         "opened_at": c.opened_at,
@@ -84,6 +83,7 @@ def _values(c: OrderConflict) -> dict[str, object]:
         "resolved_at": c.resolved_at,
         "category": c.category,
         "category_source": c.category_source,
+        "resolved_by": c.resolved_by,
     }
 
 

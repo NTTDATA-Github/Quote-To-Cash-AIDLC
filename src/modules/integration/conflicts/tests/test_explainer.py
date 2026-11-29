@@ -27,7 +27,6 @@ def _conflict(attempts: int = 1, reason: str = "customer on hold") -> OrderConfl
         severity=Severity.HIGH,
         status=ConflictStatus.OPEN,
         attempts=attempts,
-        assigned_to=None,
         resolution=None,
         resolution_note="",
         opened_at=now,
