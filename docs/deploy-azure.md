@@ -26,7 +26,9 @@ mapping proposer. No AWS service is otherwise used.
 - Terraform 1.12.x and the Azure CLI, logged in with `az login`.
 - An Entra External ID tenant. Terraform can't create it, so create it by hand in the Azure
   portal and note the tenant ID.
-- Docker, for building the images.
+- Docker or Podman, for building the images. `scripts/deploy_azure.sh` auto-detects the
+  engine (Docker preferred, Podman as a fallback); force one with `ENGINE=docker` or
+  `ENGINE=podman`.
 
 ## One-time bootstrap
 
@@ -73,6 +75,7 @@ mapping proposer. No AWS service is otherwise used.
    ```bash
    bash scripts/deploy_azure.sh            # tags with a timestamp
    bash scripts/deploy_azure.sh <tag>      # or pass a tag
+   ENGINE=podman bash scripts/deploy_azure.sh   # force Podman instead of Docker
    ```
 4. **Migrations.** Run `alembic upgrade head` as described in the warning above.
 5. **Seed (staging only).** `scripts/seed_demo.py` recreates demo data. Staging has no real
