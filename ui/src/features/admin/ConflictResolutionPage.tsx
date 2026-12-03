@@ -85,6 +85,15 @@ function formatWhen(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
+/** Turn a mutation error into an operator-readable sentence. */
+function friendlyError(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  if (message.includes("cannot retry delivery")) {
+    return "This order is already sent to the ERP, so it can't be retried — resolve or dismiss the conflict instead.";
+  }
+  return message;
+}
+
 type StateFilter = "active" | "all" | "RESOLVED" | "DISMISSED";
 const STATE_OPTIONS: { value: StateFilter; label: string }[] = [
   { value: "active", label: "Open & in review" },
@@ -181,6 +190,7 @@ export function ConflictResolutionPage() {
           notify(resolutionChoice === "DISMISS" ? "Conflict dismissed." : "Conflict resolved.");
           closeDrawer();
         },
+        onError: (e) => notify(friendlyError(e)),
       },
     );
   }
@@ -253,7 +263,12 @@ export function ConflictResolutionPage() {
               className="erp-btn erp-btn--secondary erp-btn--sm"
               type="button"
               disabled={retry.isPending}
-              onClick={() => retry.mutate({ orderId: c.orderId }, { onSuccess: () => notify("Delivery retried.") })}
+              onClick={() =>
+                retry.mutate(
+                  { orderId: c.orderId },
+                  { onSuccess: () => notify("Delivery retried."), onError: (e) => notify(friendlyError(e)) },
+                )
+              }
             >
               Retry
             </button>
@@ -452,7 +467,9 @@ export function ConflictResolutionPage() {
                     className="erp-btn erp-btn--secondary erp-btn--sm"
                     type="button"
                     disabled={assign.isPending || selected.assignedTo !== null}
-                    onClick={() => assign.mutate({ conflictId: selected.conflictId })}
+                    onClick={() =>
+                      assign.mutate({ conflictId: selected.conflictId }, { onError: (e) => notify(friendlyError(e)) })
+                    }
                   >
                     {selected.assignedTo ? `Claimed by ${selected.assignedTo}` : "Claim"}
                   </button>
@@ -461,7 +478,12 @@ export function ConflictResolutionPage() {
                       className="erp-btn erp-btn--secondary erp-btn--sm"
                       type="button"
                       disabled={retry.isPending}
-                      onClick={() => retry.mutate({ orderId: selected.orderId }, { onSuccess: closeDrawer })}
+                      onClick={() =>
+                        retry.mutate(
+                          { orderId: selected.orderId },
+                          { onSuccess: closeDrawer, onError: (e) => notify(friendlyError(e)) },
+                        )
+                      }
                     >
                       Retry delivery
                     </button>
