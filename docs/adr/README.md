@@ -31,6 +31,9 @@ under a minute.
 | [0022](0022-mapping-dedupe-by-erp-type.md) | Mapping/codegen is deduped per ERP type (registry + pending-job check), not per connection | Accepted |
 | [0023](0023-azure-migration.md) | Migrate infrastructure off AWS onto Azure, service-for-service, behind the existing ports | Proposed |
 | [0024](0024-ai-suggests-never-mutates.md) | Every AI feature suggests through one swappable `LlmClient` port, never mutates an order/ERP directly, and is computed once off the request path rather than live on every read | Accepted |
+| [0025](0025-mock-netsuite-mcp-server.md) | An MCP server exposes the existing mock NetSuite to agents over Streamable HTTP, forwarding to the mock's `/demo` surface — one shared fake, isolated deps, not in `src/` | Superseded by 0026 |
+| [0026](0026-mcp-over-erp-adapter-port.md) | One ERP-agnostic MCP server drives NetSuite and SAP through the real `ErpAdapter` port (mock↔real config-only); adds a read-only `SapAdapter`, kept out of the platform registry | Proposed |
+| [0027](0027-conflict-resolution-architecture.md) | Operator conflict page: the taxonomy→data mapping, boundary-safe detection, advisory→acting resolution; amended to drop ERP Sync Status (observability, not resolution) and treat "Failed Events" as a view of the conflict data, keeping dead-letters separate | Proposed (amended) |
 
 ## How to read one
 

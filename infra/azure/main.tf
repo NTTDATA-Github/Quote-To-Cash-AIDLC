@@ -181,6 +181,8 @@ module "mocks" {
   registry_admin_password      = module.registry.admin_password
   mock_netsuite_image          = var.mock_netsuite_image != "" ? var.mock_netsuite_image : "${module.registry.login_server}/o2c/mock-netsuite:bootstrap"
   mock_reseller_image          = var.mock_reseller_image != "" ? var.mock_reseller_image : "${module.registry.login_server}/o2c/mock-reseller:bootstrap"
+  mcp_image                    = var.mcp_image != "" ? var.mcp_image : "${module.registry.login_server}/o2c/mcp:bootstrap"
+  mcp_auth_token               = var.mcp_auth_token
   api_fqdn                     = module.compute.api_fqdn
   netsuite_connection_id       = var.netsuite_connection_id
 }

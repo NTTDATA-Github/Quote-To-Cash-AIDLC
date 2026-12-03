@@ -243,6 +243,32 @@ class NetSuiteAdapter:
         except _NetSuiteError:
             return None
 
+    def fetch_order(self, target: ErpTarget, erp_order_id: str) -> ErpPartnerOrder | None:
+        """Read one existing sales order's current lines (SKU, quantity, rate) for value
+        reconciliation (ADR-0027). None if the record is gone. Not on the ErpAdapter port —
+        callers use it capability-gated (`getattr`), the same way `fetch_partner_orders` is."""
+        try:
+            status, _, body = self._request(
+                target, "GET", f"{_RECORD_PATH}/salesOrder/{erp_order_id}"
+            )
+            if status == 404 or not body:
+                return None
+            lines = [
+                ErpPartnerOrderLine(
+                    product_key=raw["product_key"],
+                    quantity=raw["quantity"],
+                    unit_price="" if raw["rate"] is None else str(raw["rate"]),
+                    currency="USD",
+                )
+                for raw in self._raw_lines(target, erp_order_id)
+            ]
+            reference = str(body.get("externalId") or body.get("tranId") or erp_order_id)
+            return ErpPartnerOrder(
+                erp_order_id=erp_order_id, client_reference=reference, lines=tuple(lines)
+            )
+        except _NetSuiteError:
+            return None
+
     def fetch_partner_orders(self, target: ErpTarget, partner_id: str) -> list[ErpPartnerOrder]:
         """Sales orders that already exist for this customer. We do not create them."""
         pid = _as_int(partner_id)

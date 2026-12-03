@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from sqlalchemy import Column, DateTime, Integer, MetaData, String, Table, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 
 from ..domain.models import (
@@ -42,6 +43,9 @@ order_conflicts_table = Table(
     Column("category", String),
     Column("category_source", String),
     Column("resolved_by", String),
+    Column("source", String, nullable=False, server_default="DELIVERY"),
+    Column("conflicting_fields", JSONB, nullable=False),
+    Column("assigned_to", String),
 )
 
 
@@ -63,6 +67,9 @@ def _to_model(row: Row) -> OrderConflict:
         category=row.category,
         category_source=row.category_source,
         resolved_by=row.resolved_by,
+        source=row.source,
+        conflicting_fields=row.conflicting_fields or [],
+        assigned_to=row.assigned_to,
     )
 
 
@@ -84,6 +91,9 @@ def _values(c: OrderConflict) -> dict[str, object]:
         "category": c.category,
         "category_source": c.category_source,
         "resolved_by": c.resolved_by,
+        "source": c.source,
+        "conflicting_fields": c.conflicting_fields,
+        "assigned_to": c.assigned_to,
     }
 
 
@@ -118,12 +128,13 @@ class PostgresConflictRepository:
                 .values(**_values(conflict))
             )
 
-    def find_open_for_order(self, order_id: str) -> OrderConflict | None:
+    def find_open_for_order(self, order_id: str, source: str = "DELIVERY") -> OrderConflict | None:
         open_values = [s.value for s in OPEN_STATUSES]
         with self._session_factory() as session:
             row = session.execute(
                 select(order_conflicts_table)
                 .where(order_conflicts_table.c.order_id == order_id)
+                .where(order_conflicts_table.c.source == source)
                 .where(order_conflicts_table.c.status.in_(open_values))
             ).first()
         return _to_model(row) if row else None

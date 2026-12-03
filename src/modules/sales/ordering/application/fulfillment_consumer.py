@@ -14,7 +14,7 @@ guarantee every other consumer relies on.
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
     from src.shared.eventsourcing import EventSourcedRepository, StoredEvent
@@ -22,13 +22,27 @@ if TYPE_CHECKING:
     from ..domain.aggregate import Order
 
 
+class FulfillmentAnomalySink(Protocol):
+    """Told when applying a shipment/invoice pushed a line's cumulative quantity past what was
+    ordered (taxonomy #11, ADR-0027). Optional on the consumer; without one, over-counts are
+    applied as before but not surfaced. The recorder lives on the integration side so this
+    (sales) module never imports `conflicts`."""
+
+    def over_counted(self, order_id: str, lines: list[tuple[str, str, str, str]]) -> None: ...
+
+
 def _line_id(line: dict[str, Any]) -> str:
     return str(line.get("line_id") or line.get("product_key") or "")
 
 
 class OrderFulfillmentConsumer:
-    def __init__(self, repository: EventSourcedRepository[Order]) -> None:
+    def __init__(
+        self,
+        repository: EventSourcedRepository[Order],
+        anomalies: FulfillmentAnomalySink | None = None,
+    ) -> None:
         self._repository = repository
+        self._anomalies = anomalies
 
     def handle(self, event: StoredEvent) -> None:
         if event.event_type == "ShipmentRecorded":
@@ -49,6 +63,7 @@ class OrderFulfillmentConsumer:
                 proof_of_delivery=proof_of_delivery,
             )
         self._repository.save(order)
+        self._flag_over_count(str(payload["order_id"]), order)
 
     def _apply_invoice(self, event: StoredEvent) -> None:
         payload = event.payload
@@ -56,3 +71,11 @@ class OrderFulfillmentConsumer:
         for line in payload["lines"]:
             order.record_invoice(_line_id(line), Decimal(str(line["quantity"])))
         self._repository.save(order)
+        self._flag_over_count(str(payload["order_id"]), order)
+
+    def _flag_over_count(self, order_id: str, order: Order) -> None:
+        if self._anomalies is None:
+            return
+        over = order.over_counted_lines()
+        if over:
+            self._anomalies.over_counted(order_id, over)

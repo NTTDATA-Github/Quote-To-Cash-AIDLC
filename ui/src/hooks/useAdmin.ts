@@ -21,6 +21,8 @@ import {
   type SeverityRule,
   ORDER_CONFLICTS_QUERY,
   RESOLVE_CONFLICT_MUTATION,
+  ASSIGN_CONFLICT_MUTATION,
+  RETRY_DELIVERY_MUTATION,
   type ConflictExplanation,
   type OrderConflict,
   PAUSE_WEBHOOK_ENDPOINT_MUTATION,
@@ -202,6 +204,45 @@ export function useResolveConflict() {
         idToken,
       ).then((d) => d.resolveConflict),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["orderConflicts"] }),
+    onError: (err) => notify((err as Error).message, "danger"),
+  });
+}
+
+/** An operator claims a conflict — records them as the owner and moves it to In review. */
+export function useAssignConflict() {
+  const { idToken } = useAuth();
+  const queryClient = useQueryClient();
+  const { notify } = useToast();
+  return useMutation({
+    mutationFn: (input: { conflictId: string }) =>
+      graphqlRequest<{ assignConflict: OrderConflict }, typeof input>(
+        "operator",
+        ASSIGN_CONFLICT_MUTATION,
+        input,
+        idToken,
+      ).then((d) => d.assignConflict),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["orderConflicts"] }),
+    onError: (err) => notify((err as Error).message, "danger"),
+  });
+}
+
+/** Re-drive a failed delivery to the ERP (the "Retry" action). The conflict closes on success. */
+export function useRetryDelivery() {
+  const { idToken } = useAuth();
+  const queryClient = useQueryClient();
+  const { notify } = useToast();
+  return useMutation({
+    mutationFn: (input: { orderId: string }) =>
+      graphqlRequest<{ retryDelivery: boolean }, typeof input>(
+        "operator",
+        RETRY_DELIVERY_MUTATION,
+        input,
+        idToken,
+      ).then((d) => d.retryDelivery),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["orderConflicts"] });
+      notify("Delivery re-queued.");
+    },
     onError: (err) => notify((err as Error).message, "danger"),
   });
 }

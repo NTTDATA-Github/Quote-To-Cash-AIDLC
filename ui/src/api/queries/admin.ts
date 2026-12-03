@@ -255,6 +255,10 @@ export interface OrderConflict {
   resolvedBy: string | null;
   category: ConflictCategory;
   categorySource: "RULE" | "AI" | "UNRECOGNISED";
+  // The operator who claimed it (also moved it to IN_REVIEW). Null while unassigned.
+  assignedTo: string | null;
+  // Fields the platform and the ERP disagree on — empty unless this is a value mismatch.
+  conflictingFields: { field: string; platform: string; erp: string }[];
 }
 
 // An AI summary of one conflict. `text` is set when one was written; otherwise `unavailable`
@@ -292,21 +296,34 @@ export const CONFLICT_EXPLANATION_QUERY = /* GraphQL */ `
   }
 `;
 
+// The fields every conflict query/mutation selects — kept in one place so they stay in sync.
+const CONFLICT_FIELDS = /* GraphQL */ `
+  conflictId tenantId orderId reasonCode reason severity status attempts
+  openedAt slaDueAt resolvedAt resolution resolutionNote resolvedBy category categorySource
+  assignedTo conflictingFields { field platform erp }
+`;
+
 export const ORDER_CONFLICTS_QUERY = /* GraphQL */ `
   query OrderConflicts($status: String) {
-    orderConflicts(status: $status) {
-      conflictId tenantId orderId reasonCode reason severity status attempts
-      openedAt slaDueAt resolvedAt resolution resolutionNote resolvedBy category categorySource
-    }
+    orderConflicts(status: $status) { ${CONFLICT_FIELDS} }
   }
 `;
 
 export const RESOLVE_CONFLICT_MUTATION = /* GraphQL */ `
   mutation ResolveConflict($conflictId: String!, $resolution: String!, $note: String!) {
-    resolveConflict(conflictId: $conflictId, resolution: $resolution, note: $note) {
-      conflictId tenantId orderId reasonCode reason severity status attempts
-      openedAt slaDueAt resolvedAt resolution resolutionNote resolvedBy category categorySource
-    }
+    resolveConflict(conflictId: $conflictId, resolution: $resolution, note: $note) { ${CONFLICT_FIELDS} }
+  }
+`;
+
+export const ASSIGN_CONFLICT_MUTATION = /* GraphQL */ `
+  mutation AssignConflict($conflictId: String!) {
+    assignConflict(conflictId: $conflictId) { ${CONFLICT_FIELDS} }
+  }
+`;
+
+export const RETRY_DELIVERY_MUTATION = /* GraphQL */ `
+  mutation RetryDelivery($orderId: String!) {
+    retryDelivery(orderId: $orderId)
   }
 `;
 

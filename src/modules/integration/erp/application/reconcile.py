@@ -10,18 +10,21 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 # reuse the inbound status port shape (order_id, CanonicalStatus)
+from src.modules.sales.ordering.application.adapters import StatusApplyResult
+
 from ..domain.status_mapping import map_native_status
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from src.modules.integration.webhooks_inbound.application.ports import (
+        DivergenceSink,
         OrderLocator,
         OrderStatusPort,
     )
     from src.shared.types import ConnectionId
 
-    from .ports import ConnectionResolver, ErpAdapter
+    from .ports import ConnectionResolver, ErpAdapter, ValueDivergenceSink
 
 
 class ReconcileSweeper:
@@ -35,6 +38,8 @@ class ReconcileSweeper:
         sync_shipments: Callable[[str, list[Any]], None] | None = None,
         sync_invoices: Callable[[str, list[Any]], None] | None = None,
         discover: Callable[[ConnectionId], list[str]] | None = None,
+        divergences: DivergenceSink | None = None,
+        value_divergences: ValueDivergenceSink | None = None,
     ) -> None:
         self._connections = connections
         self._adapter_for = adapter_for
@@ -43,6 +48,8 @@ class ReconcileSweeper:
         self._sync_shipments = sync_shipments
         self._sync_invoices = sync_invoices
         self._discover = discover
+        self._divergences = divergences
+        self._value_divergences = value_divergences
 
     def run(self, connection_id: ConnectionId, erp_order_ids: list[str]) -> int:
         """Poll each ERP order; apply any canonical transition. Returns #transitions applied.
@@ -66,10 +73,19 @@ class ReconcileSweeper:
                 continue
             status = map_native_status(target.erp_type, native_fields)
             if status is not None:
-                self._order_status.apply_status(order_id, status)
+                result = self._order_status.apply_status(order_id, status)
+                if result is StatusApplyResult.REJECTED and self._divergences is not None:
+                    self._divergences.status_rejected(order_id, status.value)
                 applied += 1
             if self._sync_shipments is not None:
                 self._sync_shipments(str(order_id), adapter.fetch_shipments(target, erp_order_id))
             if self._sync_invoices is not None:
                 self._sync_invoices(str(order_id), adapter.fetch_invoices(target, erp_order_id))
+            if self._value_divergences is not None:
+                # Capability-gated: only adapters that can read an order's current values
+                # (e.g. NetSuite's fetch_order) take part; others are skipped (ADR-0027).
+                fetch_order = getattr(adapter, "fetch_order", None)
+                erp_order = fetch_order(target, erp_order_id) if fetch_order is not None else None
+                if erp_order is not None:
+                    self._value_divergences.check(str(order_id), erp_order)
         return applied

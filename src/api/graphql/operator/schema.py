@@ -61,6 +61,7 @@ from src.modules.reference.connections.domain.errors import (
     ConnectionNotFound as ConnectionNotFoundRef,
 )
 from src.modules.reference.tenancy.application.service import BindingService
+from src.modules.sales.ordering.domain.errors import OrderInvalidTransition
 from src.shared.erp_auth import AuthType
 from src.shared.erp_probe import SampleRequestSpec
 from src.shared.types import BindingId, ConnectionId, OrderId, TenantId, WebhookEndpointId
@@ -71,6 +72,7 @@ from .types import (
     BindingType,
     CanonicalSchemaType,
     ConflictExplanationType,
+    ConflictFieldType,
     ConnectionType,
     DeadLetterActionOutcomeType,
     DeadLetterClusterType,
@@ -240,6 +242,11 @@ def _conflict_to_gql(conflict: OrderConflict) -> OrderConflictType:
         resolved_by=conflict.resolved_by,
         category=category,
         category_source=category_source,
+        assigned_to=conflict.assigned_to,
+        conflicting_fields=[
+            ConflictFieldType(field=f["field"], platform=f["platform"], erp=f["erp"])
+            for f in conflict.conflicting_fields
+        ],
     )
 
 
@@ -854,6 +861,38 @@ class Mutation:
         except ValueError as e:
             raise Exception(str(e)) from e
         return _conflict_to_gql(conflict)
+
+    @strawberry.mutation
+    def assign_conflict(
+        self, info: Info[GraphQLContext, None], conflict_id: str
+    ) -> OrderConflictType:
+        """The signed-in operator claims a conflict — records them as the owner and moves it to
+        IN_REVIEW (ADR-0027). Claiming one already in review just changes the owner."""
+        ctx = info.context
+        ctx.require_role("OPERATOR")
+        try:
+            conflict = ctx.container.conflicts.assign(conflict_id, assignee=ctx.username)
+        except ConflictNotFound as e:
+            raise Exception(f"conflict not found: {e}") from e
+        except ConflictClosed as e:
+            raise Exception(f"conflict already resolved or dismissed: {e}") from e
+        return _conflict_to_gql(conflict)
+
+    @strawberry.mutation
+    def retry_delivery(self, info: Info[GraphQLContext, None], order_id: str) -> bool:
+        """Re-drive a failed delivery to the ERP after its cause was fixed (ADR-0027 step 4) —
+        the "Retry" / "keep the reseller's order" action. Re-queues the order; its delivery
+        conflict closes on its own when the retry succeeds."""
+        ctx = info.context
+        ctx.require_role("OPERATOR")
+        order = ctx.container.orders.get(order_id)
+        try:
+            order.retry_delivery()
+        except OrderInvalidTransition as e:
+            raise Exception(f"cannot retry delivery: {e}") from e
+        ctx.container.orders.save(order)
+        ctx.container.drain()
+        return True
 
     @strawberry.mutation
     def resend_dead_letters(

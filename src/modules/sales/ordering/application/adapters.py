@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import contextlib
+from enum import Enum
 from typing import TYPE_CHECKING, Any, Protocol
 
 from src.shared.canonical_status import CanonicalStatus
@@ -16,6 +17,7 @@ from src.shared.money import money_to_payload, tax_rate_to_payload
 from src.shared.types import ConnectionId, OrderId, TenantId
 
 from ..domain.errors import OrderInvalidTransition
+from ..domain.models import OrderState
 
 if TYPE_CHECKING:
     from src.shared.eventsourcing import EventSourcedRepository
@@ -97,14 +99,38 @@ class OrderReaderAdapter:
         }
 
 
+class StatusApplyResult(str, Enum):
+    """Outcome of applying an inbound ERP status. APPLIED covers both a real transition and a
+    harmless no-op (idempotent/stale) on a non-terminal order. REJECTED means the ERP reported
+    a status the order's *terminal* state forbids — a genuine divergence the integration caller
+    surfaces as a conflict (status-after-terminal / cancelled-vs-delivered, ADR-0026)."""
+
+    APPLIED = "APPLIED"
+    REJECTED = "REJECTED"
+
+
+# A terminal order only agrees with the canonical status it already represents; any other
+# incoming status is a real contradiction, not a benign stale update.
+_TERMINAL_CANONICAL: dict[OrderState, CanonicalStatus] = {
+    OrderState.CANCELLED: CanonicalStatus.CANCELLED,
+    OrderState.CLOSED: CanonicalStatus.CLOSED,
+}
+
+
 class StatusApplier:
     """Drives the order toward the canonical status implied by an ERP update."""
 
     def __init__(self, repository: EventSourcedRepository[Order]) -> None:
         self._repository = repository
 
-    def apply_status(self, order_id: OrderId, status: CanonicalStatus) -> None:
+    def apply_status(self, order_id: OrderId, status: CanonicalStatus) -> StatusApplyResult:
         order = self._repository.get(order_id)
+        agreed = _TERMINAL_CANONICAL.get(order.state) if order.state is not None else None
+        if agreed is not None and status is not agreed:
+            # The order is terminal and the ERP reports a different status. The lifecycle is
+            # monotonic so the order stays put; we report REJECTED so the caller can open a
+            # conflict for an operator rather than silently drop the contradiction.
+            return StatusApplyResult.REJECTED
         if status is CanonicalStatus.CANCELLED:
             self._try(order.cancel, "cancelled in ERP")
         else:
@@ -115,6 +141,7 @@ class StatusApplier:
             for step in steps[: progression.index(status) + 1]:
                 self._try(step)
         self._repository.save(order)
+        return StatusApplyResult.APPLIED
 
     @staticmethod
     def _try(fn: Any, *args: Any) -> None:

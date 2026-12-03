@@ -22,6 +22,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from src.modules.integration.conflicts.application.service import ConflictService
+from src.modules.integration.conflicts.domain.value_compare import compare_order_values
 from src.modules.integration.conflicts.infrastructure.llm_classifier import (
     LlmCauseClassifier,
     UnavailableCauseClassifier,
@@ -61,6 +62,7 @@ from src.modules.integration.erp.application.delivery import DeliveryHandler
 from src.modules.integration.erp.application.ports import (
     ErpAdapter,
     ErpInvoice,
+    ErpPartnerOrder,
     ErpShipment,
     ErpTarget,
     UnknownErpType,
@@ -327,6 +329,101 @@ class OrderConflictRecorder:
 
     def cleared(self, order_id: OrderId) -> None:
         self._conflicts.close_for_order(str(order_id))
+
+
+class StatusDivergenceRecorder:
+    """Turns an inbound ERP update that contradicts the order's state (a status a terminal
+    order forbids) into an operator conflict (ADR-0026). Implements webhooks_inbound's
+    DivergenceSink; the tenant is read from the order's projection, like OrderConflictRecorder."""
+
+    def __init__(
+        self,
+        conflicts: ConflictService,
+        projections: OrderProjectionStore | PostgresOrderProjectionStore,
+    ) -> None:
+        self._conflicts = conflicts
+        self._projections = projections
+
+    def status_rejected(self, order_id: OrderId, attempted_status: str) -> None:
+        view = self._projections.get_operator_view(order_id)
+        if view is None:
+            return
+        self._conflicts.note_divergence(
+            tenant_id=view.tenant_id,
+            order_id=str(order_id),
+            reason_code="illegal_status_transition",
+            reason=(
+                f"The ERP reported status '{attempted_status}', which the order's current "
+                "state does not allow (for example an update after it was cancelled or closed)."
+            ),
+        )
+
+
+class OverCountRecorder:
+    """Opens a conflict when a shipment/invoice pushes a line's cumulative quantity past what
+    was ordered (taxonomy #11, ADR-0027). Implements the ordering saga's FulfillmentAnomalySink;
+    the tenant is read from the order's projection, like the recorders above."""
+
+    def __init__(
+        self,
+        conflicts: ConflictService,
+        projections: OrderProjectionStore | PostgresOrderProjectionStore,
+    ) -> None:
+        self._conflicts = conflicts
+        self._projections = projections
+
+    def over_counted(self, order_id: str, lines: list[tuple[str, str, str, str]]) -> None:
+        view = self._projections.get_operator_view(OrderId(order_id))
+        if view is None:
+            return
+        detail = "; ".join(
+            f"{line} {kind} {counted} of {ordered} ordered"
+            for line, kind, ordered, counted in lines
+        )
+        self._conflicts.note_divergence(
+            tenant_id=view.tenant_id,
+            order_id=order_id,
+            reason_code="over_fulfilled",
+            reason=f"A cumulative quantity exceeds the ordered quantity: {detail}.",
+        )
+
+
+class ValueConflictRecorder:
+    """Compares an ERP order's current values against the platform's canonical order and opens a
+    value-mismatch conflict for any differing field (ADR-0027 step 2). Implements the reconcile
+    sweeper's ValueDivergenceSink; canonical lines come from the OrderReader, tenant from the
+    projection."""
+
+    def __init__(
+        self,
+        conflicts: ConflictService,
+        projections: OrderProjectionStore | PostgresOrderProjectionStore,
+        order_reader: OrderReaderAdapter,
+    ) -> None:
+        self._conflicts = conflicts
+        self._projections = projections
+        self._order_reader = order_reader
+
+    def check(self, order_id: str, erp_order: ErpPartnerOrder) -> None:
+        view = self._projections.get_operator_view(OrderId(order_id))
+        if view is None:
+            return
+        canonical = self._order_reader.read_payload(OrderId(order_id))
+        if canonical is None:
+            return
+        erp_lines = [
+            {
+                "product_key": line.product_key,
+                "quantity": line.quantity,
+                "unit_price": line.unit_price,
+            }
+            for line in erp_order.lines
+        ]
+        diffs = compare_order_values(canonical.get("lines", []), erp_lines)
+        if diffs:
+            self._conflicts.note_value_conflict(
+                tenant_id=view.tenant_id, order_id=order_id, fields=diffs
+            )
 
 
 class TenancyBindingQuery:
@@ -641,7 +738,6 @@ def _build_memory_container(settings: Settings) -> Container:
     # write transaction.
     shipment_service = ShipmentService(EventSourcedRepository(event_store, Shipment, publisher=bus))
     invoice_service = InvoiceService(EventSourcedRepository(event_store, Invoice, publisher=bus))
-    order_fulfillment_consumer = OrderFulfillmentConsumer(repo)
 
     connections = InMemoryConnectionRepository()
     bindings = InMemoryBindingRepository()
@@ -665,6 +761,9 @@ def _build_memory_container(settings: Settings) -> Container:
         InMemoryConflictRepository(),
         rules=InMemorySeverityRules(),
         classifier=_cause_classifier(settings, secrets),
+    )
+    order_fulfillment_consumer = OrderFulfillmentConsumer(
+        repo, anomalies=OverCountRecorder(conflicts, projections)
     )
     dead_letter_queue = InMemoryDeadLetterQueue()
     if settings.demo_seed_dead_letters:
@@ -713,6 +812,7 @@ def _build_memory_container(settings: Settings) -> Container:
         inbox=InMemoryEventInbox(),
         locator=locator,
         order_status=StatusApplier(repo),
+        divergences=StatusDivergenceRecorder(conflicts, projections),
         refresh=_webhook_refresh(
             ConnectionsResolver(connections, secrets),
             adapter_for,
@@ -913,7 +1013,6 @@ def _build_postgres_container(settings: Settings) -> Container:
     # scores (ADR-0018). No publisher here, same as the Order repo.
     shipment_service = ShipmentService(EventSourcedRepository(event_store, Shipment))
     invoice_service = InvoiceService(EventSourcedRepository(event_store, Invoice))
-    order_fulfillment_consumer = OrderFulfillmentConsumer(repo)
 
     connections = PostgresConnectionRepository(session_factory)
     bindings = PostgresBindingRepository(session_factory)
@@ -939,6 +1038,9 @@ def _build_postgres_container(settings: Settings) -> Container:
         rules=PostgresSeverityRuleRepository(session_factory),
         classifier=_cause_classifier(settings, secrets),
     )
+    order_fulfillment_consumer = OrderFulfillmentConsumer(
+        repo, anomalies=OverCountRecorder(conflicts, projections)
+    )
     dead_letters = DeadLetterService(
         _dead_letter_queue(settings),
         PostgresResendPurgeHistory(session_factory),
@@ -961,6 +1063,7 @@ def _build_postgres_container(settings: Settings) -> Container:
         inbox=PostgresEventInbox(session_factory),
         locator=locator,
         order_status=status_applier,
+        divergences=StatusDivergenceRecorder(conflicts, projections),
         refresh=_webhook_refresh(
             connections_resolver,
             adapter_for,
@@ -1023,6 +1126,10 @@ def _build_postgres_container(settings: Settings) -> Container:
         sync_shipments=_erp_shipment_sync(repo, shipment_service),
         sync_invoices=_erp_invoice_sync(repo, invoice_service),
         discover=discover,
+        divergences=StatusDivergenceRecorder(conflicts, projections),
+        value_divergences=ValueConflictRecorder(
+            conflicts, projections, OrderReaderAdapter(projections)
+        ),
     )
 
     webhook_endpoints = PostgresWebhookEndpointRepository(session_factory)

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from src.modules.integration.erp.domain.status_mapping import CanonicalStatus
+    from src.modules.sales.ordering.application.adapters import StatusApplyResult
     from src.shared.types import ConnectionId, OrderId
 
 
@@ -31,4 +32,12 @@ class OrderLocator(Protocol):
 
 
 class OrderStatusPort(Protocol):
-    def apply_status(self, order_id: OrderId, status: CanonicalStatus) -> None: ...
+    def apply_status(self, order_id: OrderId, status: CanonicalStatus) -> StatusApplyResult: ...
+
+
+class DivergenceSink(Protocol):
+    """Told when an inbound ERP update contradicts the order's state (e.g. a status a
+    terminal order forbids), so an operator conflict can be opened. Optional — without one,
+    the contradiction is ignored, as it was before (ADR-0026)."""
+
+    def status_rejected(self, order_id: OrderId, attempted_status: str) -> None: ...

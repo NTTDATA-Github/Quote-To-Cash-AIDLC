@@ -13,6 +13,7 @@ from src.modules.integration.webhooks_inbound.infrastructure.memory import (
     InMemoryEventInbox,
     InMemoryOrderLocator,
 )
+from src.modules.sales.ordering.application.adapters import StatusApplyResult
 from src.shared.types import ConnectionId, OrderId
 
 _SECRET = "whsec_test"
@@ -29,8 +30,24 @@ class RecordingStatus:
     def __init__(self) -> None:
         self.applied: list[tuple[str, CanonicalStatus]] = []
 
-    def apply_status(self, order_id: OrderId, status: CanonicalStatus) -> None:
+    def apply_status(self, order_id: OrderId, status: CanonicalStatus) -> StatusApplyResult:
         self.applied.append((order_id, status))
+        return StatusApplyResult.APPLIED
+
+
+class RejectingStatus:
+    """Stands in for an order whose terminal state forbids the incoming ERP status."""
+
+    def apply_status(self, order_id: OrderId, status: CanonicalStatus) -> StatusApplyResult:
+        return StatusApplyResult.REJECTED
+
+
+class RecordingDivergences:
+    def __init__(self) -> None:
+        self.rejected: list[tuple[str, str]] = []
+
+    def status_rejected(self, order_id: OrderId, attempted_status: str) -> None:
+        self.rejected.append((order_id, attempted_status))
 
 
 def _service(
@@ -199,3 +216,22 @@ def test_shared_secret_mode_does_not_accept_a_valid_hmac_signature() -> None:
     )
     outcome = _service(locator, RecordingStatus()).handle(webhook)
     assert outcome is IngressOutcome.UNAUTHORIZED
+
+
+def test_rejected_status_records_a_divergence() -> None:
+    # When apply_status reports the ERP status contradicts a terminal order, the ingress
+    # opens a divergence conflict via the sink (ADR-0026) — and still accepts the delivery.
+    locator = InMemoryOrderLocator()
+    locator.record(_CONN, "S001", OrderId("ord_1"))
+    divergences = RecordingDivergences()
+    service = InboundWebhookService(
+        secrets=FakeSecrets(),
+        dedup=InMemoryDedupStore(),
+        inbox=InMemoryEventInbox(),
+        locator=locator,
+        order_status=RejectingStatus(),
+        divergences=divergences,
+    )
+    outcome = service.handle(_webhook())
+    assert outcome is IngressOutcome.ACCEPTED
+    assert divergences.rejected == [("ord_1", CanonicalStatus.CONFIRMED.value)]

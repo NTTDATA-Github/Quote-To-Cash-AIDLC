@@ -31,6 +31,35 @@ variable "mock_reseller_image" {
   type = string
 }
 
+# Shared image (Dockerfile.mcp) for BOTH ERP MCP Container Apps (NetSuite + SAP); each app
+# selects the ERP via --erp-type (ADR-0026).
+variable "mcp_image" {
+  type = string
+}
+
+# Optional static bearer token for the MCP servers' HTTP endpoints (ADR-0026). Empty leaves
+# them open (same "credentials optional" convention as the mocks) — fine for a throwaway
+# demo; set a value (TF_VAR_mcp_auth_token) to require `Authorization: Bearer <token>`. A
+# demo token, not a real credential; marked sensitive only to keep it out of CLI/log output.
+variable "mcp_auth_token" {
+  type      = string
+  sensitive = true
+  default   = ""
+}
+
+# Demo Basic-auth credentials for the mock SAP OData surface — the SAP MCP server signs with
+# the same pair. Same demo-credential convention as the NetSuite TBA values above; not real.
+variable "sap_username" {
+  type    = string
+  default = "demo"
+}
+
+variable "sap_password" {
+  type      = string
+  sensitive = true
+  default   = "sap-demo"
+}
+
 # A throwaway dev/test HMAC secret for verifying mock webhook deliveries — not a real
 # credential, never used against production. Passed as a plain container command arg
 # (visible in the Container App's revision config), same as running the script locally

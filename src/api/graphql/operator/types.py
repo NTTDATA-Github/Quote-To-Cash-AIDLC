@@ -114,6 +114,16 @@ class ConnectionType:
 
 
 @strawberry.type
+class ConflictFieldType:
+    """One field the platform and the ERP disagree on (ADR-0027) — the data behind the Conflict
+    Queue's "Conflicting Fields" column. E.g. field="Quantity · GEAR", platform="5", erp="4"."""
+
+    field: str
+    platform: str
+    erp: str
+
+
+@strawberry.type
 class OrderConflictType:
     """A delivery that failed or was rejected, waiting for an operator, or already
     resolved/dismissed by one (see Mutation.resolveConflict)."""
@@ -139,6 +149,11 @@ class OrderConflictType:
     # Where the cause came from: RULE (a rule recognised it), AI (suggested by the model), or
     # UNRECOGNISED (neither could say).
     category_source: str
+    # The operator who claimed it (Mutation.assignConflict), which also moved it to IN_REVIEW.
+    # None while unassigned.
+    assigned_to: str | None
+    # The fields the platform and the ERP disagree on — empty unless this is a value mismatch.
+    conflicting_fields: list[ConflictFieldType]
 
 
 @strawberry.type

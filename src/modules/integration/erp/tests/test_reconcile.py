@@ -10,6 +10,7 @@ from src.modules.integration.erp.application.reconcile import ReconcileSweeper
 from src.modules.integration.erp.domain.status_mapping import CanonicalStatus
 from src.modules.integration.erp.infrastructure.stub_adapter import StubErpAdapter
 from src.modules.integration.webhooks_inbound.infrastructure.memory import InMemoryOrderLocator
+from src.modules.sales.ordering.application.adapters import StatusApplyResult
 from src.shared.types import ConnectionId, OrderId
 
 _CONN = ConnectionId("conn_1")
@@ -29,8 +30,9 @@ class RecordingStatus:
     def __init__(self) -> None:
         self.applied: list[tuple[str, CanonicalStatus]] = []
 
-    def apply_status(self, order_id: OrderId, status: CanonicalStatus) -> None:
+    def apply_status(self, order_id: OrderId, status: CanonicalStatus) -> StatusApplyResult:
         self.applied.append((order_id, status))
+        return StatusApplyResult.APPLIED
 
 
 def test_reconcile_applies_status_for_known_orders() -> None:

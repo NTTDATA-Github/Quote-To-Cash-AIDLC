@@ -13,6 +13,7 @@ from src.modules.integration.conflicts.domain.categories import ConflictCategory
 from src.modules.integration.conflicts.domain.models import (
     ConflictClosed,
     ConflictNotFound,
+    ConflictSource,
     ConflictStatus,
     Resolution,
     Severity,
@@ -275,3 +276,112 @@ def test_a_rule_rejects_an_unknown_cause_or_severity() -> None:
         svc.set_severity_rule("NOT_A_CAUSE", when_rejected="HIGH", when_retrying="LOW")
     with pytest.raises(ValueError, match="unknown severity"):
         svc.set_severity_rule("OTHER", when_rejected="URGENT", when_retrying="LOW")
+
+
+def test_note_divergence_opens_a_reconcile_conflict_when_clear() -> None:
+    svc = _service()
+    conflict = svc.note_divergence(
+        tenant_id="tnt_demo",
+        order_id="ord_1",
+        reason_code="illegal_status_transition",
+        reason="The ERP reported status 'CONFIRMED', which a cancelled order does not allow.",
+    )
+    assert conflict is not None
+    assert conflict.status is ConflictStatus.OPEN
+    assert conflict.source == ConflictSource.RECONCILE.value
+
+
+def test_divergence_coexists_with_a_delivery_conflict_but_reconcile_does_not_stack() -> None:
+    svc = _service()
+    _fail(svc, "ord_1")  # a DELIVERY rejection is already open for this order
+    # a RECONCILE divergence is a different source, so it opens alongside the delivery one
+    first = svc.note_divergence(
+        tenant_id="tnt_demo", order_id="ord_1", reason_code="over_fulfilled", reason="over"
+    )
+    assert first is not None
+    assert first.source == ConflictSource.RECONCILE.value
+    assert len(svc.list(ConflictStatus.OPEN)) == 2
+    # a second RECONCILE divergence on the same order does NOT stack
+    second = svc.note_divergence(
+        tenant_id="tnt_demo",
+        order_id="ord_1",
+        reason_code="illegal_status_transition",
+        reason="late",
+    )
+    assert second is None
+    assert len(svc.list(ConflictStatus.OPEN)) == 2
+    # the original delivery conflict is still intact
+    delivery = [c for c in svc.list(ConflictStatus.OPEN) if c.source == "DELIVERY"]
+    assert len(delivery) == 1
+    assert delivery[0].reason_code == "erp_rejected"
+
+
+def test_note_value_conflict_opens_with_the_field_diffs() -> None:
+    svc = _service()
+    fields = [{"field": "Quantity · GEAR", "platform": "5", "erp": "4"}]
+    conflict = svc.note_value_conflict(tenant_id="tnt_demo", order_id="ord_1", fields=fields)
+    assert conflict is not None
+    assert conflict.reason_code == "value_mismatch"
+    assert conflict.source == ConflictSource.RECONCILE.value
+    assert conflict.conflicting_fields == fields
+
+
+def test_note_value_conflict_refreshes_an_existing_value_mismatch() -> None:
+    svc = _service()
+    svc.note_value_conflict(
+        tenant_id="tnt_demo",
+        order_id="ord_1",
+        fields=[{"field": "Quantity · GEAR", "platform": "5", "erp": "4"}],
+    )
+    updated = svc.note_value_conflict(
+        tenant_id="tnt_demo",
+        order_id="ord_1",
+        fields=[{"field": "Quantity · GEAR", "platform": "5", "erp": "3"}],
+    )
+    assert updated is not None
+    assert updated.conflicting_fields == [{"field": "Quantity · GEAR", "platform": "5", "erp": "3"}]
+    assert len(svc.list(ConflictStatus.OPEN)) == 1  # refreshed, not stacked
+
+
+def test_note_value_conflict_skips_when_a_different_reconcile_conflict_is_open() -> None:
+    svc = _service()
+    svc.note_divergence(
+        tenant_id="tnt_demo", order_id="ord_1", reason_code="illegal_status_transition", reason="x"
+    )
+    skipped = svc.note_value_conflict(
+        tenant_id="tnt_demo",
+        order_id="ord_1",
+        fields=[{"field": "Quantity · GEAR", "platform": "5", "erp": "4"}],
+    )
+    assert skipped is None
+
+
+def test_note_value_conflict_with_no_fields_is_a_noop() -> None:
+    assert _service().note_value_conflict(tenant_id="tnt_demo", order_id="ord_1", fields=[]) is None
+
+
+def test_assign_claims_an_open_conflict_and_moves_it_to_in_review() -> None:
+    svc = _service()
+    conflict = _fail(svc, "ord_1")
+    claimed = svc.assign(conflict.conflict_id, assignee="operator1")
+    assert claimed.assigned_to == "operator1"
+    assert claimed.status is ConflictStatus.IN_REVIEW
+    # still counts as open, so a repeated failure updates it rather than opening a second
+    assert svc.is_open(claimed)
+
+
+def test_reassigning_an_in_review_conflict_changes_the_owner() -> None:
+    svc = _service()
+    conflict = _fail(svc, "ord_1")
+    svc.assign(conflict.conflict_id, assignee="operator1")
+    again = svc.assign(conflict.conflict_id, assignee="operator2")
+    assert again.assigned_to == "operator2"
+    assert again.status is ConflictStatus.IN_REVIEW
+
+
+def test_cannot_assign_a_closed_conflict() -> None:
+    svc = _service()
+    conflict = _fail(svc, "ord_1")
+    svc.resolve(conflict.conflict_id, resolution=Resolution.DISMISS, note="n", performed_by="op")
+    with pytest.raises(ConflictClosed):
+        svc.assign(conflict.conflict_id, assignee="operator1")

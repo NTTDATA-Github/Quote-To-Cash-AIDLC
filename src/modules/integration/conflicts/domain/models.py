@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING
 
@@ -21,6 +21,15 @@ class Severity(str, Enum):
     HIGH = "HIGH"
     MEDIUM = "MEDIUM"
     LOW = "LOW"
+
+
+class ConflictSource(str, Enum):
+    """Which pipeline opened the conflict (ADR-0027). Open-uniqueness is per
+    (order_id, source), so a failed outbound delivery and an inbound reconcile divergence
+    can be open on the same order at once."""
+
+    DELIVERY = "DELIVERY"  # a failed outbound delivery of our order to the ERP
+    RECONCILE = "RECONCILE"  # an inbound divergence found reconciling against the ERP
 
 
 @dataclass(frozen=True)
@@ -96,3 +105,12 @@ class OrderConflict:
     # conflict and one closed by the automatic retry-succeeded path (close_for_order) -
     # that path is the system acting, not a person, so there's no one to name.
     resolved_by: str | None = None
+    # Which pipeline opened it (ADR-0027). Defaults to DELIVERY so existing construction and
+    # rows (before this column) read as the outbound-delivery conflicts they are.
+    source: str = ConflictSource.DELIVERY.value
+    # Two-sided value diffs (ADR-0027 step 2): [{"field", "platform", "erp"}]. Empty for every
+    # conflict that isn't a value mismatch — this is the data behind "Quantity (reseller 5, ERP 4)".
+    conflicting_fields: list[dict[str, str]] = field(default_factory=list)
+    # The operator who claimed it (ConflictService.assign, ADR-0027 step 3). Claiming moves an
+    # OPEN conflict to IN_REVIEW. None while unassigned.
+    assigned_to: str | None = None

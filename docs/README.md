@@ -30,6 +30,8 @@ reference material when you need it.
     (rich vs. thin), and how multiple ERP instances/tenants stay untangled.
   - **[erps/](erps/README.md)** — one folder per ERP (`README.md`, `webhook.md`, `supply-chain-check.md`).
   - **[erps/odoo/supply-chain-check.md](erps/odoo/supply-chain-check.md)** — Odoo clicks that prove one order end to end.
+  - **[mcp-erp.md](mcp-erp.md)** — drive an ERP (NetSuite or SAP) from an AI agent over MCP,
+    through the real adapter (dev/test aid, [ADR-0026](adr/0026-mcp-over-erp-adapter-port.md)).
 - **Operations**
   - **[local-setup.md](local-setup.md)** — run the whole stack locally with no cloud account.
   - **[git-hooks.md](git-hooks.md)** — the pre-commit quality gate.

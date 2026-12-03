@@ -713,3 +713,352 @@ Both commits landed. `shipment` and `invoicing` are independently extractable: n
 ### Increment status
 Functional Design artifacts updated; presented for approval per the stage rule's Step 7/8.
 Not marked complete until the user explicitly approves.
+---
+## Increment — Mock NetSuite MCP server (ADR-0025)
+- **Started**: 2026-12-02
+- **Goal**: Give an AI agent (Kiro, or any MCP client) a way to drive the existing mock
+  NetSuite, deployably. No real NetSuite account exists, so the mock *is* NetSuite; this
+  adds an agent-callable front door over it rather than a second fake.
+- **Trigger**: user request — "Write the ADR and start the implementation" — after a
+  design discussion that settled on one shared fake and an industry-standard approach.
+### Decision
+- [x] **ADR-0025** (`docs/adr/0025-mock-netsuite-mcp-server.md`, Proposed) + README index
+  updated. Decision: a thin, stateless **Streamable HTTP** MCP server whose tools forward
+  to the mock's unauthenticated `/demo` endpoints (one fake, two front doors); a dev aid
+  in `scripts/` (never `src/`); **isolated dependencies** (`requirements-mcp.txt`, own
+  venv/container — the MCP SDK needs a newer pydantic than the app's pinned 2.9.2, so it
+  cannot share the app env); optional static bearer token; deployed like the other mocks.
+### 🟢 CONSTRUCTION — Code Generation
+- [x] `scripts/mcp_netsuite.py` — MCP **v2** (`MCPServer`) Streamable HTTP server, stateless
+  (`stateless_http=True`); tools `list/create/fulfill/invoice/bill/cancel_sales_order` +
+  `netsuite://sales-orders` resource, all forwarding to the mock over stdlib `urllib`;
+  pure-ASGI bearer-token guard. SDK/uvicorn imported lazily so the SDK-free `*_op` functions
+  are testable. NOTE: the live run (below) proved the code first targeted the v1 `FastMCP`
+  API; migrated to v2 `MCPServer` (`from mcp.server.mcpserver import MCPServer`,
+  `streamable_http_app(stateless_http=True, transport_security=...)`).
+- [x] `requirements-mcp.txt` — isolated SDK deps, with a supply-chain note (a TLS proxy
+  was observed serving an `mcp` with renamed/jumped transport forks `httpx2`/`httpcore2`).
+- [x] `tests/integration/test_mcp_netsuite_ops.py` — 7 tests driving the `*_op` functions
+  against the real in-process mock (create/list/lifecycle/errors), webhook disabled; pure
+  stdlib + loopback, runs in the offline gate.
+- [x] `Dockerfile.mcp` — own image (needs the SDK; the mocks image is stdlib-only), with
+  the optional corporate-CA secret pattern from `Dockerfile.agent`.
+- [x] Deploy wiring: `infra/azure/modules/mocks` `mock_netsuite_mcp` Container App (+ image
+  var, auth-token var, `netsuite_mcp_fqdn` output); top-level `mcp_netsuite_image` /
+  `mcp_auth_token` vars + `mock_netsuite_mcp_url` output; `scripts/deploy_azure.sh`
+  build/push/roll; `.github/workflows/support-images.yml` `mcp` matrix + path triggers.
+- [x] `docs/mock-netsuite-mcp.md` — run/connect/deploy, with the `.kiro/settings/mcp.json`
+  snippet. Not wired into `scripts/local.sh` (that uses the app venv, which the SDK can't
+  share); documented as an isolated-venv run instead.
+### Quality gates
+- `ruff format --check src tests migrations scripts`: 346 files already formatted (stable).
+- `ruff check src tests migrations scripts`: All checks passed.
+- `lint-imports`: 4 kept / 0 broken.
+- `APP_PROFILE=memory pytest src tests`: **457 passed, 4 skipped** (+11 over the 446
+  baseline: 7 MCP-ops tests + 4 `_BearerAuth` middleware tests).
+- `terraform fmt -check -recursive` + `terraform validate` (infra/azure): pass (only a
+  pre-existing `modules/ui` deprecation warning, unrelated).
+### Live run — PERFORMED and PASSED (via Podman)
+- Built the MCP image (Podman; a throwaway Dockerfile baked the repo CA in, because
+  Podman-on-Windows's BuildKit `--secret` is broken — the shipped `Dockerfile.mcp` keeps the
+  `--secret` pattern that works on Linux CI runners). `pip install -r requirements-mcp.txt`
+  resolved the genuine v2 tree (`mcp 2.3.0`, `httpx2`, `pydantic 2.14`, `starlette 1.10`).
+- Ran the mock + the MCP server as containers on a shared network; a **real MCP client over
+  Streamable HTTP** did `initialize` → `list_tools` → `call_tool create_sales_order` (created
+  SO1003 / PO-LIVE-1) → `list_tools`/`list_sales_orders` showed the seeded 1001+1002 **plus**
+  the new 1003 → `read_resource netsuite://sales-orders`. End-to-end green.
+- CORRECTION to the earlier increment note: `httpx2`/`httpcore2` are **legitimate** (Pydantic's
+  maintained fork of httpx, adopted by the official SDK), not a dependency-confusion signal.
+  The real reason for isolation is the version conflict with the app's pins. ADR-0025,
+  `requirements-mcp.txt`, and the docs were corrected.
+- Verified offline/permanently in the app venv: the 7 forwarding-ops tests + 4 `_BearerAuth`
+  middleware tests. The app `.venv` was left clean (no MCP packages, pins intact).
+---
+## Increment — Adapter-backed ERP MCP server, NetSuite + SAP (ADR-0026, supersedes 0025)
+- **Started**: 2026-12-02
+- **Goal**: Turn the demo-only NetSuite MCP server (ADR-0025, forwarded to the mock's `/demo`)
+  into a real "MCP server for NetSuite" that drives the platform's actual `ErpAdapter` — so
+  mock↔real is config-only — and do the same for SAP. The architect's ask.
+- **Trigger**: user — "point the MCP tools at the real SuiteTalk surface via the adapter … I
+  need the same for SAP too", then "continue".
+### Decision
+- [x] **ADR-0026** (Proposed, supersedes 0025). One ERP-agnostic MCP server over the real
+  `ErpAdapter` port; tools are the real operations (`submit_order`/`get_order_status`/
+  `list_customer_orders`/`list_shipments`/`list_invoices`/`cancel_order`); a new read-only
+  `SapAdapter` **not** registered in `build_adapter_registry` (keeps platform routing per
+  ADR-0021/0022 unchanged); adapters imported directly in the isolated SDK venv (framework-
+  free stdlib). 0025 marked Superseded; index updated.
+### 🟢 CONSTRUCTION — Code Generation
+- [x] `src/modules/integration/erp/infrastructure/sap_adapter.py` — read-only `SapAdapter`
+  over SAP OData (`A_SalesOrder`/`A_SalesOrderItem`, Basic auth); `fetch_partner_orders` +
+  `fetch_status` (decodes `OverallSDProcessStatus` A/B/C); shipments/invoices `[]`;
+  submit/cancel terminal "read-only". Stdlib-only, passes the framework-free contract.
+- [x] `scripts/mcp_erp.py` — generic `--erp-type` MCP server (v2 `MCPServer`, stateless
+  Streamable HTTP); SDK-free `*_op` functions; write tools gated to `_WRITE_CAPABLE`
+  (NetSuite yes, SAP no); own adapter map (not the platform registry). Replaces
+  `scripts/mcp_netsuite.py` (removed).
+- [x] Tests: `test_sap_adapter_against_mock.py` (6) + `test_mcp_erp_ops.py` (8: NetSuite
+  submit/read/cancel + idempotency, SAP read + read-only, unknown-erp, 3 `_BearerAuth`).
+  Old `test_mcp_netsuite_ops.py` removed.
+- [x] `Dockerfile.mcp` now copies `src/` and runs `python -m scripts.mcp_erp`;
+  `Dockerfile.mocks` adds `mock_sap.py`.
+- [x] Deploy: `infra/azure/modules/mocks` gains `mock_sap` + `mock_sap_mcp` and generalizes
+  `mock_netsuite_mcp` to the adapter-backed server (shared `mcp_image`, `sap_username`/
+  `sap_password` vars, `sap_fqdn`/`sap_mcp_fqdn` outputs); top-level `mcp_image` var +
+  `mock_sap_url`/`mock_sap_mcp_url` outputs; `deploy_azure.sh` rolls both mocks + both MCP
+  apps; `support-images.yml` paths add `mock_sap.py`/`mcp_erp.py`/`src/**`.
+- [x] `docs/mcp-erp.md` (replaces `docs/mock-netsuite-mcp.md`); README + docs index updated.
+### Quality gates
+- `ruff format --check` (348 files) stable; `ruff check src tests migrations scripts` clean.
+- `lint-imports`: 4 kept / 0 broken (new `sap_adapter.py` honours the framework-free contract).
+- `APP_PROFILE=memory pytest src tests`: **460 passed, 4 skipped** (446 baseline + 14 new).
+- `terraform fmt -check -recursive` + `terraform validate` (infra/azure): pass.
+### Live run — PERFORMED and PASSED (Podman, BOTH ERPs)
+- Built the MCP image (now `mcp_erp.py` + `src/`) and the mocks image (now incl. `mock_sap.py`);
+  ran `ns-mock`+`sap-mock` and `ns-mcp`+`sap-mcp` on a container network.
+- A real MCP client over Streamable HTTP: **NetSuite** listed 6 tools, `submit_order` created
+  SO1003 through the OAuth-signed adapter, `list_customer_orders` showed seeded 1001/1002 +
+  new 1003; **SAP** listed 4 tools (no submit/cancel — read-only gating works),
+  `list_customer_orders` returned all 10 OData orders, `get_order_status` → `A / Not Processed`.
+  `LIVE_CHECK_OK`.
+- The live run caught (and I fixed) a real bug: running the server by path left `/app` off
+  `sys.path` so `import src` failed → switched all launches to `python -m scripts.mcp_erp`.
+- App `.venv` left clean (no MCP packages); throwaway Dockerfile/client/network removed.
+---
+## Increment — Conflict detection: status-divergence (reconciliation, step 1)
+- **Started**: 2026-12-02
+- **Goal**: Move the conflict subsystem beyond "outbound delivery failed" by detecting an
+  inbound divergence the platform currently swallows — the ERP reporting a status a
+  *terminal* order forbids (taxonomy #17/#19/#20) — and surfacing it as an operator conflict.
+  First working slice toward the architect's reconciliation model; advisory (no write-back).
+- **Trigger**: user — architect's 33-conflict taxonomy + "it has to be working".
+### Design (respects the import-linter boundary)
+- Detection condition lives in `sales` (`StatusApplier`), but `sales` must not import
+  `integration`/`conflicts`. So `StatusApplier.apply_status` now RETURNS a `StatusApplyResult`
+  (`APPLIED`/`REJECTED`); the integration-side callers (`InboundWebhookService`,
+  `ReconcileSweeper`) record the conflict. Clean: `integration → sales` is allowed.
+- `REJECTED` only when the order is terminal (CANCELLED/CLOSED) and the ERP reports a
+  different canonical status — high signal, avoids racey false positives on non-terminal orders.
+- Advisory + no model change: routed through the existing `OrderConflict` as a new
+  `reason_code="illegal_status_transition"` (classifies to the existing "Other" category, so
+  no UI/schema churn, no collision with the in-progress ConflictResolutionPage.tsx).
+  `ConflictService.note_divergence` opens it only if the order has no open conflict (we don't
+  yet stack multiple open conflicts per order — the `source` discriminator is the follow-up).
+### Code
+- `sales/ordering/application/adapters.py` — `StatusApplyResult` enum; `StatusApplier` returns
+  it and flags the terminal contradiction (order stays put; lifecycle still monotonic).
+- `webhooks_inbound/application/ports.py` — `OrderStatusPort` return type; new `DivergenceSink`.
+- `webhooks_inbound/application/ingress.py` + `erp/application/reconcile.py` — optional
+  `divergences` sink; record on `REJECTED`.
+- `conflicts/application/service.py` — `note_divergence` (open-only-if-clear).
+- `composition.py` — `StatusDivergenceRecorder` (DivergenceSink → ConflictService, tenant from
+  projection); wired into ingress (both profiles) + reconcile sweeper (postgres).
+- Tests (+6): `test_status_applier.py` (APPLIED/REJECTED cases), `test_ingress.py` (divergence
+  recorded + still ACCEPTED), `test_service.py` (note_divergence opens / doesn't stack). The two
+  `RecordingStatus` fakes updated to the new return type.
+### Quality gates
+- ruff format (348) stable; ruff check clean; `lint-imports` **4 kept / 0 broken** (the
+  "Sales does not import integration" contract held). `APP_PROFILE=memory pytest src tests`:
+  **466 passed, 4 skipped** (+6 over 460).
+### Deferred (stated to the user, not built)
+- Over-fulfilment / over-invoice (#11) — needs the fulfillment-saga detection seam (step 2).
+- Two-sided value conflicts (#9/#10/#12), assignee/claim, ERP Sync Status dashboard — need a
+  richer model and a per-ERP write-back/sync ledger.
+- **Resolution that *acts*** (re-drive delivery / write-back / winning-side) — the gating
+  product decision; today resolution stays advisory. Awaiting the architect's call.
+---
+## Increment — Conflict resolution: architecture (ADR-0027) + step 1 (source + over-count)
+- **Started**: 2026-12-02
+- **Goal**: Document the conflict-resolution architecture behind the architect's 3-section page,
+  then build step 1 of the backing — a conflict `source` discriminator + over-count detection (#11).
+- **Trigger**: user — "first document the architecture and start the work".
+### Design
+- [x] **ADR-0027** (Proposed) + index. Maps the 33-item taxonomy → the three page sections
+  (Conflict Queue / Failed Events / ERP Sync Status), the data-model additions per section, the
+  boundary-safe detection rule (signal out of `sales`, record on the integration side), advisory→
+  acting resolution, the 5-step build order, and the scope line (no supplier/courier, ERP write-
+  back, or semantic "meaning"; documents out).
+### 🟢 CONSTRUCTION — step 1
+- [x] **`OrderConflict.source`** (`ConflictSource` DELIVERY | RECONCILE). Open-uniqueness is now
+  per `(order_id, source)` — a delivery rejection and an inbound divergence coexist on one order.
+  Model + `ConflictService` (record_failure `source`; `note_divergence` RECONCILE-scoped;
+  `close_for_order` closes only DELIVERY) + repo port + memory & postgres repos + migration
+  `0026_conflict_source` (add column, swap the partial unique index). This also fixes Increment 1's
+  limitation (status-divergence no longer blocked by an open delivery conflict).
+- [x] **Over-count detection (#11)** — `Order.over_counted_lines()` (pure/derived: shipped or
+  invoiced > ordered); `OrderFulfillmentConsumer` reports it via a new sales-defined
+  `FulfillmentAnomalySink`; composition's `OverCountRecorder` (integration side) opens a RECONCILE
+  conflict (`reason_code="over_fulfilled"`). Boundary-safe: `sales` never imports `conflicts`.
+- [x] Composition: moved the fulfillment-consumer construction after `conflicts`/`projections` in
+  both profiles and injected `OverCountRecorder`.
+- [x] Tests (+3 net; 2 note_divergence rewritten for coexistence): over-count aggregate + consumer
+  (silent within ordered, reports when over); divergence coexists with a delivery conflict but a
+  second RECONCILE does not stack.
+### Quality gates
+- ruff format (350) stable; ruff check clean; `lint-imports` **4 kept / 0 broken**
+  ("Sales does not import integration" held). `APP_PROFILE=memory pytest src tests`:
+  **469 passed, 4 skipped** (+3 over the 466 baseline).
+- Migration `0026_conflict_source` chains from head `0025_conflict_resolved_by`; well-formed but
+  not applied here (memory profile; no live Postgres) — verify on a Postgres apply in CI.
+### Next (per ADR-0027 build order)
+- Step 2: `conflicting_fields` two-sided model + value comparator (+ adapter read of ERP values).
+- Then: assigned_to + claim/In-review; Resolve-that-acts + Failed Events read model; ERP Sync Status.
+---
+## Increment — Conflict resolution step 2: two-sided value diffs (ADR-0027)
+- **Started**: 2026-12-02
+- **Goal**: The data behind the Conflict Queue's "Conflicting Fields" column — capture a
+  per-field platform-vs-ERP diff ("Quantity (reseller 5, ERP 4)"), detect it at reconcile time.
+- **Trigger**: user — "yes continue" (ADR-0027 build order, step 2).
+### Code
+- [x] `OrderConflict.conflicting_fields: list[{field, platform, erp}]` — model + migration
+  `0027_conflict_fields` (JSONB) + both repos (memory + postgres JSONB column).
+- [x] `conflicts/domain/value_compare.py` — pure `compare_order_values(canonical, erp)`:
+  quantity + unit-price diffs per shared line, Decimal-normalised (so "5.0" != "5" is not a
+  false diff; fixed an `rstrip("0")` trap that would turn "100" into "1").
+- [x] `ConflictService.note_value_conflict(...)` + `record_failure(conflicting_fields=...)` —
+  opens/refreshes a RECONCILE `value_mismatch` conflict; skips if a *different* reconcile
+  divergence already holds the order's single open-RECONCILE slot.
+- [x] `NetSuiteAdapter.fetch_order(target, erp_order_id)` — reads an existing order's current
+  lines (SKU/qty/rate). Capability-gated (not on the port; callers use `getattr`, like
+  `fetch_partner_orders`).
+- [x] Detection wiring: `ValueDivergenceSink` port + `ReconcileSweeper` compares each known
+  order's ERP values against canonical (via an injected OrderReader) and records; composition's
+  `ValueConflictRecorder` wired into the postgres reconcile sweeper. `sales` still imports no
+  `integration` (boundary held).
+- [x] Tests (+9): comparator (qty/price/formatting/one-sided), `note_value_conflict`
+  (open/refresh/skip/noop), `fetch_order` against the mock.
+### Quality gates
+- ruff format (353) stable; ruff check clean; `lint-imports` **4 kept / 0 broken**.
+  `APP_PROFILE=memory pytest src tests`: **478 passed, 4 skipped** (+9 over 469).
+- Migration `0027_conflict_fields` chains from `0026_conflict_source`; well-formed, not applied
+  here (memory profile) — verify on a Postgres apply in CI.
+### Deferred follow-ups
+- GraphQL/UI exposure of `conflicting_fields` (thin — adds a field type + renders it in the
+  Conflict Queue's "Conflicting Fields" column). Not touched this increment.
+- The reconcile value-detection path runs in the postgres/worker profile only (no sweeper in
+  memory); it's wired but not exercisable by the offline gate.
+### Next (ADR-0027 build order)
+- Step 3: `assigned_to` + claim/In-review. Then Resolve-that-acts + Failed Events read model;
+  then ERP Sync Status (write-back outbox + sync tracker).
+---
+## Increment — Conflict resolution step 3: assigned_to + claim/In-review (ADR-0027)
+- **Started**: 2026-12-02
+- **Goal**: Make the page's "Assigned To" column and the "In review" status real — an operator
+  claims a conflict, which records the owner and moves OPEN -> IN_REVIEW.
+- **Trigger**: user — "yes" (ADR-0027 build order, step 3).
+### Code
+- [x] `OrderConflict.assigned_to: str | None` re-added (dropped in 0024, now has a real use) +
+  migration `0028_conflict_reassign` + postgres repo column/mapping. Memory repo unchanged
+  (dataclass carries it).
+- [x] `ConflictService.assign(conflict_id, assignee)` — sets the owner; moves OPEN -> IN_REVIEW;
+  re-claiming an in-review one changes the owner; a closed conflict raises `ConflictClosed`.
+  This is the first code path that ever produces IN_REVIEW (previously a dead enum value).
+- [x] GraphQL: `OrderConflictType.assigned_to` (+ `_conflict_to_gql` mapping) and a
+  `assignConflict(conflictId)` operator mutation that claims it as the signed-in operator
+  (`ctx.username`).
+- [x] Tests (+3): claim opens→in-review + sets owner; re-claim changes owner; cannot claim a
+  closed conflict.
+### Quality gates
+- ruff format (354) stable; ruff check clean; `lint-imports` **4 kept / 0 broken**.
+  `APP_PROFILE=memory pytest src tests`: **481 passed, 4 skipped** (+3 over 478).
+- Migration `0028_conflict_reassign` chains from `0027_conflict_fields`; well-formed, not applied
+  here (memory profile) — verify on a Postgres apply in CI.
+### Page columns now backed (ADR-0027 target)
+- Conflict Queue: Order ID ✓, Severity ✓, Status incl **In review** ✓ (now reachable), SLA ✓,
+  **Assigned To** ✓, **Conflicting Fields** ✓ (data, step 2), Resolve ✓ (advisory).
+- Still to build: Resolve-that-acts + Failed Events read model (step 4); ERP Sync Status (step 5);
+  plus the thin GraphQL/UI rendering of `conflicting_fields` and the Failed Events/Sync sections.
+### Next (ADR-0027 build order)
+- Step 4: Resolve-that-acts (re-drive delivery / accept-into-platform) + the Failed Events read
+  model and its Retry action.
+---
+## Increment — Conflict resolution step 4a: resolution that acts (re-drive delivery)
+- **Started**: 2026-12-02
+- **Goal**: The first *acting* capability — re-drive a failed delivery after its cause is fixed
+  (the page's "Retry" / "keep the reseller's order" action). Through the order aggregate's own
+  commands, operator-triggered, never automatic (ADR-0024/0027).
+- **Trigger**: user — "continue" (ADR-0027 build order, step 4).
+### Code
+- [x] `Order.retry_delivery()` — from REJECTED or RETRYING, re-emits `OrderReadyForDelivery`
+  (state → ACCEPTED) so the delivery handler submits again. A deliberate operator-only exception
+  to the monotonic lifecycle; any other state raises `OrderInvalidTransition`.
+- [x] `Mutation.retryDelivery(orderId)` (operator GraphQL) — loads the order, calls
+  `retry_delivery()`, saves, and drains (so the re-drive runs in the memory profile; the worker
+  consumes it in postgres). The delivery conflict then auto-closes on success via the existing
+  `close_for_order` path. No new port/adapter/migration — reuses `container.orders`.
+- [x] Tests (+3): re-drive requeues a rejected order and a retrying order (→ ACCEPTED); rejected
+  from a non-failed state.
+### Quality gates
+- ruff format (355) stable; ruff check clean; `lint-imports` **4 kept / 0 broken**.
+  `APP_PROFILE=memory pytest src tests`: **484 passed, 4 skipped** (+3 over 481).
+### Deferred — step 4b (the other half of step 4)
+- The **Failed Events read model** (a ledger of failed domain events with Priority/Event Type/
+  Reason/Retries/Age/Status and the Retry/Dismiss actions) — its own subsystem; `retry_delivery`
+  is the action it will call. Not built this increment.
+- "Accept a value into the platform" (apply the ERP's value via an aggregate command) — the other
+  acting path; re-drive ("keep the reseller's order") is done, accept-into-platform is next.
+### Next
+- Step 4b: Failed Events read model + wire `retry_delivery` as its Retry action.
+- Step 5: ERP Sync Status (write-back outbox + per-connection sync tracker).
+- UI rendering pass for the new columns/sections + GraphQL exposure of `conflicting_fields`.
+---
+## Increment — Conflict resolution: scope decisions (ADR-0027 amended) + expose conflicting_fields
+- **Started**: 2026-12-02
+- **Goal**: Record the operator-scoping decisions and close the last Conflict Queue data gap in
+  the API.
+- **Trigger**: user questions — "ERP sync isn't conflict resolution", "can we remove dead
+  letters?", "who is this UI for?" → then "continue".
+### Decisions (ADR-0027 amended)
+- Audience is the single **operator** persona (every conflict query/mutation is
+  `require_role("OPERATOR")`; ERP identity is operator-only).
+- **ERP Sync Status dropped** — observability, not conflict resolution; a different user, already
+  covered by `integration_health` + dead-letters. Former step 5 removed.
+- **"Failed Events" = a view of the conflict data**, not a new read model/subsystem; Retry =
+  re-drive (step 4a), Dismiss = resolve. **Dead-letters stays separate** (infra queue DLQ across
+  all five subscriptions; different layer/population — not merged, not removed).
+- ADR-0027 Status → "Proposed (amended)"; index row updated; consequences/revisit reworked.
+### Code
+- [x] GraphQL: new `ConflictFieldType(field, platform, erp)` + `OrderConflictType.conflicting_fields`
+  (+ `_conflict_to_gql` mapping). Closes the last backend gap for the Conflict Queue's
+  "Conflicting Fields" column — the data is now queryable. (UI did not change; the existing query
+  doesn't select it yet, so no TS/npm impact.)
+### Quality gates
+- ruff format (355) stable; ruff check clean; `lint-imports` **4 kept / 0 broken**.
+  `APP_PROFILE=memory pytest src tests`: **484 passed, 4 skipped** (operator schema still builds
+  with the new field).
+### State of the operator conflict page (post-amendment)
+- **Conflict Queue** — Order ID, Severity, Status (incl. In review), SLA, Assigned To,
+  Conflicting Fields, Resolve (advisory) + Retry (re-drive, acting): all backed in the API.
+- **Failed Events** — a flat/event view of the same conflict dataset (no new backend).
+- **ERP Sync Status** — out of scope.
+### Remaining
+- The **UI rendering pass**: render Conflicting Fields + Assigned To + a Failed-Events view +
+  wire the `retryDelivery`/`assignConflict` actions in `ConflictResolutionPage.tsx` (+ the admin
+  TS query/types). Frontend-only; touches the in-progress UI file and needs `npm run build`.
+- Optional acting path: "accept the ERP's value into the platform" (the non-re-drive resolve).
+---
+## Increment — Conflict resolution: operator UI rendering pass
+- **Started**: 2026-12-02
+- **Goal**: Render the new conflict data/actions on the operator page — Conflicting Fields,
+  Assigned To, Claim, and Retry (re-drive) — wiring the GraphQL added in prior steps.
+- **Trigger**: user — "continue" (the UI pass).
+### Code (frontend only)
+- [x] `ui/src/api/queries/admin.ts` — `OrderConflict` gains `assignedTo` + `conflictingFields`;
+  a shared `CONFLICT_FIELDS` selection (used by the query + resolve/assign mutations); new
+  `ASSIGN_CONFLICT_MUTATION` and `RETRY_DELIVERY_MUTATION`.
+- [x] `ui/src/hooks/useAdmin.ts` — `useAssignConflict` + `useRetryDelivery` (invalidate
+  `orderConflicts` on success), mirroring `useResolveConflict`.
+- [x] `ui/src/features/admin/ConflictResolutionPage.tsx` — "Assigned to" column; drawer shows
+  Assigned-to + a **Conflicting fields** diff table (Field/Platform/ERP) when present; a
+  **Claim** button (assign → In review) and a **Retry delivery** button (re-drive), the latter
+  only for delivery reason codes (`DELIVERY_REASON_CODES`), not reconcile divergences.
+### Quality gates
+- `cd ui && npx tsc --noEmit`: clean (exit 0).
+- `npm --prefix ui run build` (tsc + vite): **built OK** — 2023 modules, dist emitted.
+- No Python changed this turn; backend gates unaffected (last: 484 passed / 4 skipped).
+### State
+- The operator Conflict Queue now renders every backed column and action end to end:
+  Order/Reseller/Problem/Severity/Status (incl. In review)/Assigned To/Attempts/Deadline, with
+  Resolve (advisory) + Claim + Retry (re-drive) and the two-sided Conflicting-fields diff in the
+  drawer. "Failed Events" (a flat view of the same data) and the "accept ERP value into platform"
+  acting path remain optional follow-ups; ERP Sync Status is out of scope (ADR-0027 amended).

@@ -196,6 +196,21 @@ class Order(Aggregate):
             raise OrderInvalidTransition(f"cannot mark_retrying in state {self.state}")
         self.emit(OrderRetrying(order_id=self.id, attempt=attempt, next_retry_at=next_retry_at))
 
+    def retry_delivery(self) -> None:
+        """Operator-initiated re-drive (ADR-0027 step 4): re-queue a failed delivery after its
+        root cause was fixed in the ERP (e.g. the customer taken off hold). Allowed only from a
+        failed-delivery state — a deliberate, operator-only exception to the otherwise-monotonic
+        lifecycle. Re-emits `OrderReadyForDelivery`, so the delivery handler submits again; the
+        conflict then closes on its own when the retry succeeds."""
+        if self.state not in (OrderState.REJECTED, OrderState.RETRYING):
+            raise OrderInvalidTransition(f"cannot retry delivery in state {self.state}")
+        assert self.owning_connection_id is not None
+        self.emit(
+            OrderReadyForDelivery(
+                order_id=self.id, owning_connection_id=str(self.owning_connection_id)
+            )
+        )
+
     def confirm(self) -> None:
         if self.state is OrderState.CONFIRMED:
             return  # idempotent
@@ -293,6 +308,23 @@ class Order(Aggregate):
         for line in self.lines:
             ordered[line.line_id] = ordered.get(line.line_id, Decimal(0)) + line.quantity
         return ordered
+
+    def over_counted_lines(self) -> list[tuple[str, str, str, str]]:
+        """Lines where a cumulative score exceeds the ordered quantity (taxonomy #11, ADR-0027),
+        each as (line_id, kind, ordered, counted). Pure/derived — detection only, changes
+        nothing. The shipped/invoiced scores are additive and never cap at ordered, so this is
+        how "shipped > ordered" / "invoiced > ordered" becomes visible to an operator."""
+        ordered = self._ordered_by_line()
+        anomalies: list[tuple[str, str, str, str]] = []
+        for key, counted in self.shipped_qty_by_line.items():
+            allowed = ordered.get(key, Decimal(0))
+            if counted > allowed:
+                anomalies.append((key, "shipped", f"{allowed:g}", f"{counted:g}"))
+        for key, counted in self.invoiced_qty_by_line.items():
+            allowed = ordered.get(key, Decimal(0))
+            if counted > allowed:
+                anomalies.append((key, "invoiced", f"{allowed:g}", f"{counted:g}"))
+        return anomalies
 
     def _qty_status(
         self,

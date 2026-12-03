@@ -104,6 +104,14 @@ class ErpAdapter(Protocol):
     def cancel(self, target: ErpTarget, erp_order_id: str) -> SubmissionResult: ...
 
 
+class ValueDivergenceSink(Protocol):
+    """Told when an ERP order's current values should be compared against the platform's
+    canonical order, so a value-mismatch conflict can be opened (ADR-0027 step 2). Optional on
+    the reconcile sweeper — without one, values are not reconciled."""
+
+    def check(self, order_id: str, erp_order: ErpPartnerOrder) -> None: ...
+
+
 class ConnectionResolver(Protocol):
     """Resolves a connection id to a ready-to-use target (base_url + resolved secret)."""
 

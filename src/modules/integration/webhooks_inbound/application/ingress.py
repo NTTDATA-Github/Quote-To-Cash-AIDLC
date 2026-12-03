@@ -7,6 +7,7 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 from src.modules.integration.erp.domain.status_mapping import map_native_status
+from src.modules.sales.ordering.application.adapters import StatusApplyResult
 
 from ..domain.signature import verify_shared_secret, verify_signature
 
@@ -15,7 +16,14 @@ if TYPE_CHECKING:
 
     from src.shared.types import ConnectionId
 
-    from .ports import DedupStore, EventInbox, OrderLocator, OrderStatusPort, SecretResolver
+    from .ports import (
+        DedupStore,
+        DivergenceSink,
+        EventInbox,
+        OrderLocator,
+        OrderStatusPort,
+        SecretResolver,
+    )
 
 
 class IngressOutcome(str, Enum):
@@ -56,12 +64,14 @@ class InboundWebhookService:
         locator: OrderLocator,
         order_status: OrderStatusPort,
         refresh: Callable[[ConnectionId, str, str], None] | None = None,
+        divergences: DivergenceSink | None = None,
     ) -> None:
         self._secrets = secrets
         self._dedup = dedup
         self._inbox = inbox
         self._locator = locator
         self._order_status = order_status
+        self._divergences = divergences
         # After the order is known: pull shipments and invoices. A NetSuite ping
         # carries an id, not the fulfillment lines. None in tests that only check status.
         self._refresh = refresh
@@ -96,7 +106,9 @@ class InboundWebhookService:
         # 4. map + apply (only now do we mark the delivery processed)
         status = map_native_status(webhook.erp_type, webhook.native_fields)
         if status is not None:
-            self._order_status.apply_status(order_id, status)
+            result = self._order_status.apply_status(order_id, status)
+            if result is StatusApplyResult.REJECTED and self._divergences is not None:
+                self._divergences.status_rejected(order_id, status.value)
         if self._refresh is not None:
             self._refresh(webhook.connection_id, webhook.erp_order_id, str(order_id))
         self._dedup.mark(dedup_key)

@@ -80,6 +80,21 @@ output "mock_reseller_url" {
   value       = "https://${module.mocks.reseller_fqdn}/hooks"
 }
 
+output "mock_sap_url" {
+  description = "Base URL for the mock SAP OData surface (dev/test aid, not production)."
+  value       = "https://${module.mocks.sap_fqdn}"
+}
+
+output "mock_netsuite_mcp_url" {
+  description = "MCP endpoint for NetSuite (adapter-backed) — point an MCP client's url at this (dev/test aid, ADR-0026, not production)."
+  value       = "https://${module.mocks.netsuite_mcp_fqdn}/mcp"
+}
+
+output "mock_sap_mcp_url" {
+  description = "MCP endpoint for SAP (adapter-backed, read-only) — point an MCP client's url at this (dev/test aid, ADR-0026, not production)."
+  value       = "https://${module.mocks.sap_mcp_fqdn}/mcp"
+}
+
 output "foundry_endpoint" {
   description = "Azure Foundry endpoint (set FOUNDRY_ENDPOINT in API/worker env)"
   value       = module.foundry.foundry_endpoint

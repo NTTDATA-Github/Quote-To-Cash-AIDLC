@@ -218,6 +218,19 @@ variable "mock_reseller_image" {
   default     = ""
 }
 
+variable "mcp_image" {
+  description = "Full ACR image ref for the ERP MCP server dev/test aid (repo:tag, Dockerfile.mcp — see ADR-0026). One image serves both the NetSuite and SAP MCP Container Apps. Empty uses a bootstrap placeholder until the first push."
+  type        = string
+  default     = ""
+}
+
+variable "mcp_auth_token" {
+  description = "Optional static bearer token for the ERP MCP servers' endpoints (ADR-0026). Empty leaves them open. Supply via TF_VAR_mcp_auth_token; a demo token, not a real credential."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "netsuite_connection_id" {
   description = "connectionId registerConnection returned for the NetSuite ERP connection (scripts/setup_erp_flow.py) — generated at runtime, so Terraform can't derive it. Empty skips configuring the mock's outbound webhook URL. Update this and re-apply whenever the connection is re-registered."
   type        = string

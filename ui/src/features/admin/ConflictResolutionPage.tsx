@@ -8,11 +8,13 @@ import { PageHeader } from "../../components/PageHeader";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/Toast";
 import {
+  useAssignConflict,
   useConflictExplanation,
   useOperatorOrders,
   useOrderConflicts,
   useResellers,
   useResolveConflict,
+  useRetryDelivery,
   useSetSeverityRule,
   useSeverityRules,
   useSubsidiaries,
@@ -32,6 +34,16 @@ type StateFilter = "all" | "OPEN" | "IN_REVIEW" | "RESOLVED" | "DISMISSED";
 type CategoryFilter = ConflictCategory | "all";
 
 const OPEN_STATES = new Set(["OPEN", "IN_REVIEW"]);
+
+// Reason codes whose order is in a failed-delivery state, so re-driving it makes sense. The
+// reconcile divergences (value_mismatch / over_fulfilled / illegal_status_transition) are not
+// delivery failures, so they get no Retry button.
+const DELIVERY_REASON_CODES = new Set([
+  "erp_rejected",
+  "erp_unavailable",
+  "connection_unavailable",
+  "order_not_found",
+]);
 
 // Plain-language names and one-line meanings, in the order they appear on the page.
 const CATEGORIES: Record<ConflictCategory, { label: string; meaning: string }> = {
@@ -148,11 +160,13 @@ function SeverityRulesEditor() {
   const save = useSetSeverityRule();
   const options: Severity[] = ["HIGH", "MEDIUM", "LOW"];
   return (
-    <details className="panel stack">
-      <summary style={{ cursor: "pointer", font: "600 15px/24px var(--font-sans)" }}>Severity rules</summary>
+    <section className="panel stack" aria-labelledby="rules-heading">
+      <div className="panel-head">
+        <h2 id="rules-heading">Severity rules</h2>
+        <span className="muted">Applies to conflicts opened from now on</span>
+      </div>
       <p className="muted" style={{ margin: 0 }}>
         How urgent each cause is. A rejected order and an order still being retried can have different urgency.
-        Changes apply to conflicts opened from now on.
       </p>
       {isLoading && <p className="muted">Loading…</p>}
       {error && <div className="callout callout--danger">Could not load the rules: {error.message}</div>}
@@ -206,7 +220,7 @@ function SeverityRulesEditor() {
           </table>
         </div>
       )}
-    </details>
+    </section>
   );
 }
 
@@ -220,8 +234,16 @@ interface Group {
   worst: Severity;
 }
 
+type TabKey = "causes" | "all" | "rules";
+const TABS: { key: TabKey; label: string }[] = [
+  { key: "causes", label: "Causes" },
+  { key: "all", label: "All conflicts" },
+  { key: "rules", label: "Severity rules" },
+];
+
 /** An operator's "what's wrong" area: causes that need a look, then the full list. */
 export function ConflictResolutionPage() {
+  const [tab, setTab] = useState<TabKey>("causes");
   const [state, setState] = useState<StateFilter>("all");
   const [category, setCategory] = useState<CategoryFilter>("all");
   const [search, setSearch] = useState("");
@@ -235,6 +257,8 @@ export function ConflictResolutionPage() {
   const { data: subsidiaries = [] } = useSubsidiaries();
   const explanation = useConflictExplanation(selectedId);
   const resolve = useResolveConflict();
+  const assign = useAssignConflict();
+  const retry = useRetryDelivery();
   const { notify } = useToast();
 
   const now = Date.now();
@@ -300,7 +324,7 @@ export function ConflictResolutionPage() {
   function showCategory(next: ConflictCategory) {
     setCategory(next);
     setState("all");
-    document.getElementById("all-conflicts")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setTab("all");
   }
 
   function closeDrawer() {
@@ -345,6 +369,12 @@ export function ConflictResolutionPage() {
       sortValue: (c) => (c.severity === "HIGH" ? 0 : 1),
     },
     { key: "status", header: "Status", render: (c) => <StatusBadge status={statusLabel(c.status)} />, sortValue: (c) => c.status },
+    {
+      key: "assignee",
+      header: "Assigned to",
+      render: (c) => c.assignedTo ?? <span className="muted">Unassigned</span>,
+      sortValue: (c) => c.assignedTo ?? "",
+    },
     { key: "attempts", header: "Attempts", align: "right", render: (c) => c.attempts, sortValue: (c) => c.attempts },
     {
       key: "deadline",
@@ -391,193 +421,214 @@ export function ConflictResolutionPage() {
         </div>
       </div>
 
-      <section className="panel stack" aria-labelledby="causes-heading">
-        <div className="panel-head">
-          <h2 id="causes-heading">What needs fixing</h2>
-          <span className="muted">{recovered} recovered on a retry</span>
-        </div>
-        {isLoading && <p className="muted">Loading…</p>}
-        {error && <div className="callout callout--danger">Could not load conflicts: {error.message}</div>}
-        {!isLoading && !error && groups.length === 0 && (
-          <p className="muted">Nothing needs fixing. Every order is reaching its ERP.</p>
-        )}
-        {groups.length > 0 && (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: "var(--space-3)" }}>
-            {groups.map((g) => {
-              const active = category === g.category;
-              return (
-                <article
-                  key={g.category}
-                  className="stat"
-                  style={{ borderColor: active ? "var(--brand)" : undefined, gap: "var(--space-2)" }}
-                  aria-label={CATEGORIES[g.category].label}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-2)", alignItems: "center" }}>
-                    <b style={{ font: "600 15px/22px var(--font-sans)" }}>{CATEGORIES[g.category].label}</b>
-                    <span className={`erp-badge erp-badge--${SEVERITY_TONE[g.worst]}`}>{SEVERITY_LABEL[g.worst]}</span>
-                  </div>
-                  <span className="muted" style={{ fontSize: 13 }}>{CATEGORIES[g.category].meaning}</span>
-                  <div style={{ display: "flex", alignItems: "baseline", gap: "var(--space-2)" }}>
-                    <b style={{ font: "600 24px/32px var(--font-sans)" }}>{g.open.length}</b>
-                    <span className="muted">{g.open.length === 1 ? "order" : "orders"}</span>
-                    {g.overdue > 0 && <span className="erp-badge erp-badge--danger">{g.overdue} overdue</span>}
-                  </div>
-                  <span className="muted" style={{ fontSize: 12 }}>
-                    {g.resellers.join(", ")} · oldest {formatSpan(now - g.oldestOpenedAt)}
-                  </span>
-                  <button
-                    className="erp-btn erp-btn--secondary erp-btn--sm"
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => showCategory(g.category)}
-                  >
-                    {active ? "Showing these orders" : "View orders"}
-                  </button>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <div className="dash-split">
-        <section className="panel stack" aria-labelledby="ageing-heading">
-          <div className="panel-head">
-            <h2 id="ageing-heading">Ageing of open conflicts</h2>
-            <span className="muted">How long they've been sitting, oldest last</span>
-          </div>
-          <div className="erp-table-wrap">
-            <table className="erp-table">
-              <thead>
-                <tr>
-                  <th>Age</th>
-                  <th style={{ textAlign: "right" }}>Open</th>
-                  <th style={{ textAlign: "right" }}>Overdue</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ageBuckets.map((b) => (
-                  <tr key={b.label}>
-                    <td>{b.label}</td>
-                    <td style={{ textAlign: "right" }}>{b.count}</td>
-                    <td style={{ textAlign: "right" }}>
-                      {b.overdue > 0 ? (
-                        <span className="erp-badge erp-badge--danger">{b.overdue}</span>
-                      ) : (
-                        <span className="muted">0</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section className="panel stack" aria-labelledby="country-heading">
-          <div className="panel-head">
-            <h2 id="country-heading">Open conflicts by country</h2>
-            <span className="muted">The country of the subsidiary each order routed through</span>
-          </div>
-          {countries.length === 0 ? (
-            <p className="muted">No open conflicts.</p>
-          ) : (
-            <div className="erp-table-wrap">
-              <table className="erp-table">
-                <thead>
-                  <tr>
-                    <th>Country</th>
-                    <th style={{ textAlign: "right" }}>Open</th>
-                    <th style={{ textAlign: "right" }}>Overdue</th>
-                    <th>Resellers</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {countries.map((g) => (
-                    <tr key={g.country}>
-                      <td>{g.country}</td>
-                      <td style={{ textAlign: "right" }}>{g.open.length}</td>
-                      <td style={{ textAlign: "right" }}>
-                        {g.overdue > 0 ? (
-                          <span className="erp-badge erp-badge--danger">{g.overdue}</span>
-                        ) : (
-                          <span className="muted">0</span>
-                        )}
-                      </td>
-                      <td className="muted" style={{ fontSize: 12 }}>
-                        {g.resellers.join(", ")}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+      <div className="tabs" role="tablist">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            role="tab"
+            type="button"
+            aria-selected={tab === t.key}
+            className={`tab ${tab === t.key ? "is-active" : ""}`}
+            onClick={() => setTab(t.key)}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
-      <SeverityRulesEditor />
+      {tab === "causes" && (
+        <>
+          <section className="panel stack" aria-labelledby="causes-heading">
+            <div className="panel-head">
+              <h2 id="causes-heading">What needs fixing</h2>
+              <span className="muted">{recovered} recovered on a retry</span>
+            </div>
+            {isLoading && <p className="muted">Loading…</p>}
+            {error && <div className="callout callout--danger">Could not load conflicts: {error.message}</div>}
+            {!isLoading && !error && groups.length === 0 && (
+              <p className="muted">Nothing needs fixing. Every order is reaching its ERP.</p>
+            )}
+            {groups.length > 0 && (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: "var(--space-3)" }}>
+                {groups.map((g) => {
+                  const active = category === g.category;
+                  return (
+                    <article
+                      key={g.category}
+                      className="stat"
+                      style={{ borderColor: active ? "var(--brand)" : undefined, gap: "var(--space-2)" }}
+                      aria-label={CATEGORIES[g.category].label}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-2)", alignItems: "center" }}>
+                        <b style={{ font: "600 15px/22px var(--font-sans)" }}>{CATEGORIES[g.category].label}</b>
+                        <span className={`erp-badge erp-badge--${SEVERITY_TONE[g.worst]}`}>{SEVERITY_LABEL[g.worst]}</span>
+                      </div>
+                      <span className="muted" style={{ fontSize: 13 }}>{CATEGORIES[g.category].meaning}</span>
+                      <div style={{ display: "flex", alignItems: "baseline", gap: "var(--space-2)" }}>
+                        <b style={{ font: "600 24px/32px var(--font-sans)" }}>{g.open.length}</b>
+                        <span className="muted">{g.open.length === 1 ? "order" : "orders"}</span>
+                        {g.overdue > 0 && <span className="erp-badge erp-badge--danger">{g.overdue} overdue</span>}
+                      </div>
+                      <span className="muted" style={{ fontSize: 12 }}>
+                        {g.resellers.join(", ")} · oldest {formatSpan(now - g.oldestOpenedAt)}
+                      </span>
+                      <button
+                        className="erp-btn erp-btn--secondary erp-btn--sm"
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => showCategory(g.category)}
+                      >
+                        {active ? "Showing these orders" : "View orders"}
+                      </button>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
 
-      <section className="panel stack" id="all-conflicts" aria-labelledby="all-heading">
-        <div className="panel-head">
-          <h2 id="all-heading">All conflicts</h2>
-          {category !== "all" && (
-            <button className="erp-btn erp-btn--ghost erp-btn--sm" type="button" onClick={() => setCategory("all")}>
-              Showing: {CATEGORIES[category].label} · Clear
-            </button>
-          )}
-        </div>
+          <div className="dash-split">
+            <section className="panel stack" aria-labelledby="ageing-heading">
+              <div className="panel-head">
+                <h2 id="ageing-heading">Ageing of open conflicts</h2>
+                <span className="muted">How long they've been sitting, oldest last</span>
+              </div>
+              <div className="erp-table-wrap">
+                <table className="erp-table">
+                  <thead>
+                    <tr>
+                      <th>Age</th>
+                      <th style={{ textAlign: "right" }}>Open</th>
+                      <th style={{ textAlign: "right" }}>Overdue</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ageBuckets.map((b) => (
+                      <tr key={b.label}>
+                        <td>{b.label}</td>
+                        <td style={{ textAlign: "right" }}>{b.count}</td>
+                        <td style={{ textAlign: "right" }}>
+                          {b.overdue > 0 ? (
+                            <span className="erp-badge erp-badge--danger">{b.overdue}</span>
+                          ) : (
+                            <span className="muted">0</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
 
-        <div className="filtertiles">
-          {stateTiles.map((t) => (
-            <button key={t.value} type="button" className="filtertile" aria-pressed={state === t.value} onClick={() => setState(t.value)}>
-              <b>{counts[t.value]}</b>
-              <span>
-                <i className={`tiledot tiledot--${t.dot}`} aria-hidden="true" />
-                {t.label}
-              </span>
-            </button>
-          ))}
-        </div>
-
-        <div className="toolbar">
-          <div className="search-input">
-            <Search size={15} strokeWidth={2} className="search-input__icon" />
-            <input
-              className="input"
-              type="search"
-              placeholder="Search by order, reseller, or problem"
-              style={{ width: 300 }}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+            <section className="panel stack" aria-labelledby="country-heading">
+              <div className="panel-head">
+                <h2 id="country-heading">Open conflicts by country</h2>
+                <span className="muted">The country of the subsidiary each order routed through</span>
+              </div>
+              {countries.length === 0 ? (
+                <p className="muted">No open conflicts.</p>
+              ) : (
+                <div className="erp-table-wrap">
+                  <table className="erp-table">
+                    <thead>
+                      <tr>
+                        <th>Country</th>
+                        <th style={{ textAlign: "right" }}>Open</th>
+                        <th style={{ textAlign: "right" }}>Overdue</th>
+                        <th>Resellers</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {countries.map((g) => (
+                        <tr key={g.country}>
+                          <td>{g.country}</td>
+                          <td style={{ textAlign: "right" }}>{g.open.length}</td>
+                          <td style={{ textAlign: "right" }}>
+                            {g.overdue > 0 ? (
+                              <span className="erp-badge erp-badge--danger">{g.overdue}</span>
+                            ) : (
+                              <span className="muted">0</span>
+                            )}
+                          </td>
+                          <td className="muted" style={{ fontSize: 12 }}>
+                            {g.resellers.join(", ")}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
           </div>
-          <select
-            className="input"
-            aria-label="Filter by problem"
-            style={{ width: 220 }}
-            value={category}
-            onChange={(e) => setCategory(e.target.value as CategoryFilter)}
-          >
-            <option value="all">All problems</option>
-            {CATEGORY_ORDER.map((k) => (
-              <option key={k} value={k}>
-                {CATEGORIES[k].label}
-              </option>
-            ))}
-          </select>
-        </div>
+        </>
+      )}
 
-        <DataTable
-          columns={columns}
-          rows={rows}
-          rowKey={(c) => c.conflictId}
-          isLoading={isLoading}
-          emptyMessage={all.length === 0 ? "No conflicts. Every order is flowing to its ERP." : "No conflicts match this filter."}
-          onRowClick={(c) => setSelectedId(c.conflictId)}
-          pageSize={10}
-        />
-      </section>
+      {tab === "all" && (
+        <section className="panel stack" aria-labelledby="all-heading">
+          <div className="panel-head">
+            <h2 id="all-heading">All conflicts</h2>
+            {category !== "all" && (
+              <button className="erp-btn erp-btn--ghost erp-btn--sm" type="button" onClick={() => setCategory("all")}>
+                Showing: {CATEGORIES[category].label} · Clear
+              </button>
+            )}
+          </div>
+
+          <div className="filtertiles">
+            {stateTiles.map((t) => (
+              <button key={t.value} type="button" className="filtertile" aria-pressed={state === t.value} onClick={() => setState(t.value)}>
+                <b>{counts[t.value]}</b>
+                <span>
+                  <i className={`tiledot tiledot--${t.dot}`} aria-hidden="true" />
+                  {t.label}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <div className="toolbar">
+            <div className="search-input">
+              <Search size={15} strokeWidth={2} className="search-input__icon" />
+              <input
+                className="input"
+                type="search"
+                placeholder="Search by order, reseller, or problem"
+                style={{ width: 300 }}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <select
+              className="input"
+              aria-label="Filter by problem"
+              style={{ width: 220 }}
+              value={category}
+              onChange={(e) => setCategory(e.target.value as CategoryFilter)}
+            >
+              <option value="all">All problems</option>
+              {CATEGORY_ORDER.map((k) => (
+                <option key={k} value={k}>
+                  {CATEGORIES[k].label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <DataTable
+            columns={columns}
+            rows={rows}
+            rowKey={(c) => c.conflictId}
+            isLoading={isLoading}
+            emptyMessage={all.length === 0 ? "No conflicts. Every order is flowing to its ERP." : "No conflicts match this filter."}
+            onRowClick={(c) => setSelectedId(c.conflictId)}
+            pageSize={10}
+          />
+        </section>
+      )}
+
+      {tab === "rules" && <SeverityRulesEditor />}
 
       <Drawer open={selected !== null} onClose={closeDrawer} title={selected ? `Conflict on ${selected.orderId}` : ""}>
         {selected && (
@@ -606,6 +657,8 @@ export function ConflictResolutionPage() {
               <dd>
                 <StatusBadge status={statusLabel(selected.status)} />
               </dd>
+              <dt>Assigned to</dt>
+              <dd>{selected.assignedTo ?? <span className="muted">Unassigned</span>}</dd>
               <dt>Attempts</dt>
               <dd>{selected.attempts}</dd>
               <dt>Opened</dt>
@@ -631,6 +684,32 @@ export function ConflictResolutionPage() {
                 </>
               )}
             </dl>
+
+            {selected.conflictingFields.length > 0 && (
+              <section className="stack" aria-label="Conflicting fields">
+                <h3 style={{ margin: 0, font: "600 14px/20px var(--font-sans)" }}>Conflicting fields</h3>
+                <div className="erp-table-wrap">
+                  <table className="erp-table">
+                    <thead>
+                      <tr>
+                        <th>Field</th>
+                        <th>Platform</th>
+                        <th>ERP</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selected.conflictingFields.map((f) => (
+                        <tr key={f.field}>
+                          <td>{f.field}</td>
+                          <td>{f.platform}</td>
+                          <td>{f.erp}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
 
             <section className="stack" aria-label="Summary">
               <h3 style={{ margin: 0, font: "600 14px/20px var(--font-sans)" }}>AI summary</h3>
@@ -661,6 +740,26 @@ export function ConflictResolutionPage() {
             {isOpen(selected) && (
               <section className="stack panel" aria-label="Resolve this conflict">
                 <h3 style={{ margin: 0, font: "600 14px/20px var(--font-sans)" }}>Resolve this conflict</h3>
+                <div className="actions">
+                  <button
+                    className="erp-btn erp-btn--secondary erp-btn--sm"
+                    type="button"
+                    disabled={assign.isPending || selected.assignedTo !== null}
+                    onClick={() => assign.mutate({ conflictId: selected.conflictId })}
+                  >
+                    {selected.assignedTo ? `Claimed by ${selected.assignedTo}` : "Claim"}
+                  </button>
+                  {DELIVERY_REASON_CODES.has(selected.reasonCode) && (
+                    <button
+                      className="erp-btn erp-btn--secondary erp-btn--sm"
+                      type="button"
+                      disabled={retry.isPending}
+                      onClick={() => retry.mutate({ orderId: selected.orderId }, { onSuccess: closeDrawer })}
+                    >
+                      Retry delivery
+                    </button>
+                  )}
+                </div>
                 <div className="field">
                   <label htmlFor="resolution-choice">Decision</label>
                   <select

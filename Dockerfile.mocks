@@ -1,6 +1,7 @@
-# Mock NetSuite + mock reseller webhook receiver — dev/test aids (scripts/mock_netsuite.py,
-# scripts/dev_webhook_receiver.py), deployed here only because Azure staging needs a
-# reachable URL for them (unlike local dev, where `scripts/local.sh` just runs them as
+# Mock NetSuite + mock SAP + mock reseller webhook receiver — dev/test aids
+# (scripts/mock_netsuite.py, scripts/mock_sap.py, scripts/dev_webhook_receiver.py), deployed
+# here only because Azure staging needs a reachable URL for them (unlike local dev, where
+# `scripts/local.sh` just runs them as
 # local processes). Both are stdlib-only by design — no `pip install` needed, no `src/`
 # dependency — so this image is just the interpreter + the two scripts. CMD is overridden
 # per Container App (infra/azure/modules/mocks) to pick which one runs.
@@ -11,7 +12,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY scripts/mock_netsuite.py scripts/dev_webhook_receiver.py ./scripts/
+COPY scripts/mock_netsuite.py scripts/mock_sap.py scripts/dev_webhook_receiver.py ./scripts/
 RUN useradd --create-home --uid 10001 appuser
 USER appuser
 

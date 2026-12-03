@@ -34,7 +34,9 @@ class InMemoryConflictRepository:
 
     def add(self, conflict: OrderConflict) -> None:
         if any(
-            r.order_id == conflict.order_id and r.status in OPEN_STATUSES
+            r.order_id == conflict.order_id
+            and r.source == conflict.source
+            and r.status in OPEN_STATUSES
             for r in self._rows.values()
         ):
             raise OpenConflictExists(conflict.order_id)
@@ -47,9 +49,9 @@ class InMemoryConflictRepository:
     def update(self, conflict: OrderConflict) -> None:
         self._rows[conflict.conflict_id] = copy.copy(conflict)
 
-    def find_open_for_order(self, order_id: str) -> OrderConflict | None:
+    def find_open_for_order(self, order_id: str, source: str = "DELIVERY") -> OrderConflict | None:
         for row in self._rows.values():
-            if row.order_id == order_id and row.status in OPEN_STATUSES:
+            if row.order_id == order_id and row.source == source and row.status in OPEN_STATUSES:
                 return copy.copy(row)
         return None
 

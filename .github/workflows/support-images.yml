@@ -7,13 +7,18 @@ on:
     branches: [main]
     paths:
       - "Dockerfile.mocks"
+      - "Dockerfile.mcp"
       - "Dockerfile.agent"
       - "Dockerfile.keycloak"
       - "Dockerfile.odoo"
       - "erp-agent-service/**"
       - "scripts/mock_netsuite.py"
+      - "scripts/mock_sap.py"
+      - "scripts/mcp_erp.py"
       - "scripts/dev_webhook_receiver.py"
       - "scripts/odoo-boot.sh"
+      - "src/**"
+      - "requirements-mcp.txt"
       - "keycloak-realm-export.json"
       - ".dockerignore"
       - ".github/workflows/support-images.yml"
@@ -21,13 +26,18 @@ on:
     branches: [main]
     paths:
       - "Dockerfile.mocks"
+      - "Dockerfile.mcp"
       - "Dockerfile.agent"
       - "Dockerfile.keycloak"
       - "Dockerfile.odoo"
       - "erp-agent-service/**"
       - "scripts/mock_netsuite.py"
+      - "scripts/mock_sap.py"
+      - "scripts/mcp_erp.py"
       - "scripts/dev_webhook_receiver.py"
       - "scripts/odoo-boot.sh"
+      - "src/**"
+      - "requirements-mcp.txt"
       - "keycloak-realm-export.json"
       - ".dockerignore"
       - ".github/workflows/support-images.yml"
@@ -47,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [mocks, agent, keycloak, odoo]
+        image: [mocks, mcp, agent, keycloak, odoo]
     steps:
       - uses: actions/checkout@v4
       # Build only, no push.

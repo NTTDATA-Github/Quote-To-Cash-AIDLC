@@ -1,0 +1,43 @@
+# ERP MCP server (scripts/mcp_erp.py) — a dev/test aid (ADR-0026), deployed as a Container
+# App so an AI agent can drive an ERP (NetSuite or SAP) over a reachable URL. One image,
+# selected per Container App by `--erp-type` (see infra/azure/modules/mocks/main.tf).
+#
+# Unlike Dockerfile.mocks (stdlib-only, no pip install), this image needs the MCP SDK, so it
+# is a SEPARATE image with its own dependencies (requirements-mcp.txt) — the SDK v2 requires
+# a newer pydantic than the app pins and must never enter the app image or the app venv.
+#
+# It also copies `src/`: the server drives the platform's real ERP adapters, whose import
+# path is framework-free stdlib (ADR-0026), so they run here with no app deps installed.
+FROM python:3.11-slim AS base
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+WORKDIR /app
+
+# Same corporate_ca convention as Dockerfile.agent/api — a no-op unless the build passes
+# --secret id=corporate_ca,src=<path> (needed only behind the corporate TLS proxy; CI on a
+# clean runner mounts nothing and installs straight from the index).
+COPY requirements-mcp.txt ./
+RUN --mount=type=secret,id=corporate_ca,target=/usr/local/share/ca-certificates/corporate-ca.crt \
+    if [ -s /usr/local/share/ca-certificates/corporate-ca.crt ]; then \
+      update-ca-certificates && export PIP_CERT=/etc/ssl/certs/ca-certificates.crt; \
+    fi && \
+    pip install -r requirements-mcp.txt
+
+# The generic server + the framework-free adapter source it imports. The server talks to the
+# ERP over HTTP; it does not import the mock scripts.
+COPY scripts/mcp_erp.py ./scripts/
+COPY src/ ./src/
+
+RUN useradd --create-home --uid 10001 appuser
+USER appuser
+
+EXPOSE 8077
+
+# Run as a module (`-m`) so the repo root (/app) is on sys.path and the server can import
+# the adapters under src/. --erp-type / --base-url / --credentials-json / --secret /
+# --auth-token are supplied by the Container App command (infra/azure/modules/mocks/main.tf).
+CMD ["python", "-m", "scripts.mcp_erp", "--port", "8077", "--erp-type", "NETSUITE"]

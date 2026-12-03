@@ -1,0 +1,18 @@
+# Dependencies for scripts/mcp_netsuite.py — the mock-NetSuite MCP server (ADR-0025).
+#
+# Install into an ISOLATED venv or container ONLY. Never add these to pyproject.toml and
+# never install them into the app's .venv: the MCP SDK v2 requires pydantic>=2.14,
+# starlette>=1.10, pyjwt>=2.15 and uvicorn>=0.54, which conflict with the app's pins
+# (pydantic==2.9.2, PyJWT==2.9.0, uvicorn==0.30.6, and fastapi 0.115 needs starlette<0.39).
+# Installing it into the app venv forcibly upgrades those and breaks the app. Keeping the
+# SDK isolated also keeps its transitive surface out of the product image.
+#
+#   python -m venv .venv-mcp
+#   .venv-mcp/Scripts/python -m pip install -r requirements-mcp.txt   # (Windows)
+#   .venv-mcp/bin/python     -m pip install -r requirements-mcp.txt   # (POSIX)
+#
+# The SDK pulls `httpx2` (Pydantic's maintained fork of httpx, not a typosquat — the
+# official SDK moved to it) and `mcp-types`. Pin from your trusted index and, for a real
+# deployment, lock exact versions + hashes (scripts/lock.sh style) before trusting the tree.
+mcp>=2.3,<3
+uvicorn[standard]>=0.54

@@ -71,7 +71,7 @@ migrations/          # Alembic
 tests/e2e/           # full in-memory flow (place order -> deliver -> webhook -> projection)
 tests/integration/   # against a real Postgres (self-skips if unreachable)
 scripts/             # local.sh, seed_demo.py, odoo-boot.sh, dev_webhook_receiver.py,
-                     # mock_netsuite.py, deploy_azure.sh
+                     # mock_netsuite.py, mock_sap.py, mcp_erp.py (ERP MCP server), deploy_azure.sh
 docs/                # guides, ERP notes (erps/<erp>/), ADRs (adr/)
 infra/azure/         # Terraform for the Azure stack
 infra/aws-odoo-poc/  # Terraform for Odoo on AWS

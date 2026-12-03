@@ -21,6 +21,7 @@ from ..domain.models import (
     OPEN_STATUSES,
     ConflictClosed,
     ConflictNotFound,
+    ConflictSource,
     ConflictStatus,
     OpenConflictExists,
     OrderConflict,
@@ -82,9 +83,12 @@ class ConflictService:
         reason_code: str,
         reason: str,
         terminal: bool,
+        source: str = ConflictSource.DELIVERY.value,
+        conflicting_fields: list[dict[str, str]] | None = None,
     ) -> OrderConflict:
-        """Opens a conflict for this order, or updates the open one. A rejected delivery is
-        high severity; a transient one, still being retried, is medium."""
+        """Opens a conflict for this order, or updates the open one of the same `source`. A
+        rejected delivery is high severity; a transient one, still being retried, is medium.
+        `conflicting_fields` carries the two-sided value diffs for a value mismatch (ADR-0027)."""
         rule = self._rules.get(classify(reason_code, reason).value)
         severity = (
             (rule.when_rejected if terminal else rule.when_retrying) if rule else Severity.HIGH
@@ -94,7 +98,7 @@ class ConflictService:
         # message the rule puts in OTHER asks it, and only once per failure, not once per
         # GraphQL read.
         category, category_source = cause_of(reason_code, reason, self._classifier)
-        existing = self._repo.find_open_for_order(order_id)
+        existing = self._repo.find_open_for_order(order_id, source=source)
         if existing is None:
             now = self._clock()
             conflict = OrderConflict(
@@ -113,13 +117,15 @@ class ConflictService:
                 resolved_at=None,
                 category=category.value,
                 category_source=category_source,
+                source=source,
+                conflicting_fields=conflicting_fields or [],
             )
             try:
                 self._repo.add(conflict)
                 return conflict
             except OpenConflictExists:
                 # A concurrent failure opened it first. Fall through and update that one.
-                existing = self._repo.find_open_for_order(order_id)
+                existing = self._repo.find_open_for_order(order_id, source=source)
                 if existing is None:
                     raise
         existing.reason_code = reason_code
@@ -128,13 +134,59 @@ class ConflictService:
         existing.category = category.value
         existing.category_source = category_source
         existing.attempts += 1
+        if conflicting_fields is not None:
+            existing.conflicting_fields = conflicting_fields
         self._repo.update(existing)
         return existing
 
+    def note_divergence(
+        self, *, tenant_id: str, order_id: str, reason_code: str, reason: str
+    ) -> OrderConflict | None:
+        """Open a conflict for an inbound divergence — e.g. the ERP reported a status the
+        order's (terminal) state forbids (ADR-0026). Opened only when the order has no open
+        conflict already: we don't yet stack multiple open conflicts of different kinds on
+        one order (that needs a per-kind discriminator), so when one is open the divergence
+        is left until it closes. Returns the conflict, or None when one was already open."""
+        reconcile = ConflictSource.RECONCILE.value
+        if self._repo.find_open_for_order(order_id, source=reconcile) is not None:
+            return None
+        return self.record_failure(
+            tenant_id=tenant_id,
+            order_id=order_id,
+            reason_code=reason_code,
+            reason=reason,
+            terminal=True,
+            source=ConflictSource.RECONCILE.value,
+        )
+
+    def note_value_conflict(
+        self, *, tenant_id: str, order_id: str, fields: list[dict[str, str]]
+    ) -> OrderConflict | None:
+        """Open or refresh a RECONCILE value-mismatch conflict carrying the two-sided field
+        diffs (ADR-0027 step 2). If a *different* reconcile divergence already holds the single
+        open-RECONCILE slot for this order, skip (no stacking yet); an existing value mismatch
+        is refreshed with the current diffs."""
+        if not fields:
+            return None
+        existing = self._repo.find_open_for_order(order_id, source=ConflictSource.RECONCILE.value)
+        if existing is not None and existing.reason_code != "value_mismatch":
+            return None
+        plural = "field" if len(fields) == 1 else "fields"
+        return self.record_failure(
+            tenant_id=tenant_id,
+            order_id=order_id,
+            reason_code="value_mismatch",
+            reason=f"{len(fields)} {plural} differ between the platform and the ERP.",
+            terminal=True,
+            source=ConflictSource.RECONCILE.value,
+            conflicting_fields=fields,
+        )
+
     def close_for_order(self, order_id: str) -> OrderConflict | None:
-        """Closes the open conflict for an order whose delivery has now succeeded. Returns None
-        when there was nothing open, which is the usual case."""
-        existing = self._repo.find_open_for_order(order_id)
+        """Closes the open DELIVERY conflict for an order whose delivery has now succeeded.
+        Returns None when there was nothing open, which is the usual case. A RECONCILE
+        divergence is left alone — delivery succeeding doesn't resolve a data divergence."""
+        existing = self._repo.find_open_for_order(order_id, source=ConflictSource.DELIVERY.value)
         if existing is None:
             return None
         existing.status = ConflictStatus.RESOLVED
@@ -161,6 +213,19 @@ class ConflictService:
         conflict.resolution_note = note
         conflict.resolved_by = performed_by
         conflict.resolved_at = self._clock()
+        self._repo.update(conflict)
+        return conflict
+
+    def assign(self, conflict_id: str, *, assignee: str) -> OrderConflict:
+        """An operator claims a conflict (ADR-0027 step 3): records who is on it and moves an
+        OPEN conflict to IN_REVIEW. Re-claiming an in-review one just changes the owner. A
+        resolved or dismissed conflict cannot be claimed."""
+        conflict = self.get(conflict_id)
+        if not self.is_open(conflict):
+            raise ConflictClosed(conflict_id)
+        conflict.assigned_to = assignee
+        if conflict.status is ConflictStatus.OPEN:
+            conflict.status = ConflictStatus.IN_REVIEW
         self._repo.update(conflict)
         return conflict
 
