@@ -28,15 +28,21 @@ const RESOLUTION_ORDER: ResolutionValue[] = ["ACCEPT_ERP", "ACCEPT_RESELLER", "D
 
 const OPEN_STATES = new Set(["OPEN", "IN_REVIEW"]);
 
-// Reason codes whose order is in a failed-delivery state. These go to the Failed Events
-// table (retry-or-dismiss); everything else is a business disagreement for the Conflict
-// Queue (which side wins). This is the same set that already gates the Retry action.
+// Reason codes that can be re-driven to the ERP — gates the Retry action in the drawer and
+// the Failed Events table. erp_rejected is here because a rejection can be retried after the
+// underlying data is fixed.
 const DELIVERY_REASON_CODES = new Set([
   "erp_rejected",
   "erp_unavailable",
   "connection_unavailable",
   "order_not_found",
 ]);
+
+// Reason codes that make a conflict a *transport/delivery failure* — these populate the
+// Failed Events table (retry-or-dismiss). Everything else — including erp_rejected, which the
+// classifier turns into a business cause (customer on hold, price mismatch, product not
+// found, address, duplicate) — is a "which side wins" disagreement for the Conflict Queue.
+const FAILED_EVENT_REASON_CODES = new Set(["erp_unavailable", "connection_unavailable", "order_not_found"]);
 
 // Delivery failures the platform retries on its own — shown as "Retrying" rather than "Open".
 const AUTO_RETRY_REASON_CODES = new Set(["erp_unavailable", "connection_unavailable"]);
@@ -98,8 +104,8 @@ function conflictingFieldsText(conflict: OrderConflict): string {
   return fields.map((f) => f.field).join(", ");
 }
 
-function isDeliveryFailure(conflict: OrderConflict): boolean {
-  return DELIVERY_REASON_CODES.has(conflict.reasonCode);
+function isFailedEvent(conflict: OrderConflict): boolean {
+  return FAILED_EVENT_REASON_CODES.has(conflict.reasonCode);
 }
 
 function formatWhen(iso: string): string {
@@ -151,8 +157,8 @@ export function ConflictResolutionPage() {
     };
   }, [state, search, resellers]);
 
-  const queueRows = useMemo(() => all.filter((c) => !isDeliveryFailure(c) && matches(c)), [all, matches]);
-  const eventRows = useMemo(() => all.filter((c) => isDeliveryFailure(c) && matches(c)), [all, matches]);
+  const queueRows = useMemo(() => all.filter((c) => !isFailedEvent(c) && matches(c)), [all, matches]);
+  const eventRows = useMemo(() => all.filter((c) => isFailedEvent(c) && matches(c)), [all, matches]);
 
   const selected = all.find((c) => c.conflictId === selectedId) ?? null;
 
