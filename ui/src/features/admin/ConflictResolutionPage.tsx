@@ -28,36 +28,19 @@ const RESOLUTION_ORDER: ResolutionValue[] = ["ACCEPT_ERP", "ACCEPT_RESELLER", "D
 
 const OPEN_STATES = new Set(["OPEN", "IN_REVIEW"]);
 
-// Reason codes that can be re-driven to the ERP — gates the Retry action in the drawer and
-// the Failed Events table. erp_rejected is here because a rejection can be retried after the
-// underlying data is fixed.
-const DELIVERY_REASON_CODES = new Set([
-  "erp_rejected",
-  "erp_unavailable",
-  "connection_unavailable",
-  "order_not_found",
-]);
+// Reason codes that can be re-driven to the ERP — gates the Retry action. erp_rejected is
+// here because a rejection can be retried after the underlying data is fixed.
+const DELIVERY_REASON_CODES = new Set(["erp_rejected", "erp_unavailable", "connection_unavailable", "order_not_found"]);
 
-// Reason codes that make a conflict a *transport/delivery failure* — these populate the
-// Failed Events table (retry-or-dismiss). Everything else — including erp_rejected, which the
-// classifier turns into a business cause (customer on hold, price mismatch, product not
-// found, address, duplicate) — is a "which side wins" disagreement for the Conflict Queue.
-const FAILED_EVENT_REASON_CODES = new Set(["erp_unavailable", "connection_unavailable", "order_not_found"]);
+// Transport/delivery failures (the "Delivery failures" type filter). Everything else needs a
+// which-side-wins decision.
+const DELIVERY_FAILURE_REASON_CODES = new Set(["erp_unavailable", "connection_unavailable", "order_not_found"]);
 
 // Delivery failures the platform retries on its own — shown as "Retrying" rather than "Open".
 const AUTO_RETRY_REASON_CODES = new Set(["erp_unavailable", "connection_unavailable"]);
 
-// A readable "event type" for each delivery-failure reason code (we store the cause, not the
-// originating domain event name).
-const EVENT_TYPE_LABEL: Record<string, string> = {
-  erp_rejected: "ERP rejected",
-  erp_unavailable: "ERP unreachable",
-  connection_unavailable: "Connection unavailable",
-  order_not_found: "Order not found",
-};
-
-// Plain-language cause names + one-line meanings, used in the detail drawer and as a
-// fallback label when a conflict has no field-level breakdown.
+// Plain-language cause names + one-line meanings, used as the "Problem" label and in the
+// detail drawer.
 const CATEGORIES: Record<ConflictCategory, { label: string; meaning: string }> = {
   CUSTOMER_ON_HOLD: { label: "Customer on hold", meaning: "The customer's account is blocked in the ERP." },
   PRODUCT_NOT_FOUND: { label: "Product not found", meaning: "The ERP does not recognise a product on the order." },
@@ -75,6 +58,7 @@ const SEVERITY_TONE: Record<Severity, "danger" | "warning" | "neutral"> = {
   MEDIUM: "warning",
   LOW: "neutral",
 };
+const SEVERITY_RANK: Record<Severity, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 };
 
 /** "2h 15m", "1d 3h", "40m": the largest two units, for a span a person can read. */
 function formatSpan(ms: number): string {
@@ -93,19 +77,8 @@ function slaRemaining(conflict: OrderConflict, now: number): { text: string; ove
   return { text: formatSpan(remaining), overdue: false };
 }
 
-/** The conflicting-fields cell: one field shows its two values; several show their names. */
-function conflictingFieldsText(conflict: OrderConflict): string {
-  const fields = conflict.conflictingFields;
-  if (fields.length === 0) return CATEGORIES[conflict.category].label;
-  if (fields.length === 1) {
-    const f = fields[0];
-    return `${f.field} (reseller ${f.platform}, ERP ${f.erp})`;
-  }
-  return fields.map((f) => f.field).join(", ");
-}
-
-function isFailedEvent(conflict: OrderConflict): boolean {
-  return FAILED_EVENT_REASON_CODES.has(conflict.reasonCode);
+function isDeliveryFailure(conflict: OrderConflict): boolean {
+  return DELIVERY_FAILURE_REASON_CODES.has(conflict.reasonCode);
 }
 
 function formatWhen(iso: string): string {
@@ -115,15 +88,23 @@ function formatWhen(iso: string): string {
 type StateFilter = "active" | "all" | "RESOLVED" | "DISMISSED";
 const STATE_OPTIONS: { value: StateFilter; label: string }[] = [
   { value: "active", label: "Open & in review" },
-  { value: "all", label: "All" },
+  { value: "all", label: "All statuses" },
   { value: "RESOLVED", label: "Resolved" },
   { value: "DISMISSED", label: "Dismissed" },
 ];
 
-/** The operator's conflict workspace: business disagreements to decide, and delivery
- * failures to retry or dismiss. */
+type TypeFilter = "all" | "decision" | "delivery";
+const TYPE_OPTIONS: { value: TypeFilter; label: string }[] = [
+  { value: "all", label: "All types" },
+  { value: "decision", label: "Needs a decision" },
+  { value: "delivery", label: "Delivery failures" },
+];
+
+/** The operator's single conflict queue: everything the reseller and the ERP disagree on, or
+ * that could not be delivered — triage by type and severity, then resolve or retry. */
 export function ConflictResolutionPage() {
-  const [state, setState] = useState<StateFilter>("active");
+  const [stateFilter, setStateFilter] = useState<StateFilter>("active");
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [resolutionChoice, setResolutionChoice] = useState<ResolutionValue>("ACCEPT_ERP");
@@ -142,23 +123,41 @@ export function ConflictResolutionPage() {
   const resellerName = (tenantId: string) => (resellers ?? []).find((r) => r.tenantId === tenantId)?.name ?? tenantId;
   const isOpen = (c: OrderConflict) => OPEN_STATES.has(c.status);
 
-  const matches = useMemo(() => {
+  const openList = all.filter(isOpen);
+  const overdueCount = openList.filter((c) => slaRemaining(c, now).overdue).length;
+  const unassignedCount = openList.filter((c) => c.assignedTo === null).length;
+
+  const rows = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    return (c: OrderConflict) => {
+    const filtered = all.filter((c) => {
       const stateOk =
-        state === "all" ||
-        (state === "active" ? OPEN_STATES.has(c.status) : c.status === state);
+        stateFilter === "all"
+          ? true
+          : stateFilter === "active"
+            ? OPEN_STATES.has(c.status)
+            : c.status === stateFilter;
       if (!stateOk) return false;
+      const typeOk =
+        typeFilter === "all" ? true : typeFilter === "delivery" ? isDeliveryFailure(c) : !isDeliveryFailure(c);
+      if (!typeOk) return false;
       if (needle.length === 0) return true;
-      return [c.orderId, resellerName(c.tenantId), c.reason, conflictingFieldsText(c), c.reasonCode]
+      return [c.orderId, resellerName(c.tenantId), c.reason, CATEGORIES[c.category].label, c.reasonCode]
         .join(" ")
         .toLowerCase()
         .includes(needle);
-    };
-  }, [state, search, resellers]);
-
-  const queueRows = useMemo(() => all.filter((c) => !isFailedEvent(c) && matches(c)), [all, matches]);
-  const eventRows = useMemo(() => all.filter((c) => isFailedEvent(c) && matches(c)), [all, matches]);
+    });
+    // Urgency order: open before closed, overdue first, then by severity, then soonest SLA.
+    return filtered.sort((a, b) => {
+      const aOpen = isOpen(a) ? 0 : 1;
+      const bOpen = isOpen(b) ? 0 : 1;
+      if (aOpen !== bOpen) return aOpen - bOpen;
+      const aOver = slaRemaining(a, now).overdue ? 0 : 1;
+      const bOver = slaRemaining(b, now).overdue ? 0 : 1;
+      if (aOver !== bOver) return aOver - bOver;
+      if (SEVERITY_RANK[a.severity] !== SEVERITY_RANK[b.severity]) return SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
+      return new Date(a.slaDueAt).getTime() - new Date(b.slaDueAt).getTime();
+    });
+  }, [all, stateFilter, typeFilter, search, resellers, now]);
 
   const selected = all.find((c) => c.conflictId === selectedId) ?? null;
 
@@ -186,20 +185,49 @@ export function ConflictResolutionPage() {
     );
   }
 
-  const severityBadge = (c: OrderConflict) => (
-    <span className={`erp-badge erp-badge--${SEVERITY_TONE[c.severity]}`}>{SEVERITY_LABEL[c.severity]}</span>
-  );
-
-  const queueColumns: Column<OrderConflict>[] = [
+  const columns: Column<OrderConflict>[] = [
     { key: "order", header: "Order ID", render: (c) => <span className="id">{c.orderId}</span>, sortValue: (c) => c.orderId },
+    {
+      key: "problem",
+      header: "Problem",
+      render: (c) => (
+        <span>
+          {CATEGORIES[c.category].label}
+          {c.categorySource === "AI" && <span className="erp-badge erp-badge--neutral" style={{ marginLeft: 6 }}>AI</span>}
+        </span>
+      ),
+      sortValue: (c) => CATEGORIES[c.category].label,
+    },
     {
       key: "fields",
       header: "Conflicting fields",
-      render: (c) => conflictingFieldsText(c),
-      sortValue: (c) => conflictingFieldsText(c),
+      render: (c) =>
+        c.conflictingFields.length === 0 ? (
+          <span className="muted">—</span>
+        ) : c.conflictingFields.length === 1 ? (
+          `${c.conflictingFields[0].field} (reseller ${c.conflictingFields[0].platform}, ERP ${c.conflictingFields[0].erp})`
+        ) : (
+          c.conflictingFields.map((f) => f.field).join(", ")
+        ),
+      sortValue: (c) => c.conflictingFields.map((f) => f.field).join(", "),
     },
-    { key: "severity", header: "Severity", render: severityBadge, sortValue: (c) => (c.severity === "HIGH" ? 0 : c.severity === "MEDIUM" ? 1 : 2) },
-    { key: "status", header: "Status", render: (c) => <StatusBadge status={statusLabel(c.status)} />, sortValue: (c) => c.status },
+    {
+      key: "severity",
+      header: "Severity",
+      render: (c) => <span className={`erp-badge erp-badge--${SEVERITY_TONE[c.severity]}`}>{SEVERITY_LABEL[c.severity]}</span>,
+      sortValue: (c) => SEVERITY_RANK[c.severity],
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (c) =>
+        isOpen(c) && AUTO_RETRY_REASON_CODES.has(c.reasonCode) ? (
+          <span className="erp-badge erp-badge--warning">Retrying</span>
+        ) : (
+          <StatusBadge status={statusLabel(c.status)} />
+        ),
+      sortValue: (c) => c.status,
+    },
     {
       key: "sla",
       header: "SLA remaining",
@@ -219,58 +247,8 @@ export function ConflictResolutionPage() {
       key: "actions",
       header: "Actions",
       render: (c) => (
-        <button
-          className="erp-btn erp-btn--secondary erp-btn--sm"
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            openConflict(c.conflictId);
-          }}
-        >
-          Resolve
-        </button>
-      ),
-    },
-  ];
-
-  const eventColumns: Column<OrderConflict>[] = [
-    { key: "priority", header: "Priority", render: severityBadge, sortValue: (c) => (c.severity === "HIGH" ? 0 : c.severity === "MEDIUM" ? 1 : 2) },
-    {
-      key: "type",
-      header: "Event type",
-      render: (c) => EVENT_TYPE_LABEL[c.reasonCode] ?? c.reasonCode,
-      sortValue: (c) => EVENT_TYPE_LABEL[c.reasonCode] ?? c.reasonCode,
-    },
-    {
-      key: "reason",
-      header: "Conflict reason",
-      render: (c) => <span className="muted">{c.reason}</span>,
-      sortValue: (c) => c.reason,
-    },
-    { key: "retries", header: "Retries", align: "right", render: (c) => c.attempts, sortValue: (c) => c.attempts },
-    {
-      key: "age",
-      header: "Age",
-      render: (c) => formatSpan(now - new Date(c.openedAt).getTime()),
-      sortValue: (c) => new Date(c.openedAt).getTime(),
-    },
-    {
-      key: "status",
-      header: "Status",
-      render: (c) =>
-        isOpen(c) && AUTO_RETRY_REASON_CODES.has(c.reasonCode) ? (
-          <span className="erp-badge erp-badge--warning">Retrying</span>
-        ) : (
-          <StatusBadge status={statusLabel(c.status)} />
-        ),
-      sortValue: (c) => c.status,
-    },
-    {
-      key: "actions",
-      header: "Actions",
-      render: (c) => (
         <div className="actions" onClick={(e) => e.stopPropagation()}>
-          {isOpen(c) && (
+          {isOpen(c) && DELIVERY_REASON_CODES.has(c.reasonCode) && (
             <button
               className="erp-btn erp-btn--secondary erp-btn--sm"
               type="button"
@@ -280,8 +258,8 @@ export function ConflictResolutionPage() {
               Retry
             </button>
           )}
-          <button className="erp-btn erp-btn--ghost erp-btn--sm" type="button" onClick={() => openConflict(c.conflictId)}>
-            Review
+          <button className="erp-btn erp-btn--secondary erp-btn--sm" type="button" onClick={() => openConflict(c.conflictId)}>
+            {isOpen(c) ? "Resolve" : "View"}
           </button>
         </div>
       ),
@@ -292,7 +270,7 @@ export function ConflictResolutionPage() {
     <>
       <PageHeader
         title="Conflict resolution"
-        subtitle="Orders where the reseller and the ERP disagree, or that could not be delivered. Review each conflict and decide which side wins."
+        subtitle="Orders where the reseller and the ERP disagree, or that could not be delivered. Review each one and decide which side wins, or retry the delivery."
       />
 
       <div className="toolbar">
@@ -302,17 +280,30 @@ export function ConflictResolutionPage() {
             className="input"
             type="search"
             placeholder="Search by order, reseller, or reason"
-            style={{ width: 300 }}
+            style={{ width: 280 }}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
         <select
           className="input"
-          aria-label="Filter by status"
+          aria-label="Filter by type"
           style={{ width: 180 }}
-          value={state}
-          onChange={(e) => setState(e.target.value as StateFilter)}
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value as TypeFilter)}
+        >
+          {TYPE_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <select
+          className="input"
+          aria-label="Filter by status"
+          style={{ width: 170 }}
+          value={stateFilter}
+          onChange={(e) => setStateFilter(e.target.value as StateFilter)}
         >
           {STATE_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>
@@ -327,32 +318,22 @@ export function ConflictResolutionPage() {
       <section className="panel stack" aria-labelledby="queue-heading">
         <div className="panel-head">
           <h2 id="queue-heading">Conflict Queue</h2>
-          <span className="muted">Reseller and ERP disagree — decide which side wins</span>
+          <span className="muted">
+            {openList.length} open
+            {overdueCount > 0 && ` · ${overdueCount} overdue`}
+            {unassignedCount > 0 && ` · ${unassignedCount} unassigned`}
+          </span>
         </div>
         <DataTable
-          columns={queueColumns}
-          rows={queueRows}
+          columns={columns}
+          rows={rows}
           rowKey={(c) => c.conflictId}
           isLoading={isLoading}
-          emptyMessage={all.length === 0 ? "No conflicts. Every order is flowing to its ERP." : "No conflicts match this filter."}
+          emptyMessage={
+            all.length === 0 ? "No conflicts. Every order is flowing to its ERP." : "No conflicts match these filters."
+          }
           onRowClick={(c) => openConflict(c.conflictId)}
-          pageSize={10}
-        />
-      </section>
-
-      <section className="panel stack" aria-labelledby="events-heading">
-        <div className="panel-head">
-          <h2 id="events-heading">Failed Events</h2>
-          <span className="muted">Orders that could not be delivered — retry or dismiss</span>
-        </div>
-        <DataTable
-          columns={eventColumns}
-          rows={eventRows}
-          rowKey={(c) => c.conflictId}
-          isLoading={isLoading}
-          emptyMessage={all.length === 0 ? "No failed events." : "No failed events match this filter."}
-          onRowClick={(c) => openConflict(c.conflictId)}
-          pageSize={10}
+          pageSize={15}
         />
       </section>
 
