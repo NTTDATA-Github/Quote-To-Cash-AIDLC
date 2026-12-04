@@ -245,23 +245,19 @@ def create_reseller_binding(
     return binding
 
 
-def register_webhook_endpoint(client: GraphQLClient, tenant_token: str) -> dict[str, Any]:
-    """5. Register webhook endpoint for reseller notifications."""
+def register_webhook_endpoint(client: GraphQLClient, tenant_id: str) -> dict[str, Any]:
+    """5. Register a reseller's webhook endpoint, on their behalf.
+
+    There is no reseller-scoped token or `/graphql/reseller` endpoint (ADR-0008: that
+    schema was removed; resellers are reached only as outbound-webhook destinations) — an
+    operator registers this on the reseller's behalf via the same operator client used
+    throughout this script.
+    """
     print("\n=== 5. REGISTERING WEBHOOK ENDPOINT ===")
 
-    # Use reseller-scoped token
-    reseller_client = GraphQLClient(
-        client.api_url.replace("/graphql/operator", "/graphql/reseller"),
-        tenant_token,
-    )
-
     mutation = """
-    mutation RegisterWebhookEndpoint(
-        $name: String!
-        $url: String!
-        $eventTypes: [String!]
-    ) {
-        registerWebhookEndpoint(name: $name, url: $url, eventTypes: $eventTypes) {
+    mutation RegisterResellerWebhook($tenantId: String!, $name: String!, $url: String!) {
+        registerResellerWebhook(tenantId: $tenantId, name: $name, url: $url) {
             endpoint {
                 endpointId
                 name
@@ -275,19 +271,19 @@ def register_webhook_endpoint(client: GraphQLClient, tenant_token: str) -> dict[
     """
 
     variables = {
+        "tenantId": tenant_id,
         "name": "Tech Solutions Webhook",
         # tech-solutions.example.com isn't a real endpoint — deliveries there would just
         # time out silently. mock-reseller is the deployed dev aid built to watch them
         # (infra/azure/modules/mocks, terraform output `mock_reseller_url`).
         "url": "https://o2c-staging-mock-reseller.calmgrass-bdb2a764.eastus.azurecontainerapps.io/hooks",
-        "eventTypes": ["order.submitted", "shipment.recorded", "invoice.created"],
     }
 
-    result = reseller_client.query(mutation, variables)
+    result = client.query(mutation, variables)
     if "errors" in result:
         raise Exception(f"Webhook registration failed: {result['errors']}")
 
-    webhook_response = result["data"]["registerWebhookEndpoint"]
+    webhook_response = result["data"]["registerResellerWebhook"]
     endpoint = webhook_response["endpoint"]
     signing_secret = webhook_response["signingSecret"]
 
@@ -324,12 +320,6 @@ def main():
         default="tnt_acme",  # the only real tenant in the staging Keycloak realm (operator1)
         help="Reseller tenant ID",
     )
-    parser.add_argument(
-        "--tenant-token",
-        default="reseller_token",
-        help="Reseller bearer token for webhook registration",
-    )
-
     args = parser.parse_args()
 
     print("=" * 60)
@@ -355,7 +345,7 @@ def main():
         binding = create_reseller_binding(client, connection_id, args.tenant_id)
 
         # 5. Register Webhook for Reseller
-        webhook = register_webhook_endpoint(client, args.tenant_token)
+        webhook = register_webhook_endpoint(client, args.tenant_id)
 
         # Summary
         print("\n" + "=" * 60)

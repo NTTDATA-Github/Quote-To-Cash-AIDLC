@@ -462,3 +462,15 @@ class ResendPurgeRecordType:
     performed_at: str
     verdict_at_time: str | None
     bulk: bool
+
+
+@strawberry.type
+class UserType:
+    """A back-office account (User Settings page, ADMIN only)."""
+
+    user_id: str
+    username: str
+    email: str
+    first_name: str
+    last_name: str
+    role: str | None

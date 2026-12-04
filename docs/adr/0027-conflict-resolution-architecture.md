@@ -100,9 +100,11 @@ suggest-never-mutate stance holds: nothing acts automatically).
 
 ## Amendment — scoped to the operator (2026-12-02)
 
-This page is for one audience: the distributor's **operator** (every conflict query/mutation is
-`require_role("OPERATOR")`; ERP identity is operator-only per the design rules). Two scope
-decisions follow, superseding the original three-section framing:
+This page is for one audience: the distributor's own back-office staff, specifically the
+**Order Ops** role (every conflict mutation is `require_role("ORDER_OPS")`; reads are open
+to any of the three back-office roles; ERP identity is back-office-only per the design
+rules — see `src/api/graphql/context.py` for the full role model). Two scope decisions
+follow, superseding the original three-section framing:
 
 - **ERP Sync Status is dropped.** Per-connection sync/write-back health is *observability*, not
   conflict resolution — a different user (platform/SRE) and largely covered already by

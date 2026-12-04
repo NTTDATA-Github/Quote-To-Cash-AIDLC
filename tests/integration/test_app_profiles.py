@@ -112,7 +112,7 @@ def test_memory_profile_observes_order_and_reads_it() -> None:
     resp = client.post(
         "/graphql/operator",
         json={"query": _GET_ORDER, "variables": {"id": order_id}},
-        headers={"x-tenant-id": tenant, "x-roles": "OPERATOR"},
+        headers={"x-tenant-id": tenant, "x-roles": "ADMIN"},
     )
     assert resp.status_code == 200
     gql_body = resp.json()

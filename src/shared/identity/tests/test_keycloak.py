@@ -47,7 +47,7 @@ def _token(**overrides: object) -> str:
         "exp": int(time.time()) + 3600,
         "sub": "user-123",
         "tenant_id": "tnt_demo",
-        "roles": ["OPERATOR"],
+        "roles": ["ADMIN"],
     }
     claims.update(overrides)
     return jwt.encode(claims, _PRIVATE_KEY, algorithm="RS256")
@@ -61,7 +61,7 @@ def test_valid_token_is_accepted() -> None:
     principal = _provider().authenticate(_headers(_token()))
     assert principal is not None
     assert principal.tenant_id == "tnt_demo"
-    assert principal.roles == ("OPERATOR",)
+    assert principal.roles == ("ADMIN",)
 
 
 def test_username_comes_from_preferred_username() -> None:

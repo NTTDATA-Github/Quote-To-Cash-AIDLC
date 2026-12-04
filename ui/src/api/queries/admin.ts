@@ -635,3 +635,56 @@ export const PURGE_DEAD_LETTERS_MUTATION = /* GraphQL */ `
     }
   }
 `;
+
+// --- User Settings (ADMIN only) ---
+
+export type BackOfficeRole = "ADMIN" | "INTEGRATION" | "ORDER_OPS";
+
+export interface AdminUser {
+  userId: string;
+  username: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: BackOfficeRole | null;
+}
+
+export const USERS_QUERY = /* GraphQL */ `
+  query Users {
+    users { userId username email firstName lastName role }
+  }
+`;
+
+export const CREATE_USER_MUTATION = /* GraphQL */ `
+  mutation CreateUser(
+    $username: String!
+    $email: String!
+    $firstName: String!
+    $lastName: String!
+    $password: String!
+    $role: String!
+  ) {
+    createUser(
+      username: $username
+      email: $email
+      firstName: $firstName
+      lastName: $lastName
+      password: $password
+      role: $role
+    ) {
+      userId username email firstName lastName role
+    }
+  }
+`;
+
+export const REMOVE_USER_MUTATION = /* GraphQL */ `
+  mutation RemoveUser($userId: String!) {
+    removeUser(userId: $userId)
+  }
+`;
+
+export const SET_USER_ROLE_MUTATION = /* GraphQL */ `
+  mutation SetUserRole($userId: String!, $role: String!) {
+    setUserRole(userId: $userId, role: $role)
+  }
+`;

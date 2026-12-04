@@ -1,4 +1,5 @@
-"""Operator GraphQL schema. Requires the OPERATOR role; may expose ERP identity.
+"""Back-office GraphQL schema. Requires one of the three back-office roles (ADMIN,
+INTEGRATION, ORDER_OPS); may expose ERP identity.
 
 Admin mutations here are thin wrappers around already-built application services
 (`ConnectionService`, `BindingService`, `QuoteService`, fulfillment services) — this
@@ -12,6 +13,7 @@ from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
+import httpx
 import strawberry
 from strawberry.extensions import QueryDepthLimiter
 
@@ -114,6 +116,7 @@ from .types import (
     SeverityRuleType,
     SubsidiaryType,
     SuggestedRequestType,
+    UserType,
     WebhookEndpointCreatedType,
     WebhookEndpointType,
 )
@@ -137,9 +140,11 @@ if TYPE_CHECKING:
     from src.modules.sales.ordering.projections.read_models import OperatorOrderView
     from src.modules.sales.quoting.domain.models import Quote, Subsidiary
     from src.shared.erp_probe import ProbeSample
+    from src.shared.identity import AdminUser
 
     from ..context import GraphQLContext
 
+from ..context import BACK_OFFICE_ROLES
 
 logger = logging.getLogger(__name__)
 
@@ -427,12 +432,31 @@ def _adapter_run_to_gql(run: AdapterRunResult) -> AdapterRunType:
     return AdapterRunType(status=run.status, branch=run.branch, pr_url=run.pr_url, error=run.error)
 
 
+def _user_to_gql(user: AdminUser) -> UserType:
+    return UserType(
+        user_id=user.user_id,
+        username=user.username,
+        email=user.email,
+        first_name=user.first_name,
+        last_name=user.last_name,
+        role=user.role,
+    )
+
+
+def _require_user_admin(ctx: GraphQLContext) -> Any:
+    if ctx.container.user_admin is None:
+        raise Exception(
+            "User management isn't available: Keycloak's admin-api client secret isn't configured."
+        )
+    return ctx.container.user_admin
+
+
 @strawberry.type
 class Query:
     @strawberry.field
     def order(self, info: Info[GraphQLContext, None], order_id: str) -> OperatorOrder | None:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         view = ctx.container.projections.get_operator_view(order_id)
         return _order_to_gql(view) if view else None
 
@@ -441,7 +465,7 @@ class Query:
         """Every order, across every tenant — operator debugging/visibility, never
         reseller-reachable (the reseller schema's `orders` stays tenant-scoped)."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         return [_order_to_gql(v) for v in ctx.container.projections.list_operator_views()]
 
     @strawberry.field
@@ -449,7 +473,7 @@ class Query:
         """The raw event stream for one order, in order — the event-sourcing/developer
         view. Reads `events` directly, not a projection."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         events = ctx.container.event_store.load(order_id)
         return [
             OrderEventType(
@@ -466,7 +490,7 @@ class Query:
     def notifications(self, info: Info[GraphQLContext, None]) -> list[NotificationType]:
         """Every webhook sent to a reseller, across every reseller."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         return [
             NotificationType(
                 delivery_id=d.delivery_id,
@@ -488,7 +512,7 @@ class Query:
     ) -> list[WebhookEndpointType]:
         """Every webhook URL for one reseller, including paused ones."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         return [
             endpoint_to_gql(e)
             for e in ctx.container.webhook_endpoints.list_by_tenant(TenantId(tenant_id))
@@ -500,7 +524,7 @@ class Query:
     ) -> list[OrderConflictType]:
         """Failed or rejected deliveries, newest first. `status` filters to one state."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         wanted = ConflictStatus(status) if status else None
         return [_conflict_to_gql(c) for c in ctx.container.conflicts.list(wanted)]
 
@@ -509,7 +533,7 @@ class Query:
         self, info: Info[GraphQLContext, None], conflict_id: str
     ) -> OrderConflictType | None:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         try:
             return _conflict_to_gql(ctx.container.conflicts.get(conflict_id))
         except ConflictNotFound:
@@ -518,7 +542,7 @@ class Query:
     @strawberry.field
     def conflict_severity_rules(self, info: Info[GraphQLContext, None]) -> list[SeverityRuleType]:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         return [_rule_to_gql(r) for r in ctx.container.conflicts.severity_rules()]
 
     @strawberry.field
@@ -528,7 +552,7 @@ class Query:
         """An AI summary of one conflict, from its facts only. Never an error to the operator:
         when no summary can be given, the reason comes back instead."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         try:
             conflict = ctx.container.conflicts.get(conflict_id)
         except ConflictNotFound as e:
@@ -552,7 +576,7 @@ class Query:
         """Every currently dead-lettered message, read live from Service Bus (never
         stored here) — the full table behind Tab 2, independent of how Tab 1 groups it."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         return [_dead_letter_to_gql(dl) for dl in ctx.container.dead_letters.list_dead_letters()]
 
     @strawberry.field
@@ -560,7 +584,7 @@ class Query:
         """Rule-based groupings with a verdict, recomputed on every call (see ADR-0024:
         cheap things run on the read path, not anything that calls a model)."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         return [_cluster_to_gql(c) for c in ctx.container.dead_letters.clusters()]
 
     @strawberry.field
@@ -572,7 +596,7 @@ class Query:
         like conflictExplanation. Falls back to the rule-based clusters on any failure or
         when no provider is configured; never an error to the operator."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         return [_cluster_to_gql(c) for c in ctx.container.dead_letters.ai_clusters()]
 
     @strawberry.field
@@ -581,7 +605,7 @@ class Query:
     ) -> list[ResendPurgeRecordType]:
         """The audit trail: what was actually resent or purged, by whom, newest first."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         return [_history_record_to_gql(r) for r in ctx.container.dead_letters.history(limit)]
 
     @strawberry.field
@@ -590,7 +614,7 @@ class Query:
         dead-letters page to plot alongside the burst timeline - its own independent
         read, correlated with dead-letter timing in the UI, not joined here."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         return [_health_point_to_gql(p) for p in ctx.container.dead_letters.recent_error_rate()]
 
     @strawberry.field
@@ -599,7 +623,7 @@ class Query:
         workspace, or a local stand-in - so the UI never implies live data when it
         isn't."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         return ctx.container.dead_letters.integration_health_source()
 
     @strawberry.field
@@ -615,7 +639,7 @@ class Query:
         "Investigate" click, never during first paint. Takes the explicit ids the
         operator is looking at, never a cluster id (same reasoning as resend/purge)."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         investigation = ctx.container.dead_letters.investigate(
             ids, label=label, verdict=ClusterVerdict(verdict)
         )
@@ -624,7 +648,7 @@ class Query:
     @strawberry.field
     def connections(self, info: Info[GraphQLContext, None]) -> list[ConnectionType]:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         connections = ctx.container.connections.list_all()
         mapping_status = ctx.container.mapping_service.connection_mapping_status
         return [
@@ -634,13 +658,13 @@ class Query:
     @strawberry.field
     def bindings(self, info: Info[GraphQLContext, None]) -> list[BindingType]:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         return [_binding_to_gql(b) for b in ctx.container.bindings.list_all()]
 
     @strawberry.field
     def resellers(self, info: Info[GraphQLContext, None]) -> list[ResellerType]:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         return [
             _reseller_to_gql(r, ctx.container.webhook_endpoints)
             for r in ctx.container.resellers.list_all()
@@ -649,7 +673,7 @@ class Query:
     @strawberry.field
     def subsidiaries(self, info: Info[GraphQLContext, None]) -> list[SubsidiaryType]:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         return [_company_to_gql(c) for c in ctx.container.quote_service.list_subsidiaries()]
 
     @strawberry.field
@@ -657,7 +681,7 @@ class Query:
         self, info: Info[GraphQLContext, None], subsidiary_id: str
     ) -> ErpRouteType | None:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         connection_id = ctx.container.quote_service.get_erp_route(subsidiary_id)
         if connection_id is None:
             return None
@@ -671,7 +695,7 @@ class Query:
         """Every quote issued, across every reseller — ISSUED ones are open for
         `submitOrder`; ACCEPTED ones already have an order against them."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         return [_quote_to_gql(q) for q in ctx.container.quote_service.list_quotes()]
 
     # --- ERP field-mapping proposer ---
@@ -679,7 +703,7 @@ class Query:
     def canonical_schemas(self, info: Info[GraphQLContext, None]) -> list[CanonicalSchemaType]:
         """The registered canonical field lists a mapping can be proposed against."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         service = ctx.container.mapping_service
         return [
             CanonicalSchemaType(name=name, field_count=service.field_count(name))
@@ -693,21 +717,21 @@ class Query:
         `integration.erp`). Add a field there and it's here on the next request; no
         file to maintain, no button to press."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         return build_canonical_order_fields_csv()
 
     @strawberry.field
     def mapping_jobs(self, info: Info[GraphQLContext, None]) -> list[MappingJobType]:
         """Every proposal, newest first. Several ERPs can be in flight at once."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         return [_mapping_job_to_gql(job) for job in ctx.container.mapping_service.list_jobs()]
 
     @strawberry.field
     def erp_types(self, info: Info[GraphQLContext, None]) -> list[ErpTypeType]:
         """The ERP types the add-connection form can build, with their fields in plain
         language. Lives in code (domain/erp_catalog.py), not the database."""
-        info.context.require_role("OPERATOR")
+        info.context.require_role(*BACK_OFFICE_ROLES)
         return [
             ErpTypeType(
                 code=spec.code,
@@ -729,7 +753,7 @@ class Query:
         whose `erp_type` has no adapter yet and no mapping job already in flight or
         approved for it."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         mapping_status = ctx.container.mapping_service.connection_mapping_status
         return [
             _connection_to_gql(c, ctx.container.has_adapter, mapping_status)
@@ -741,7 +765,7 @@ class Query:
         """Poll a submitted proposal job. `status` goes PENDING -> PROCESSING -> DONE /
         FAILED; `mapping` is populated once DONE."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         job = ctx.container.mapping_service.get_job(job_id)
         return _mapping_job_to_gql(job) if job is not None else None
 
@@ -749,12 +773,23 @@ class Query:
     def adapter_run(self, info: Info[GraphQLContext, None], job_id: str) -> AdapterRunType | None:
         """Poll the adapter-codegen run started by `approveMapping`. Null until approved."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role(*BACK_OFFICE_ROLES)
         try:
             run = ctx.container.mapping_service.get_adapter_run(job_id)
         except MappingJobNotFound as e:
             raise Exception(f"mapping job not found: {e}") from e
         return _adapter_run_to_gql(run) if run is not None else None
+
+    @strawberry.field
+    def users(self, info: Info[GraphQLContext, None]) -> list[UserType]:
+        """The back-office accounts (User Settings page). ADMIN only."""
+        ctx = info.context
+        ctx.require_role("ADMIN")
+        admin = _require_user_admin(ctx)
+        try:
+            return [_user_to_gql(u) for u in admin.list_users()]
+        except httpx.HTTPStatusError as e:
+            raise Exception(f"Keycloak admin error: {e}") from e
 
 
 @strawberry.type
@@ -777,7 +812,7 @@ class Mutation:
         the raw credential (password/API key/token) — generated into Key Vault
         here, never hand-pasted as a `secretRef`."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         service = ConnectionService(
             ctx.container.connections,
             ctx.container.facts,
@@ -811,7 +846,7 @@ class Mutation:
         name: str,
     ) -> BindingType:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         service = BindingService(ctx.container.bindings, ctx.container.facts)
         binding = service.create_binding(
             tenant_id=TenantId(tenant_id),
@@ -826,7 +861,7 @@ class Mutation:
         self, info: Info[GraphQLContext, None], tenant_id: str, name: str
     ) -> ResellerType:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         ctx.container.resellers.upsert(TenantId(tenant_id), name)
         reseller = ctx.container.resellers.get(TenantId(tenant_id))
         assert reseller is not None
@@ -847,7 +882,7 @@ class Mutation:
         is returned once, here, so the operator can hand it to the reseller. `auth_type`,
         `auth_params` and `auth_secret` describe the credential we send to the URL."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         service = WebhookEndpointService(ctx.container.webhook_endpoints, ctx.container.secrets)
         try:
             endpoint, raw_secret = service.register(
@@ -875,7 +910,7 @@ class Mutation:
     ) -> SeverityRuleType:
         """Changes how urgent one cause is. Applies to conflicts opened from now on."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("ORDER_OPS")
         try:
             rule = ctx.container.conflicts.set_severity_rule(
                 category, when_rejected=when_rejected, when_retrying=when_retrying
@@ -897,7 +932,7 @@ class Mutation:
         Distinct from the automatic path (a later delivery succeeding), which this never
         touches."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("ORDER_OPS")
         try:
             conflict = ctx.container.conflicts.resolve(
                 conflict_id,
@@ -920,7 +955,7 @@ class Mutation:
         """The signed-in operator claims a conflict — records them as the owner and moves it to
         IN_REVIEW (ADR-0027). Claiming one already in review just changes the owner."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("ORDER_OPS")
         try:
             conflict = ctx.container.conflicts.assign(conflict_id, assignee=ctx.username)
         except ConflictNotFound as e:
@@ -935,7 +970,7 @@ class Mutation:
         the "Retry" / "keep the reseller's order" action. Re-queues the order; its delivery
         conflict closes on its own when the retry succeeds."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("ORDER_OPS")
         order = ctx.container.orders.get(order_id)
         try:
             order.retry_delivery()
@@ -957,7 +992,7 @@ class Mutation:
         dead-letter queue is live Service Bus state that can change between a page load
         and a click. One outcome per id; a missing or failed id is reported, not raised."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         outcomes = ctx.container.dead_letters.resend(
             ids,
             performed_by=ctx.username,
@@ -977,7 +1012,7 @@ class Mutation:
         """Permanent — purging discards the message. The UI must confirm with the
         operator (stating the count) before ever calling this."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         outcomes = ctx.container.dead_letters.purge(
             ids,
             performed_by=ctx.username,
@@ -991,7 +1026,7 @@ class Mutation:
         self, info: Info[GraphQLContext, None], tenant_id: str, endpoint_id: str
     ) -> WebhookEndpointType:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         service = WebhookEndpointService(ctx.container.webhook_endpoints, ctx.container.secrets)
         return endpoint_to_gql(
             service.pause(WebhookEndpointId(endpoint_id), tenant_id=TenantId(tenant_id))
@@ -1002,7 +1037,7 @@ class Mutation:
         self, info: Info[GraphQLContext, None], tenant_id: str, endpoint_id: str
     ) -> WebhookEndpointType:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         service = WebhookEndpointService(ctx.container.webhook_endpoints, ctx.container.secrets)
         return endpoint_to_gql(
             service.resume(WebhookEndpointId(endpoint_id), tenant_id=TenantId(tenant_id))
@@ -1011,7 +1046,7 @@ class Mutation:
     @strawberry.mutation
     def cancel_order(self, info: Info[GraphQLContext, None], order_id: str, reason: str) -> bool:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("ORDER_OPS")
         ctx.container.order_service.cancel_order(OrderId(order_id), reason)
         ctx.container.drain()
         return True
@@ -1019,7 +1054,7 @@ class Mutation:
     @strawberry.mutation
     def verify_binding(self, info: Info[GraphQLContext, None], binding_id: str) -> BindingType:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         service = BindingService(ctx.container.bindings, ctx.container.facts)
         binding = service.verify_binding(BindingId(binding_id))
         return _binding_to_gql(binding)
@@ -1036,7 +1071,7 @@ class Mutation:
     ) -> ConnectionType:
         """Edits a saved connection. A blank or missing `secret` keeps the stored one."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         service = ConnectionService(
             ctx.container.connections,
             ctx.container.facts,
@@ -1061,7 +1096,7 @@ class Mutation:
         self, info: Info[GraphQLContext, None], connection_id: str
     ) -> ConnectionType:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         service = ConnectionService(
             ctx.container.connections,
             ctx.container.facts,
@@ -1077,7 +1112,7 @@ class Mutation:
         self, info: Info[GraphQLContext, None], connection_id: str
     ) -> ConnectionType:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         service = ConnectionService(
             ctx.container.connections,
             ctx.container.facts,
@@ -1093,7 +1128,7 @@ class Mutation:
         self, info: Info[GraphQLContext, None], connection_id: str, instance_label: str
     ) -> ConnectionType:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         service = ConnectionService(
             ctx.container.connections,
             ctx.container.facts,
@@ -1116,7 +1151,7 @@ class Mutation:
         back (or the ERP's error). Works for any connection, adapter or not — distinct from
         `probeErpSamples`, which gates on mapping eligibility and serves onboarding only."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         service = ConnectionService(
             ctx.container.connections,
             ctx.container.facts,
@@ -1132,7 +1167,7 @@ class Mutation:
     @strawberry.mutation
     def remove_binding(self, info: Info[GraphQLContext, None], binding_id: str) -> BindingType:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         service = BindingService(ctx.container.bindings, ctx.container.facts)
         return _binding_to_gql(service.remove_binding(BindingId(binding_id)))
 
@@ -1142,7 +1177,7 @@ class Mutation:
         self, info: Info[GraphQLContext, None], name: str, country: str, language: str
     ) -> SubsidiaryType:
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         company = ctx.container.quote_service.create_subsidiary(
             name=name, country=country, language=language
         )
@@ -1159,7 +1194,7 @@ class Mutation:
         """Which ERP connection this subsidiary uses, and which company id on that
         connection is this subsidiary. The company id is read off the quotation."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         ctx.container.quote_service.set_erp_route(subsidiary_id, connection_id, erp_company_id)
         company = ctx.container.quote_service.get_subsidiary(subsidiary_id)
         assert company is not None
@@ -1182,7 +1217,7 @@ class Mutation:
         an order against it with `submitOrder` — each line priced from here, never from
         whatever the order itself claims."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("ORDER_OPS")
         quote_lines = [
             QuoteLine(
                 product_key=line.product_key,
@@ -1234,7 +1269,7 @@ class Mutation:
         Unlike `observeErpOrder`, which only adopts an order that already exists in the
         ERP, this one creates it."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("ORDER_OPS")
         try:
             order_id = ctx.container.quote_order_intake.submit(
                 quote_id=quote_id,
@@ -1255,7 +1290,7 @@ class Mutation:
         """Purchasing bought the line from the maker on `vendor_date` — "scheduled" (FR-E1).
         No Vendor Order document yet (FR-E2)."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("ORDER_OPS")
         order = ctx.container.orders.get(order_id)
         order.set_vendor_date(line_id, vendor_date)
         ctx.container.orders.save(order)
@@ -1270,7 +1305,7 @@ class Mutation:
         """Register (or replace) a canonical field list — a CSV of `field,description`
         rows — reusable by name across many proposal jobs."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         try:
             ctx.container.mapping_service.register_schema(name, csv_text)
         except EmptyCanonicalSchema as e:
@@ -1294,7 +1329,7 @@ class Mutation:
         for whatever auth the live probe can't handle. Returns the enqueued job; poll
         `mappingJob(jobId)` for the result."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         try:
             job = ctx.container.mapping_service.submit_job(
                 connection_id=connection_id,
@@ -1328,7 +1363,7 @@ class Mutation:
         (ADR-0021): fires each sample request using that connection's stored auth, and
         returns what came back (or the error), with no job created yet."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         try:
             results = ctx.container.mapping_service.probe_samples(
                 connection_id=connection_id,
@@ -1352,7 +1387,7 @@ class Mutation:
         still just a label/method/path the operator sees and can edit before anything
         actually calls out (`probeErpSamples`/`submitMappingFromProbe`)."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         try:
             suggestions = ctx.container.sample_request_suggestion.suggest(
                 connection_id=connection_id,
@@ -1383,7 +1418,7 @@ class Mutation:
         same downstream review/approve flow as `submitMapping`. Raises if any sample
         request failed, since a partial sample set would silently bias the proposal."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         try:
             job = ctx.container.mapping_service.submit_job_from_probe(
                 connection_id=connection_id,
@@ -1411,7 +1446,7 @@ class Mutation:
         `adapterRun(jobId)` for the branch/PR. The mapping is treated as ground truth —
         review it first."""
         ctx = info.context
-        ctx.require_role("OPERATOR")
+        ctx.require_role("INTEGRATION")
         try:
             job = ctx.container.mapping_service.approve(job_id)
         except MappingJobNotFound as e:
@@ -1419,6 +1454,62 @@ class Mutation:
         except MappingNotReady as e:
             raise Exception(str(e)) from e
         return _mapping_job_to_gql(job)
+
+    @strawberry.mutation
+    def create_user(
+        self,
+        info: Info[GraphQLContext, None],
+        username: str,
+        email: str,
+        first_name: str,
+        last_name: str,
+        password: str,
+        role: str,
+    ) -> UserType:
+        """Add a back-office account and set its role. ADMIN only."""
+        ctx = info.context
+        ctx.require_role("ADMIN")
+        admin = _require_user_admin(ctx)
+        try:
+            user = admin.create_user(
+                username=username,
+                email=email,
+                first_name=first_name,
+                last_name=last_name,
+                password=password,
+                role=role,
+            )
+        except ValueError as e:
+            raise Exception(str(e)) from e
+        except httpx.HTTPStatusError as e:
+            raise Exception(f"Keycloak admin error: {e}") from e
+        return _user_to_gql(user)
+
+    @strawberry.mutation
+    def remove_user(self, info: Info[GraphQLContext, None], user_id: str) -> bool:
+        """Remove a back-office account. ADMIN only."""
+        ctx = info.context
+        ctx.require_role("ADMIN")
+        admin = _require_user_admin(ctx)
+        try:
+            admin.remove_user(user_id)
+        except httpx.HTTPStatusError as e:
+            raise Exception(f"Keycloak admin error: {e}") from e
+        return True
+
+    @strawberry.mutation
+    def set_user_role(self, info: Info[GraphQLContext, None], user_id: str, role: str) -> bool:
+        """Change which of the three back-office roles an account holds. ADMIN only."""
+        ctx = info.context
+        ctx.require_role("ADMIN")
+        admin = _require_user_admin(ctx)
+        try:
+            admin.set_user_role(user_id, role)
+        except ValueError as e:
+            raise Exception(str(e)) from e
+        except httpx.HTTPStatusError as e:
+            raise Exception(f"Keycloak admin error: {e}") from e
+        return True
 
 
 def build_operator_schema() -> strawberry.Schema:

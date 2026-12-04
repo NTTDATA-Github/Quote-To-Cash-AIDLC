@@ -2,8 +2,8 @@
 
 Exercises the resolver layer end to end against the in-memory container: register a
 canonical schema, submit a mapping (processed inline by the stub proposer in the memory
-profile), poll it to DONE, approve it, and read the adapter run. Also checks the OPERATOR
-role gate. Lives under tests/ (not under src/) because it imports the api host layer,
+profile), poll it to DONE, approve it, and read the adapter run. Also checks the role
+gate. Lives under tests/ (not under src/) because it imports the api host layer,
 which the import-linter layered contract forbids module code from doing.
 """
 
@@ -32,17 +32,17 @@ def _settings() -> Settings:
     )
 
 
-def _context(roles: tuple[str, ...] = ("OPERATOR",)) -> GraphQLContext:
+def _context(roles: tuple[str, ...] = ("ADMIN",)) -> GraphQLContext:
     container = build_container(_settings())
     return GraphQLContext(
         container=container, tenant_id="tnt_demo", roles=roles, username="test-operator"
     )
 
 
-def test_operator_role_is_required() -> None:
+def test_back_office_role_is_required() -> None:
     result = _SCHEMA.execute_sync("{ canonicalSchemas { name } }", context_value=_context(roles=()))
     assert result.errors
-    assert "OPERATOR" in result.errors[0].message
+    assert "ADMIN" in result.errors[0].message
 
 
 def _register_connection(ctx: GraphQLContext, *, erp_type: str, label: str) -> str:
@@ -147,13 +147,13 @@ def test_test_erp_endpoint_returns_a_sample() -> None:
     assert result.data["testErpEndpoint"]["text"]
 
 
-def test_test_erp_endpoint_requires_operator_role() -> None:
+def test_test_erp_endpoint_requires_integration_role() -> None:
     result = _SCHEMA.execute_sync(
         'mutation{ testErpEndpoint(connectionId:"conn_x"){ label } }',
         context_value=_context(roles=()),
     )
     assert result.errors
-    assert "OPERATOR" in result.errors[0].message
+    assert "INTEGRATION" in result.errors[0].message
 
 
 def test_submit_without_canonical_source_errors() -> None:

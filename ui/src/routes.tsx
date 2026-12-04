@@ -13,6 +13,7 @@ import { OrderDetailPage as OperatorOrderDetailPage } from "./features/admin/Ord
 import { ConflictResolutionPage } from "./features/admin/ConflictResolutionPage";
 import { DeadLettersPage } from "./features/admin/DeadLettersPage";
 import { MappingsPage } from "./features/admin/MappingsPage";
+import { UserSettingsPage } from "./features/admin/UserSettingsPage";
 import { OrderEventsPage } from "./features/events/OrderEventsPage";
 import { RouteErrorScreen } from "./components/RouteErrorScreen";
 
@@ -62,6 +63,7 @@ export const router = createBrowserRouter([
       { path: "admin/tenants", element: <TenantsPage /> },
       { path: "admin/conflict-resolution", element: <ConflictResolutionPage /> },
       { path: "admin/dead-letters", element: <DeadLettersPage /> },
+      { path: "admin/users", element: <UserSettingsPage /> },
     ],
   },
 ]);

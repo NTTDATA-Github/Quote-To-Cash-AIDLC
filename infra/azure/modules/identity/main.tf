@@ -7,7 +7,8 @@
 #
 # `custom:tenant_id` (a per-user custom attribute) has no equivalent Terraform
 # resource today — Entra External ID custom attributes are portal/user-flow config. See
-# ADR-0023's "Revisit when". Role (OPERATOR) maps cleanly to an Entra app role instead.
+# ADR-0023's "Revisit when". The three back-office roles (keycloak-realm-export.json) map
+# cleanly to Entra app roles instead.
 
 resource "azuread_application" "spa" {
   count        = var.create_app ? 1 : 0
@@ -20,9 +21,27 @@ resource "azuread_application" "spa" {
   app_role {
     id                   = "7f1a6b1a-0000-4000-8000-000000000001"
     allowed_member_types = ["User"]
-    display_name         = "Operator"
-    description          = "Operator / admin users"
-    value                = "OPERATOR"
+    display_name         = "Admin"
+    description          = "Full access, plus user management. Superset of Integration and Order Ops."
+    value                = "ADMIN"
+    enabled              = true
+  }
+
+  app_role {
+    id                   = "7f1a6b1a-0000-4000-8000-000000000002"
+    allowed_member_types = ["User"]
+    display_name         = "Integration"
+    description          = "ERP connections, subsidiaries, mappings, dead letters, tenants."
+    value                = "INTEGRATION"
+    enabled              = true
+  }
+
+  app_role {
+    id                   = "7f1a6b1a-0000-4000-8000-000000000003"
+    allowed_member_types = ["User"]
+    display_name         = "Order Ops"
+    description          = "Conflict resolution, orders, notifications."
+    value                = "ORDER_OPS"
     enabled              = true
   }
 }

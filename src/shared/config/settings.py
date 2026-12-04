@@ -57,6 +57,11 @@ class Settings:
     # "https://<keycloak-fqdn>/realms/o2c" (infra/azure's `keycloak_realm_url` output).
     keycloak_issuer: str | None
     keycloak_client_id: str
+    # The o2c-admin-api service account (keycloak-realm-export.json) - lets the app call
+    # Keycloak's own Admin API for the User Settings page. None = that page is unavailable,
+    # same graceful-degradation pattern as the LLM clients below.
+    keycloak_admin_client_id: str
+    keycloak_admin_client_secret: str | None
     # "real" (dispatch via the adapter registry) | "stub" (force StubErpAdapter for every ERP type)
     erp_adapter_mode: str
     # OdooAdapter-specific; a new ERP adapter gets its own timeout setting if it needs one
@@ -153,6 +158,8 @@ def get_settings() -> Settings:
         entra_tenant_claim_name=os.environ.get("ENTRA_TENANT_CLAIM_NAME", "extension_tenant_id"),
         keycloak_issuer=os.environ.get("KEYCLOAK_ISSUER"),
         keycloak_client_id=os.environ.get("KEYCLOAK_CLIENT_ID", "o2c-portal"),
+        keycloak_admin_client_id=os.environ.get("KEYCLOAK_ADMIN_CLIENT_ID", "o2c-admin-api"),
+        keycloak_admin_client_secret=os.environ.get("KEYCLOAK_ADMIN_CLIENT_SECRET"),
         erp_adapter_mode=os.environ.get("ERP_ADAPTER_MODE", "real"),
         erp_odoo_timeout_seconds=float(os.environ.get("ERP_ODOO_TIMEOUT_SECONDS", "10")),
         erp_netsuite_timeout_seconds=float(os.environ.get("ERP_NETSUITE_TIMEOUT_SECONDS", "10")),

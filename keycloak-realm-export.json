@@ -5,7 +5,9 @@
   "registrationAllowed": false,
   "roles": {
     "realm": [
-      { "name": "OPERATOR", "description": "Operator / admin users" }
+      { "name": "ADMIN", "description": "Full access, plus user management. Superset of INTEGRATION and ORDER_OPS." },
+      { "name": "INTEGRATION", "description": "ERP connections, subsidiaries, mappings, dead letters, tenants." },
+      { "name": "ORDER_OPS", "description": "Conflict resolution, orders, notifications." }
     ]
   },
   "clients": [
@@ -49,6 +51,17 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "o2c-admin-api",
+      "enabled": true,
+      "publicClient": false,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "secret": "admin-api-secret-change-me",
+      "comment": "Service account the app uses to call Keycloak's own Admin API (list/add/remove users, assign roles) for the in-app User Settings page. Grants only manage-users/view-users on realm-management, not full admin."
     }
   ],
   "users": [
@@ -63,9 +76,49 @@
         { "type": "password", "value": "operator1", "temporary": false }
       ],
       "requiredActions": [],
-      "realmRoles": ["OPERATOR"],
+      "realmRoles": ["ADMIN"],
       "attributes": {
         "tenant_id": ["tnt_acme"]
+      }
+    },
+    {
+      "username": "integration1",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "integration1@example.com",
+      "firstName": "Priya",
+      "lastName": "Natarajan",
+      "credentials": [
+        { "type": "password", "value": "integration1", "temporary": false }
+      ],
+      "requiredActions": [],
+      "realmRoles": ["INTEGRATION"],
+      "attributes": {
+        "tenant_id": ["tnt_acme"]
+      }
+    },
+    {
+      "username": "orderops1",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "orderops1@example.com",
+      "firstName": "Dana",
+      "lastName": "Whitfield",
+      "credentials": [
+        { "type": "password", "value": "orderops1", "temporary": false }
+      ],
+      "requiredActions": [],
+      "realmRoles": ["ORDER_OPS"],
+      "attributes": {
+        "tenant_id": ["tnt_acme"]
+      }
+    },
+    {
+      "username": "service-account-o2c-admin-api",
+      "enabled": true,
+      "serviceAccountClientId": "o2c-admin-api",
+      "clientRoles": {
+        "realm-management": ["manage-users", "view-users"]
       }
     }
   ]

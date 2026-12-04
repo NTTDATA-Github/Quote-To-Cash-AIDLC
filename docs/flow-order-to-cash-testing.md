@@ -1,26 +1,29 @@
 # Order-to-Cash Integration: Testing Guide
 
 **System:** ERP Integration & Mapping Platform
-**Last Updated:** 2026-11-30
+**Last Updated:** 2026-12-04
 
 ## What this system actually is
 
-This is an **ERP integration/mapping platform**, not a reseller order-submission
-portal. There is no `createOrder` mutation and no reseller-facing API — only
-`src/api/graphql/operator` is mounted (see `src/api/app.py`). Orders are tracked once
-they exist in the connected ERP; this platform ingests their status changes, maps them
-to a canonical schema, and surfaces failures (dead letters) and data conflicts for an
-operator to resolve.
+This is an **ERP integration/mapping platform** run by a distributor's own back-office
+staff (three roles: Admin, Integration, Order Ops — `src/api/graphql/context.py`), not a
+reseller self-service portal. There is still no reseller-facing API — only
+`src/api/graphql/operator` is mounted (see `src/api/app.py`) — but as of the
+quote-to-order flow (FR-B1/FR-B2) a back-office user *can* create a new order, on a
+reseller's behalf, against an issued quote. Orders that already exist in the ERP are
+also tracked independently: this platform ingests their status changes, maps them to a
+canonical schema, and surfaces failures (dead letters) and data conflicts for Order Ops
+to resolve.
 
-An earlier version of this document described a reseller order-submission flow
+An earlier version of this document described a reseller **self-service** order flow
 (`createOrder`, outbound webhook self-registration via a `/graphql/reseller` endpoint)
-that was never implemented. That content has been removed — everything below is
-verified against the real schema and real staging infrastructure.
+that was never implemented and still isn't — that remains out of scope (ADR-0008). The
+quote-to-order flow below is operator-mediated, not reseller self-service.
 
 ## The real flow
 
 ```
-Operator (via operator GraphQL)
+Integration role (via operator GraphQL)
   1. registerConnection   — register an ERP (NetSuite/Odoo), with its credentials
   2. createSubsidiary     — a fulfillment entity
   3. setErpRoute          — point the subsidiary at the ERP connection
@@ -28,16 +31,22 @@ Operator (via operator GraphQL)
   5. verifyBinding        — mark the binding usable
   6. registerResellerWebhook — notification channel for that reseller (optional)
 
-ERP (NetSuite/Odoo) — order origination happens here, not in this platform
-  └─→ Order created in the ERP directly
+Order Ops role (via operator GraphQL) — creating a new order (FR-B1/FR-B2)
+  7. issueQuote  — a priced, time-boxed quote for a reseller/subsidiary
+  8. submitOrder — places an order against that quote, on the reseller's behalf;
+       starts the real lifecycle and pushes to the subsidiary's routed ERP connection
 
-This platform — order tracking (status sync only, not creation)
+ERP (NetSuite/Odoo) — orders can also originate here directly, outside this platform
+  └─→ Order created in the ERP directly (no submitOrder call)
+
+This platform — tracking any order it knows about (its own submitOrder calls, or one
+adopted from the ERP)
   ├─→ ReconcileSweeper (RECONCILE_INTERVAL_SECONDS) — polls the ERP, applies any
   │     status transition for orders it already knows about
   └─→ POST /erp/webhook/{connection_id}[/{webhook_secret}] — inbound ERP push,
         same "already known" constraint (InboundWebhookService.handle, ingress.py)
 
-Operator visibility & remediation
+Back-office visibility & remediation
   ├─→ query { orders { orderId status } }
   ├─→ query { deadLetters { id source eventId } } — failed event processing,
   │     backed by the real Azure Service Bus dead-letter sub-queue

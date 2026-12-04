@@ -131,7 +131,7 @@ export function OverviewPage() {
           </span>
           <span className="hero__eyebrow">Order-to-Cash Connector</span>
         </div>
-        <h1>Operator Console</h1>
+        <h1>Admin Console</h1>
         <p>
           One place to run order-to-cash across your resellers. The connector takes reseller orders, routes each to the
           right ERP, and tracks every step from open to closed — so you can watch flow, link customers, and clear

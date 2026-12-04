@@ -9,40 +9,65 @@ import {
   MailWarning,
   Plug,
   Users,
+  UserCog,
   Workflow,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { ProductTour, TOUR_DISMISSED_KEY } from "./components/ProductTour";
 import { UserMenu } from "./components/UserMenu";
+import { useAuth } from "./auth/AuthContext";
 import type { HeaderSlot } from "./components/PageHeader";
 
-const ADMIN_NAV: { label: string; items: { to: string; label: string; icon: LucideIcon }[] }[] = [
+type BackOfficeRole = "ADMIN" | "INTEGRATION" | "ORDER_OPS";
+const ROLE_LABEL: Record<BackOfficeRole, string> = { ADMIN: "Admin", INTEGRATION: "Integration", ORDER_OPS: "Order Ops" };
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  // Which role(s) can see this tab. Omitted = every signed-in back-office role can (Admin
+  // can always see everything regardless of what's listed here).
+  roles?: BackOfficeRole[];
+}
+
+const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
   {
     label: "Settings",
     items: [
-      { to: "/admin/connections", label: "ERP connections", icon: Plug },
-      { to: "/admin/subsidiaries", label: "Subsidiaries", icon: Building2 },
-      { to: "/admin/tenants", label: "Resellers", icon: Users },
-      { to: "/admin/mappings", label: "ERP mapping", icon: Workflow },
+      { to: "/admin/connections", label: "ERP connections", icon: Plug, roles: ["INTEGRATION"] },
+      { to: "/admin/subsidiaries", label: "Subsidiaries", icon: Building2, roles: ["INTEGRATION"] },
+      { to: "/admin/tenants", label: "Resellers", icon: Users, roles: ["INTEGRATION"] },
+      { to: "/admin/mappings", label: "ERP mapping", icon: Workflow, roles: ["INTEGRATION"] },
     ],
   },
   {
     label: "Operations",
     items: [
-      { to: "/admin/notifications", label: "Notifications", icon: Bell },
-      { to: "/admin/conflict-resolution", label: "Conflict resolution", icon: AlertTriangle },
-      { to: "/admin/dead-letters", label: "Dead letters", icon: MailWarning },
+      { to: "/admin/notifications", label: "Notifications", icon: Bell, roles: ["ORDER_OPS"] },
+      { to: "/admin/conflict-resolution", label: "Conflict resolution", icon: AlertTriangle, roles: ["ORDER_OPS"] },
+      { to: "/admin/dead-letters", label: "Dead letters", icon: MailWarning, roles: ["INTEGRATION"] },
     ],
   },
   {
     label: "Overview",
     items: [{ to: "/admin/overview", label: "Dashboard", icon: LayoutDashboard }],
   },
+  {
+    label: "Admin",
+    items: [{ to: "/admin/users", label: "User Settings", icon: UserCog, roles: ["ADMIN"] }],
+  },
 ];
+
+function canSee(userRoles: string[], item: NavItem): boolean {
+  if (userRoles.includes("ADMIN")) return true;
+  if (!item.roles || item.roles.length === 0) return true;
+  return item.roles.some((r) => userRoles.includes(r));
+}
 
 export function AppShell() {
   const [headerSlot, setHeaderSlot] = useState<HeaderSlot>(null);
+  const { roles } = useAuth();
   // Shown once per browser, right after login (ask-once, see TOUR_DISMISSED_KEY) — the
   // operator can bring it back later from the user menu.
   const [tourOpen, setTourOpen] = useState(false);
@@ -63,21 +88,30 @@ export function AppShell() {
           </div>
           <div className="brand__text">
             <span className="brand__name">Order-to-Cash</span>
-            <span className="brand__sub">Operator Console</span>
+            <span className="brand__sub">Admin Console</span>
           </div>
         </div>
         <nav className="nav" aria-label="Main">
-          {ADMIN_NAV.map((group) => (
-            <div key={group.label} className="nav-group">
-              <div className="nav-label">{group.label}</div>
-              {group.items.map((n) => (
-                <NavLink key={n.to} to={n.to} className={({ isActive }) => `nav-item ${isActive ? "is-active" : ""}`}>
-                  <n.icon size={16} strokeWidth={2} />
-                  {n.label}
-                </NavLink>
-              ))}
-            </div>
-          ))}
+          {ADMIN_NAV.map((group) => {
+            const visible = group.items.filter((n) => canSee(roles, n));
+            if (visible.length === 0) return null;
+            return (
+              <div key={group.label} className="nav-group">
+                <div className="nav-label">{group.label}</div>
+                {visible.map((n) => (
+                  <NavLink key={n.to} to={n.to} className={({ isActive }) => `nav-item ${isActive ? "is-active" : ""}`}>
+                    <n.icon size={16} strokeWidth={2} />
+                    {n.label}
+                    {n.roles && n.roles.length > 0 && (
+                      <span className="muted" style={{ marginLeft: "auto", fontSize: 11 }}>
+                        ({n.roles.map((r) => ROLE_LABEL[r]).join(", ")})
+                      </span>
+                    )}
+                  </NavLink>
+                ))}
+              </div>
+            );
+          })}
         </nav>
         <div className="side-foot">
           <span className="side-foot__label">Powered by</span>

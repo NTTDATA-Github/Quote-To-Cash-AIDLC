@@ -4,8 +4,10 @@ import { Compass, LogOut, Moon, Sun } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import { useTheme } from "../theme/ThemeContext";
 
+const ROLE_LABEL: Record<string, string> = { ADMIN: "Admin", INTEGRATION: "Integration", ORDER_OPS: "Order Ops" };
+
 function initials(value: string | null): string {
-  if (!value) return "OP";
+  if (!value) return "AD";
   const parts = value.replace(/[^a-zA-Z0-9]+/g, " ").trim().split(" ");
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
@@ -19,7 +21,7 @@ export function UserMenu({ onStartTour }: { onStartTour: () => void }) {
   const { theme, toggle } = useTheme();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const roleLabel = roles.join(", ") || "Operator";
+  const roleLabel = roles.map((r) => ROLE_LABEL[r] ?? r).join(", ") || "No role assigned";
   const identity = email ?? username ?? roleLabel;
 
   useEffect(() => {

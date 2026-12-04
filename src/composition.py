@@ -163,6 +163,7 @@ from src.shared.identity import (
     EntraIdentityProvider,
     HeaderStubIdentityProvider,
     IdentityProvider,
+    KeycloakAdminClient,
     KeycloakIdentityProvider,
 )
 from src.shared.llm import (
@@ -605,6 +606,10 @@ class Container:
     # ADR-0021's derived `hasAdapter` fact — read by the GraphQL layer per-connection and
     # by MappingService's per-erp_type dedupe guard (ADR-0022); never stored.
     has_adapter: Callable[[str], bool]
+    # Backs the User Settings page (list/add/remove back-office users, set their role).
+    # None when KEYCLOAK_ADMIN_CLIENT_SECRET isn't set - the page shows "unavailable"
+    # rather than crash, same pattern as the LLM clients.
+    user_admin: KeycloakAdminClient | None
 
 
 def _matched_lines(
@@ -948,6 +953,7 @@ def _build_memory_container(settings: Settings) -> Container:
         mapping_process_pending=lambda: process_pending_jobs(mapping_jobs, mapping_proposer),
         sample_request_suggestion=sample_request_suggestion,
         has_adapter=has_adapter,
+        user_admin=_resolve_user_admin(settings),
     )
     if settings.demo_reject_erp_customers:
         _seed_demo_conflicts(container, repo)
@@ -980,6 +986,18 @@ def _has_adapter_for(settings: Settings) -> Callable[[str], bool]:
     (ADR-0022) should still ask "does real code exist", not "are we pretending it does"."""
     registry = build_adapter_registry(settings)
     return lambda erp_type: erp_type in registry
+
+
+def _resolve_user_admin(settings: Settings) -> KeycloakAdminClient | None:
+    """None when Keycloak isn't configured, or its admin-api client secret isn't set — the
+    User Settings page degrades to "unavailable" rather than fail the whole container."""
+    if not settings.keycloak_issuer or not settings.keycloak_admin_client_secret:
+        return None
+    return KeycloakAdminClient(
+        issuer=settings.keycloak_issuer,
+        client_id=settings.keycloak_admin_client_id,
+        client_secret=settings.keycloak_admin_client_secret,
+    )
 
 
 def _resolve_identity_provider(settings: Settings) -> IdentityProvider:
@@ -1272,4 +1290,5 @@ def _build_postgres_container(settings: Settings) -> Container:
         mapping_process_pending=lambda: 0,
         sample_request_suggestion=sample_request_suggestion,
         has_adapter=has_adapter,
+        user_admin=_resolve_user_admin(settings),
     )

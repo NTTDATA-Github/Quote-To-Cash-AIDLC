@@ -1,9 +1,9 @@
 """ERP field-mapping proposer: canonical schema registry + proposal job store.
 
 Folds the former standalone `erp-mapping-service` into the portal. Both tables are
-operator-only (the proposer reads ERP field names and sample values — ERP identity, never
-a reseller surface), so no row-level security: the operator GraphQL schema is the only
-reader/writer and it already requires the OPERATOR role.
+back-office-only (the proposer reads ERP field names and sample values — ERP identity,
+never a reseller surface), so no row-level security: the operator GraphQL schema is the
+only reader/writer and it already requires the INTEGRATION role.
 
 `mapping_jobs` is a simple claimable work queue (status PENDING -> PROCESSING -> DONE /
 FAILED); the `mapping` worker role claims rows with `FOR UPDATE SKIP LOCKED`.

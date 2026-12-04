@@ -11,12 +11,15 @@ from __future__ import annotations
 
 from .entra import EntraIdentityProvider
 from .keycloak import KeycloakIdentityProvider
+from .keycloak_admin import AdminUser, KeycloakAdminClient
 from .provider import HeaderStubIdentityProvider, IdentityProvider, Principal
 
 __all__ = [
+    "AdminUser",
     "EntraIdentityProvider",
     "HeaderStubIdentityProvider",
     "IdentityProvider",
+    "KeycloakAdminClient",
     "KeycloakIdentityProvider",
     "Principal",
 ]

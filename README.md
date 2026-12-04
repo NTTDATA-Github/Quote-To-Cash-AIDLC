@@ -2,8 +2,11 @@
 
 AdminOps reads a reseller order from the ERP on the quote's subsidiary (Odoo today; see
 `docs/adding-an-erp.md` for adding more). Orders are event-sourced, asynchronous work runs
-through a transactional outbox and Azure Service Bus, and the GraphQL API is split by
-audience (reseller vs. operator) so ERP identity never reaches a reseller.
+through a transactional outbox and Azure Service Bus. Resellers are reached only through
+outbound webhooks, never as authenticated GraphQL callers (ADR-0008) — the one GraphQL
+schema that exists (`/graphql/operator`) serves three back-office roles (Admin,
+Integration, Order Ops; see `keycloak-realm-export.json`) and may expose ERP identity,
+which a reseller never sees by construction, not by a per-field check.
 
 Start with `docs/database-schema.md` (every table), `docs/event-sourcing-explained.md` (why
 events instead of just updating rows), and `docs/architecture-guide.md` (the moving parts).
@@ -17,7 +20,7 @@ through ports (interfaces), not network calls. The only process boundary is `api
 
 | Process / service | What it does | Talks to |
 |---|---|---|
-| **`api`** (FastAPI) | Serves GraphQL (`/graphql/reseller`, `/graphql/operator`) and inbound ERP webhooks. Handles reads and synchronous writes. | Postgres, Keycloak (auth) |
+| **`api`** (FastAPI) | Serves GraphQL (`/graphql/operator` — three back-office roles, no reseller schema) and inbound ERP webhooks. Handles reads and synchronous writes. | Postgres, Keycloak (auth) |
 | **`worker`** | Service Bus consumers (order-processing, order-delivery, order-fulfillment, projections, webhook-dispatch), the outbox relay, the reconciliation sweeper, and the mapping role that runs ERP field-mapping jobs through an LLM. | Postgres, Service Bus, the ERP, reseller webhook endpoints, the LLM |
 | **`ui`** (React SPA) | AdminOps. Talks to `api` over GraphQL only. | `api`, Keycloak |
 
@@ -101,10 +104,14 @@ pipeline synchronously through the in-memory bus, so no broker is needed. The wo
 Postgres are not used locally, and state resets whenever `up` restarts the api, which then
 reseeds. The first Odoo boot installs modules and takes a few minutes.
 
-Sign in to AdminOps as `operator1` / `operator1`. Odoo is `admin` / `admin`, and Keycloak's
-admin console is `admin` / `admin`. The seed creates a reseller ("Acme Retail"), a product
-catalog, and a confirmed order (PO reference `PO-48213`) in Odoo, and connects it to the
-demo tenant. It also registers the NetSuite connection and the reseller webhook endpoint.
+Sign in to AdminOps as `operator1` / `operator1` (Admin role — sees and does everything,
+including User Settings). Two more demo accounts show the other two roles: `integration1`
+/ `integration1` (Integration — connections, subsidiaries, mappings, dead letters) and
+`orderops1` / `orderops1` (Order Ops — conflict resolution, orders, notifications); see
+`keycloak-realm-export.json`. Odoo is `admin` / `admin`, and Keycloak's admin console is
+`admin` / `admin`. The seed creates a reseller ("Acme Retail"), a product catalog, and a
+confirmed order (PO reference `PO-48213`) in Odoo, and connects it to the demo tenant. It
+also registers the NetSuite connection and the reseller webhook endpoint.
 
 Odoo may show a sticky banner, "Registration failed - push service not available". That is
 the browser refusing desktop notifications on this local site. Dismiss it.

@@ -65,6 +65,12 @@ import {
   ISSUE_QUOTE_MUTATION,
   SUBMIT_ORDER_MUTATION,
   type Quote,
+  USERS_QUERY,
+  CREATE_USER_MUTATION,
+  REMOVE_USER_MUTATION,
+  SET_USER_ROLE_MUTATION,
+  type AdminUser,
+  type BackOfficeRole,
 } from "../api/queries/admin";
 import type { AuthConfigInput, ProbeSample } from "../api/queries/mapping";
 import { useAuth } from "../auth/AuthContext";
@@ -765,5 +771,64 @@ export function usePurgeDeadLetters() {
         idToken,
       ).then((d) => d.purgeDeadLetters),
     onSuccess: () => invalidateDeadLetterQueries(queryClient),
+  });
+}
+
+export function useUsers() {
+  const { idToken, isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ["users"],
+    queryFn: () => graphqlRequest<{ users: AdminUser[] }>("operator", USERS_QUERY, {}, idToken).then((d) => d.users),
+    enabled: isAuthenticated,
+  });
+}
+
+export function useCreateUser() {
+  const { idToken } = useAuth();
+  const queryClient = useQueryClient();
+  const { notify } = useToast();
+  return useMutation({
+    mutationFn: (input: {
+      username: string;
+      email: string;
+      firstName: string;
+      lastName: string;
+      password: string;
+      role: BackOfficeRole;
+    }) => graphqlRequest("operator", CREATE_USER_MUTATION, input, idToken),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      notify("Account created.");
+    },
+    onError: (err) => notify((err as Error).message, "danger"),
+  });
+}
+
+export function useRemoveUser() {
+  const { idToken } = useAuth();
+  const queryClient = useQueryClient();
+  const { notify } = useToast();
+  return useMutation({
+    mutationFn: (input: { userId: string }) => graphqlRequest("operator", REMOVE_USER_MUTATION, input, idToken),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      notify("Account removed.");
+    },
+    onError: (err) => notify((err as Error).message, "danger"),
+  });
+}
+
+export function useSetUserRole() {
+  const { idToken } = useAuth();
+  const queryClient = useQueryClient();
+  const { notify } = useToast();
+  return useMutation({
+    mutationFn: (input: { userId: string; role: BackOfficeRole }) =>
+      graphqlRequest("operator", SET_USER_ROLE_MUTATION, input, idToken),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      notify("Role updated.");
+    },
+    onError: (err) => notify((err as Error).message, "danger"),
   });
 }

@@ -80,7 +80,7 @@ export function LoginPage() {
             </div>
             <div className="authbrand__text">
               <span className="authbrand__name">Order-to-Cash</span>
-              <span className="authbrand__sub">Operator Console</span>
+              <span className="authbrand__sub">Admin Console</span>
             </div>
           </div>
           <p className="authcard__lead">Sign in to route reseller orders and track order-to-cash across your ERPs.</p>

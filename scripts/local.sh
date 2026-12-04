@@ -20,6 +20,8 @@ export ERP_PROBE_ALLOW_PRIVATE_ADDRESSES="${ERP_PROBE_ALLOW_PRIVATE_ADDRESSES:-t
 KEYCLOAK_REALM_URL="http://localhost:8080/realms/o2c"
 export KEYCLOAK_ISSUER="$KEYCLOAK_REALM_URL"
 export KEYCLOAK_CLIENT_ID="o2c-portal"
+export KEYCLOAK_ADMIN_CLIENT_ID="o2c-admin-api"
+export KEYCLOAK_ADMIN_CLIENT_SECRET="admin-api-secret-change-me"  # matches keycloak-realm-export.json; local dev only
 # erp-agent-service refuses every request without this (see its own AGENT_API_TOKEN
 # check) — read it from that service's .env so the api sends the same value it does,
 # rather than keeping the secret in two places that could drift apart.
