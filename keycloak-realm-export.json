@@ -60,8 +60,7 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
-      "secret": "admin-api-secret-change-me",
-      "comment": "Service account the app uses to call Keycloak's own Admin API (list/add/remove users, assign roles) for the in-app User Settings page. Grants only manage-users/view-users on realm-management, not full admin."
+      "secret": "admin-api-secret-change-me"
     }
   ],
   "users": [

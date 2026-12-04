@@ -141,6 +141,7 @@ up() {
     echo "UI dependencies are not installed. From ui/: npm install"
   fi
   if [[ -f erp-agent-service/.env ]] && "$PY" -c "import dotenv" >/dev/null 2>&1; then
+    mkdir -p erp-agent-service/.local
     (cd erp-agent-service && start_bg agent-api "$PY_ABS" -m uvicorn service.app:app --host 127.0.0.1 --port 8002)
     (cd erp-agent-service && start_bg agent-worker "$PY_ABS" -m service.worker)
   elif [[ -f erp-agent-service/.env ]]; then
