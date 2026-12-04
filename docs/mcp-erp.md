@@ -9,13 +9,27 @@ One server, selected by `--erp-type`:
 
 | ERP | Tools | Backed by |
 |---|---|---|
-| `NETSUITE` | `list_customer_orders`, `get_order_status`, `list_shipments`, `list_invoices`, `submit_order`, `cancel_order` | `NetSuiteAdapter` (SuiteTalk REST, OAuth 1.0a) |
+| `NETSUITE` | `list_customer_orders`, `get_order_status`, `list_shipments`, `list_invoices`, `submit_order`, `cancel_order`, `list_items`, `list_customers` | `NetSuiteAdapter` (SuiteTalk REST, OAuth 1.0a) |
 | `SAP` | `list_customer_orders`, `get_order_status`, `list_shipments`, `list_invoices` (read-only) | `SapAdapter` (OData, Basic auth) |
+
+`list_items`/`list_customers` exist so an agent can find a valid SKU/customer id before
+calling `submit_order`, instead of guessing one or being handed one — they're deliberately
+capability-gated (`getattr`, not on the `ErpAdapter` Protocol), same pattern as `fetch_order`
+(ADR-0027): SAP doesn't implement them (it has no `submit_order` to feed anyway), and the op
+degrades to an empty list rather than erroring. They never create a customer or item — see
+"Why not auto-create?" below.
 
 SAP is **read-only** — no `submit_order`/`cancel_order` (ADR-0026). The old demo-only
 fulfill/invoice/bill tools are gone; those ERP-side events are produced by the ERP and read
 back via `list_shipments`/`list_invoices`. To drive the *mock's* simulated lifecycle, use the
 mock's own `/demo` Swagger (`/docs`).
+
+### Why not auto-create a missing item/customer?
+
+Deliberately out of scope, on the mock too: items/customers carry pricing, tax codes and GL
+mappings that aren't for an LLM to invent, and `--base-url` pointing at a real account instead
+of the mock is a one-flag swap (see "Point to a real account" below) — a habit of inventing
+master data would carry straight over. `list_items`/`list_customers` are read-only on purpose.
 
 ## Why a separate environment
 

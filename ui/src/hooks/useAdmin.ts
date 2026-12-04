@@ -15,6 +15,7 @@ import {
   OPERATOR_ORDERS_QUERY,
   OPERATOR_ORDER_QUERY,
   PAUSE_CONNECTION_MUTATION,
+  DISCOVER_ORDERS_MUTATION,
   CANCEL_ORDER_MUTATION,
   CONFLICT_EXPLANATION_QUERY,
   SEVERITY_RULES_QUERY,
@@ -435,6 +436,23 @@ export function useResumeConnection() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["connections"] });
       notify("Connection resumed.");
+    },
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
+  });
+}
+
+export function useDiscoverOrders() {
+  const { idToken } = useAuth();
+  const queryClient = useQueryClient();
+  const { notify } = useToast();
+  return useMutation({
+    mutationFn: (input: { connectionId: string }) =>
+      graphqlRequest<{ discoverOrders: number }, typeof input>("operator", DISCOVER_ORDERS_MUTATION, input, idToken).then(
+        (d) => d.discoverOrders,
+      ),
+    onSuccess: (applied) => {
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+      notify(applied > 0 ? `Found it — ${applied} order status update(s) applied.` : "Checked — no new status updates.");
     },
     onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });

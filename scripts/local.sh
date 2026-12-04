@@ -135,7 +135,13 @@ up() {
 
   start_bg reseller-mock "$PY" -m scripts.dev_webhook_receiver --port 8090 \
     --secret "$(cat .local/reseller-secret)"
-  start_bg netsuite "$PY" -m scripts.mock_netsuite --port 8075
+  # seed_demo.py just wrote the NetSuite connection id it registered with the API - the
+  # mock's webhook push needs it (the id is random per seed, mock_netsuite.py's own default
+  # is a stale placeholder that was never this demo's real connection, see ADR-0025/0026
+  # history: webhook pushes to it 401'd silently until this was wired up).
+  start_bg netsuite "$PY" -m scripts.mock_netsuite --port 8075 \
+    --webhook-url "http://127.0.0.1:8000/erp/webhook/$(cat .local/netsuite-connection-id)" \
+    --webhook-secret "$NETSUITE_WEBHOOK_SECRET"
   if [[ -d ui/node_modules ]]; then
     VITE_KEYCLOAK_ISSUER_URL="$KEYCLOAK_REALM_URL" VITE_KEYCLOAK_CLIENT_ID="$KEYCLOAK_CLIENT_ID" \
       start_bg ui npm --prefix ui run dev -- --host 127.0.0.1 --port 5173

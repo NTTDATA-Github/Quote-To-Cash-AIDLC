@@ -309,6 +309,29 @@ class NetSuiteAdapter:
         except _NetSuiteError:
             return []
 
+    # --- optional capabilities (ADR-0027's pattern: not on the ErpAdapter Protocol, probed
+    # via getattr) - self-serve lookups so a caller (the MCP server's tools) doesn't need a
+    # SKU/customer id handed to it before it can submit an order. ---
+    def list_items(self, target: ErpTarget) -> list[dict[str, str]]:
+        """Known items a submitted order's lines can reference, as {"sku", "item_id"}."""
+        try:
+            rows = self._suiteql(target, "SELECT id, itemid FROM item")
+        except _NetSuiteError:
+            return []
+        return [
+            {"sku": str(row["itemid"]), "item_id": str(row["id"])}
+            for row in rows
+            if row.get("id") and row.get("itemid")
+        ]
+
+    def list_customers(self, target: ErpTarget) -> list[str]:
+        """Known customer ids an order can be submitted for."""
+        try:
+            rows = self._suiteql(target, "SELECT id FROM customer")
+        except _NetSuiteError:
+            return []
+        return sorted({str(row["id"]) for row in rows if row.get("id")})
+
     def fetch_shipments(self, target: ErpTarget, erp_order_id: str) -> list[ErpShipment]:
         """itemFulfillment documents created from this sales order. The fulfillment's
         `tranid` is the proof of delivery."""

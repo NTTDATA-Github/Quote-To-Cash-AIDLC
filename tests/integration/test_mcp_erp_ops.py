@@ -24,6 +24,8 @@ from scripts.mcp_erp import (
     cancel_order_op,
     get_order_status_op,
     list_customer_orders_op,
+    list_customers_op,
+    list_items_op,
     submit_order_op,
 )
 from scripts.mock_netsuite import MockNetSuiteState, make_handler, seed_default
@@ -100,6 +102,27 @@ def test_netsuite_submit_is_idempotent_on_order_id(netsuite_url: str) -> None:
         adapter, target, "101", [{"product_key": "GEAR", "quantity": 1}], "PO-DUP"
     )
     assert first["erp_order_id"] == second["erp_order_id"]
+
+
+def test_netsuite_list_items_and_customers(netsuite_url: str) -> None:
+    adapter = build_adapter("NETSUITE")
+    target = _netsuite_target(netsuite_url)
+
+    items = list_items_op(adapter, target)
+    assert {"sku": "ANVIL", "item_id": "201"} in items
+    assert {"sku": "SPRING", "item_id": "202"} in items
+
+    customers = list_customers_op(adapter, target)
+    assert customers == ["101"]
+
+
+def test_sap_has_no_list_items_or_customers(sap_url: str) -> None:
+    """SAP's adapter doesn't implement these (capability-gated, not required by the
+    Protocol) - the op degrades to an empty list rather than erroring."""
+    adapter = build_adapter("SAP")
+    target = _sap_target(sap_url)
+    assert list_items_op(adapter, target) == []
+    assert list_customers_op(adapter, target) == []
 
 
 # --- SAP (read-only) against the mock, Basic-auth OData --------------------------------

@@ -465,6 +465,14 @@ export const RESUME_CONNECTION_MUTATION = /* GraphQL */ `
   }
 `;
 
+// Pulls in any order placed directly in the ERP (not pushed out from here) and applies
+// its current status — the on-demand stand-in for the scheduled reconcile sweep.
+export const DISCOVER_ORDERS_MUTATION = /* GraphQL */ `
+  mutation DiscoverOrders($connectionId: String!) {
+    discoverOrders(connectionId: $connectionId)
+  }
+`;
+
 // Reachability + auth check against an existing connection's stored base URL/credentials
 // (ADR-0021). Unlike probeErpSamples it works for any connection, adapter or not — it's a
 // plain "can we reach it", not part of the mapping-onboarding flow.

@@ -37,6 +37,10 @@ KEYCLOAK_CLIENT_ID = os.environ.get("KEYCLOAK_CLIENT_ID", "o2c-portal")
 SEED_USER = os.environ.get("SEED_USER", "operator1")
 SEED_PASSWORD = os.environ.get("SEED_PASSWORD", "operator1")
 RESELLER_SECRET_FILE = Path(".local/reseller-secret")
+# The NetSuite connection id is random each seed, but mock_netsuite.py's webhook push needs
+# it at startup - local.sh reads this file and passes it as --webhook-url, after this runs
+# and before the mock starts (see local.sh's up()).
+NETSUITE_CONNECTION_ID_FILE = Path(".local/netsuite-connection-id")
 
 ODOO_URL = os.environ.get("ODOO_URL", "http://localhost:8069")
 ODOO_DB = "odoo"
@@ -379,6 +383,9 @@ def _seed_operator(partner_ids: dict[str, str]) -> tuple[str, str]:
     )
     odoo_secret = os.environ.get("ODOO_WEBHOOK_SECRET", "odoo-webhook-demo")
     print(f"odoo webhook: {API_URL}/erp/webhook/{odoo_id}/{odoo_secret}")
+    NETSUITE_CONNECTION_ID_FILE.parent.mkdir(parents=True, exist_ok=True)
+    NETSUITE_CONNECTION_ID_FILE.write_text(netsuite_id, encoding="utf-8")
+    print(f"netsuite webhook: {API_URL}/erp/webhook/{netsuite_id}")
     return odoo_id, odoo_subsidiary_id
 
 

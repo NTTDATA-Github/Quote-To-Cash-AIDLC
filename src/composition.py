@@ -542,6 +542,64 @@ class ConnectionWebhookSecretResolver:
             return None
 
 
+def _discover_new_orders(
+    connection_id: ConnectionId,
+    *,
+    connections_resolver: ConnectionsResolver,
+    adapter_for: Callable[[str], ErpAdapter],
+    bindings: BindingRepository,
+    quote_service: QuoteService,
+    order_service: OrderService,
+) -> list[str]:
+    """Adopt sales orders that already exist in the ERP for every verified binding on this
+    connection — an order a NetSuite/Odoo user entered directly, not one this platform
+    pushed out. Shared by both profiles' `ReconcileSweeper.discover` callback: postgres's
+    worker calls it on a schedule, the memory profile (no scheduler/worker process) exposes
+    it on demand via the `discoverOrders` GraphQL mutation instead."""
+    target = connections_resolver.resolve(connection_id)
+    if target is None:
+        return []
+    fetch = getattr(adapter_for(target.erp_type), "fetch_partner_orders", None)
+    if fetch is None:
+        return []
+    ids: list[str] = []
+    for binding in bindings.list_all():
+        if str(binding.connection_id) != str(connection_id) or not binding.is_verified:
+            continue
+        try:
+            found = fetch(target, binding.erp_customer_id)
+        except Exception:
+            log.exception(
+                "could not list ERP orders connection=%s partner=%s",
+                connection_id,
+                binding.erp_customer_id,
+            )
+            continue
+        for erp_order in found:
+            subsidiary_id = quote_service.find_subsidiary(
+                str(connection_id), erp_order.erp_company_id
+            )
+            if not subsidiary_id:
+                log.info(
+                    "skip ERP order connection=%s order=%s company=%s: no subsidiary",
+                    connection_id,
+                    erp_order.erp_order_id,
+                    erp_order.erp_company_id,
+                )
+                continue
+            adopted = order_service.observe_erp_order(
+                tenant_id=binding.tenant_id,
+                connection_id=str(connection_id),
+                erp_order_id=erp_order.erp_order_id,
+                client_reference=erp_order.client_reference,
+                lines=erp_order.lines,
+                subsidiary_id=subsidiary_id,
+            )
+            if adopted is not None:
+                ids.append(erp_order.erp_order_id)
+    return ids
+
+
 @dataclass
 class Container:
     settings: Settings
@@ -556,7 +614,7 @@ class Container:
     order_processor: OrderProcessor
     delivery_handler: DeliveryHandler
     order_projector: OrderProjector
-    reconcile_sweeper: ReconcileSweeper | None  # None in the memory profile (worker-only)
+    reconcile_sweeper: ReconcileSweeper | None  # built in both profiles now
     identity: IdentityProvider
     event_store: (
         EventStore  # raw event access — the operator "order events" dev view reads this directly
@@ -606,6 +664,10 @@ class Container:
     # ADR-0021's derived `hasAdapter` fact — read by the GraphQL layer per-connection and
     # by MappingService's per-erp_type dedupe guard (ADR-0022); never stored.
     has_adapter: Callable[[str], bool]
+    # Exposed so the GraphQL layer can call `reconcile_sweeper` / `_discover_new_orders`
+    # on demand (the `discoverOrders` mutation) — everywhere else it's used internally,
+    # built once per profile in this module.
+    adapter_for: Callable[[str], ErpAdapter]
     # Backs the User Settings page (list/add/remove back-office users, set their role).
     # None when KEYCLOAK_ADMIN_CLIENT_SECRET isn't set - the page shows "unavailable"
     # rather than crash, same pattern as the LLM clients.
@@ -917,6 +979,35 @@ def _build_memory_container(settings: Settings) -> Container:
     order_service = OrderService(repo)
     quote_order_intake = QuoteOrderIntake(order_service, quote_service)
 
+    # No scheduler/worker process in this profile (see src/worker/main.py — it requires
+    # APP_PROFILE=postgres). The sweeper itself is profile-agnostic, so it's built here too;
+    # the `discoverOrders` GraphQL mutation is what calls it on demand.
+    connections_resolver = ConnectionsResolver(connections, secrets)
+
+    def discover(connection_id: ConnectionId) -> list[str]:
+        return _discover_new_orders(
+            connection_id,
+            connections_resolver=connections_resolver,
+            adapter_for=adapter_for,
+            bindings=bindings,
+            quote_service=quote_service,
+            order_service=order_service,
+        )
+
+    reconcile_sweeper = ReconcileSweeper(
+        connections=connections_resolver,
+        adapter_for=adapter_for,
+        locator=locator,
+        order_status=StatusApplier(repo),
+        sync_shipments=_erp_shipment_sync(repo, shipment_service),
+        sync_invoices=_erp_invoice_sync(repo, invoice_service),
+        discover=discover,
+        divergences=StatusDivergenceRecorder(conflicts, projections),
+        value_divergences=ValueConflictRecorder(
+            conflicts, projections, OrderReaderAdapter(projections)
+        ),
+    )
+
     container = Container(
         settings=settings,
         order_service=order_service,
@@ -930,7 +1021,7 @@ def _build_memory_container(settings: Settings) -> Container:
         order_processor=processor,
         delivery_handler=delivery,
         order_projector=projector,
-        reconcile_sweeper=None,
+        reconcile_sweeper=reconcile_sweeper,
         # Keycloak when KEYCLOAK_ISSUER is set, otherwise the header stub (same as before).
         identity=_resolve_identity_provider(settings),
         event_store=event_store,
@@ -959,6 +1050,7 @@ def _build_memory_container(settings: Settings) -> Container:
         mapping_process_pending=lambda: process_pending_jobs(mapping_jobs, mapping_proposer),
         sample_request_suggestion=sample_request_suggestion,
         has_adapter=has_adapter,
+        adapter_for=adapter_for,
         user_admin=_resolve_user_admin(settings),
     )
     if settings.demo_reject_erp_customers:
@@ -1169,48 +1261,14 @@ def _build_postgres_container(settings: Settings) -> Container:
     quote_order_intake = QuoteOrderIntake(order_service, quote_service)
 
     def discover(connection_id: ConnectionId) -> list[str]:
-        target = connections_resolver.resolve(connection_id)
-        if target is None:
-            return []
-        fetch = getattr(adapter_for(target.erp_type), "fetch_partner_orders", None)
-        if fetch is None:
-            return []
-        ids: list[str] = []
-        for binding in bindings.list_all():
-            if str(binding.connection_id) != str(connection_id) or not binding.is_verified:
-                continue
-            try:
-                found = fetch(target, binding.erp_customer_id)
-            except Exception:
-                log.exception(
-                    "could not list ERP orders connection=%s partner=%s",
-                    connection_id,
-                    binding.erp_customer_id,
-                )
-                continue
-            for erp_order in found:
-                subsidiary_id = quote_service.find_subsidiary(
-                    str(connection_id), erp_order.erp_company_id
-                )
-                if not subsidiary_id:
-                    log.info(
-                        "skip ERP order connection=%s order=%s company=%s: no subsidiary",
-                        connection_id,
-                        erp_order.erp_order_id,
-                        erp_order.erp_company_id,
-                    )
-                    continue
-                adopted = order_service.observe_erp_order(
-                    tenant_id=binding.tenant_id,
-                    connection_id=str(connection_id),
-                    erp_order_id=erp_order.erp_order_id,
-                    client_reference=erp_order.client_reference,
-                    lines=erp_order.lines,
-                    subsidiary_id=subsidiary_id,
-                )
-                if adopted is not None:
-                    ids.append(erp_order.erp_order_id)
-        return ids
+        return _discover_new_orders(
+            connection_id,
+            connections_resolver=connections_resolver,
+            adapter_for=adapter_for,
+            bindings=bindings,
+            quote_service=quote_service,
+            order_service=order_service,
+        )
 
     reconcile_sweeper = ReconcileSweeper(
         connections=connections_resolver,
@@ -1296,5 +1354,6 @@ def _build_postgres_container(settings: Settings) -> Container:
         mapping_process_pending=lambda: 0,
         sample_request_suggestion=sample_request_suggestion,
         has_adapter=has_adapter,
+        adapter_for=adapter_for,
         user_admin=_resolve_user_admin(settings),
     )

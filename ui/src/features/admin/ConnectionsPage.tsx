@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Check, Pause, Pencil, Play, Plug, Plus, Search, X, Zap } from "lucide-react";
+import { Check, Pause, Pencil, Play, Plug, Plus, RefreshCw, Search, X, Zap } from "lucide-react";
 
 import { DataTable, type Column } from "../../components/DataTable";
 import { IconButton } from "../../components/IconButton";
@@ -10,6 +10,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { StatusBadge } from "../../components/StatusBadge";
 import {
   useConnections,
+  useDiscoverOrders,
   useErpTypes,
   usePauseConnection,
   useRegisterConnection,
@@ -156,6 +157,7 @@ export function ConnectionsPage() {
   const updateConnection = useUpdateConnection();
   const pauseConnection = usePauseConnection();
   const resumeConnection = useResumeConnection();
+  const discoverOrders = useDiscoverOrders();
   const testEndpoint = useTestErpEndpoint();
   const [searchParams] = useSearchParams();
 
@@ -327,6 +329,12 @@ export function ConnectionsPage() {
           <div className="cell-stack">
             <div className="actions">
                 <IconButton icon={Zap} label="Test connection" disabled={testingId === c.connectionId} onClick={() => void runTest(c.connectionId)} />
+                <IconButton
+                  icon={RefreshCw}
+                  label="Check the ERP for orders placed directly there"
+                  disabled={discoverOrders.isPending}
+                  onClick={() => discoverOrders.mutate({ connectionId: c.connectionId })}
+                />
                 <IconButton icon={Pencil} label="Edit connection" onClick={() => setMode({ kind: "edit", erp: editSpecFor(c), connection: c })} />
               {
                 (c.status === "ACTIVE" ? (

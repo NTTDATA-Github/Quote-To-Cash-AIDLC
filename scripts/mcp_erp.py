@@ -13,8 +13,14 @@ Tools (the real port operations, not a demo simulation):
   * list_invoices(erp_order_id)         -> ErpAdapter.fetch_invoices
   * submit_order(erp_customer_id, lines, order_id)  -> ErpAdapter.submit   (write-capable ERPs)
   * cancel_order(erp_order_id)          -> ErpAdapter.cancel               (write-capable ERPs)
+  * list_items()                        -> ErpAdapter.list_items          (write-capable ERPs)
+  * list_customers()                    -> ErpAdapter.list_customers      (write-capable ERPs)
 NetSuite is write-capable; SAP is read-only (no create/cancel wired — ADR-0026), so its
-server exposes only the read tools.
+server exposes only the read tools. list_items/list_customers exist so a caller can find a
+valid SKU/customer id to put in submit_order's lines instead of being handed one — they're
+capability-gated (getattr, like fetch_order — ADR-0027's pattern), not on the ErpAdapter
+Protocol, since no production code calls them; an adapter that hasn't implemented them yet
+just reports no items/customers rather than erroring.
 
 Transport: stateless Streamable HTTP on `/mcp`. Optional bearer token (`MCP_AUTH_TOKEN`).
 The `*_op` functions are plain (no MCP SDK) so they are testable against the real mocks; the
@@ -120,6 +126,16 @@ def cancel_order_op(adapter: ErpAdapter, target: ErpTarget, erp_order_id: str) -
     return asdict(adapter.cancel(target, erp_order_id))
 
 
+def list_items_op(adapter: ErpAdapter, target: ErpTarget) -> list[dict[str, Any]]:
+    list_fn = getattr(adapter, "list_items", None)
+    return list_fn(target) if list_fn is not None else []
+
+
+def list_customers_op(adapter: ErpAdapter, target: ErpTarget) -> list[str]:
+    list_fn = getattr(adapter, "list_customers", None)
+    return list_fn(target) if list_fn is not None else []
+
+
 def build_target(
     erp_type: str, base_url: str, credentials: dict[str, str], secret: str
 ) -> ErpTarget:
@@ -180,6 +196,18 @@ def build_server(erp_type: str, adapter: ErpAdapter, target: ErpTarget) -> MCPSe
         def cancel_order(erp_order_id: str) -> dict[str, Any]:
             """Cancel a sales order in the ERP by its ERP order id."""
             return cancel_order_op(adapter, target, erp_order_id)
+
+        @mcp.tool()
+        def list_items() -> list[dict[str, Any]]:
+            """List known items (SKU + the ERP's internal item id) that an order's lines can
+            reference in submit_order. Use this instead of guessing a SKU."""
+            return list_items_op(adapter, target)
+
+        @mcp.tool()
+        def list_customers() -> list[str]:
+            """List known customer ids that submit_order can place an order for. Use this
+            instead of guessing a customer id."""
+            return list_customers_op(adapter, target)
 
     return mcp
 

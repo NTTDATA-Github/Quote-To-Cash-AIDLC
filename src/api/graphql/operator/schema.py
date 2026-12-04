@@ -838,6 +838,31 @@ class Mutation:
         return _connection_to_gql(connection, ctx.container.has_adapter, mapping_status)
 
     @strawberry.mutation
+    def discover_orders(self, info: Info[GraphQLContext, None], connection_id: str) -> int:
+        """Pulls sales orders that already exist in this connection's ERP but that the
+        platform hasn't seen yet — e.g. one entered directly in NetSuite/Odoo rather than
+        pushed out from here — and applies their current status. In production this also
+        runs on a schedule (the worker's reconcile role); this profile has no such
+        scheduler, so it's triggered on demand instead. Returns the number of status
+        transitions applied, which can be 0 even when an order was newly adopted (its
+        status just hadn't changed yet)."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        sweeper = ctx.container.reconcile_sweeper
+        if sweeper is None:
+            raise Exception("Order discovery isn't available for this connection.")
+        try:
+            applied = sweeper.run(ConnectionId(connection_id), [])
+        except Exception as e:
+            logger.exception("order discovery failed for connection=%s", connection_id)
+            raise Exception("Could not check the ERP for new orders. Please try again.") from e
+        # memory profile: a newly-adopted order's projection/locator update is queued on the
+        # in-process bus, not applied inline — drain so it's visible to this same request's
+        # caller immediately, not just on the next event the bus happens to process.
+        ctx.container.drain()
+        return applied
+
+    @strawberry.mutation
     def create_binding(
         self,
         info: Info[GraphQLContext, None],

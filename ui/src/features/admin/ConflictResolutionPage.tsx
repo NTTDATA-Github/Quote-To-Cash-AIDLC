@@ -10,6 +10,7 @@ import { useToast } from "../../components/Toast";
 import {
   useAssignConflict,
   useConflictExplanation,
+  useOperatorOrders,
   useOrderConflicts,
   useResellers,
   useResolveConflict,
@@ -122,6 +123,7 @@ export function ConflictResolutionPage() {
 
   const { data: conflicts, isLoading, error } = useOrderConflicts(null);
   const { data: resellers } = useResellers();
+  const { data: orders } = useOperatorOrders();
   const explanation = useConflictExplanation(selectedId);
   const resolve = useResolveConflict();
   const assign = useAssignConflict();
@@ -131,6 +133,11 @@ export function ConflictResolutionPage() {
   const now = Date.now();
   const all = useMemo(() => conflicts ?? [], [conflicts]);
   const resellerName = (tenantId: string) => (resellers ?? []).find((r) => r.tenantId === tenantId)?.name ?? tenantId;
+  const poReferenceByOrderId = useMemo(
+    () => new Map((orders ?? []).map((o) => [o.orderId, o.clientReference])),
+    [orders],
+  );
+  const poReference = (orderId: string) => poReferenceByOrderId.get(orderId) ?? null;
   const isOpen = (c: OrderConflict) => OPEN_STATES.has(c.status);
 
   const openList = all.filter(isOpen);
@@ -151,7 +158,7 @@ export function ConflictResolutionPage() {
         typeFilter === "all" ? true : typeFilter === "delivery" ? isDeliveryFailure(c) : !isDeliveryFailure(c);
       if (!typeOk) return false;
       if (needle.length === 0) return true;
-      return [c.orderId, resellerName(c.tenantId), c.reason, CATEGORIES[c.category].label, c.reasonCode]
+      return [c.orderId, poReference(c.orderId) ?? "", resellerName(c.tenantId), c.reason, CATEGORIES[c.category].label, c.reasonCode]
         .join(" ")
         .toLowerCase()
         .includes(needle);
@@ -197,7 +204,21 @@ export function ConflictResolutionPage() {
   }
 
   const columns: Column<OrderConflict>[] = [
-    { key: "order", header: "Order ID", render: (c) => <span className="id">{c.orderId}</span>, sortValue: (c) => c.orderId },
+    {
+      key: "order",
+      header: "Order",
+      render: (c) => {
+        const ref = poReference(c.orderId);
+        return (
+          <span>
+            {ref ?? c.orderId}
+            {ref && <div className="mono muted" style={{ fontSize: 11 }}>{c.orderId}</div>}
+          </span>
+        );
+      },
+      sortValue: (c) => poReference(c.orderId) ?? c.orderId,
+    },
+    { key: "reseller", header: "Reseller", render: (c) => resellerName(c.tenantId), sortValue: (c) => resellerName(c.tenantId) },
     {
       key: "problem",
       header: "Problem",
@@ -214,7 +235,7 @@ export function ConflictResolutionPage() {
       header: "Conflicting fields",
       render: (c) =>
         c.conflictingFields.length === 0 ? (
-          <span className="muted">—</span>
+          <span className="muted">{c.reason}</span>
         ) : c.conflictingFields.length === 1 ? (
           `${c.conflictingFields[0].field} (reseller ${c.conflictingFields[0].platform}, ERP ${c.conflictingFields[0].erp})`
         ) : (

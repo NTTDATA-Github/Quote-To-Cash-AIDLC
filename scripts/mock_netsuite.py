@@ -225,6 +225,12 @@ def _verify_signature(
 def _suiteql_rows(state: MockNetSuiteState, query: str) -> list[dict[str, Any]]:
     """Recognize exactly the SELECTs the adapter sends; anything else returns no rows."""
     q = " ".join(query.split())
+    if q == "SELECT id, itemid FROM item":
+        return [
+            {"id": internal_id, "itemid": itemid} for itemid, internal_id in state.items.items()
+        ]
+    if q == "SELECT id FROM customer":
+        return [{"id": customer_id} for customer_id in sorted(state.customers)]
     item_match = re.search(r"FROM item WHERE itemid = '([^']*)'", q)
     if item_match:
         internal = state.items.get(item_match.group(1))
