@@ -7,7 +7,6 @@ import {
   Plug,
   ShoppingCart,
   Users,
-  Workflow,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -23,41 +22,36 @@ const STEPS: Step[] = [
   {
     icon: Plug,
     title: "1. ERP connections",
-    body: "Start here. Register each ERP instance you pull orders from or push them to — credentials are stored encrypted and never shown again after saving. A connection works immediately if its ERP already has an adapter (Odoo, NetSuite); otherwise it's saved but won't deliver anything until it's mapped.",
-  },
-  {
-    icon: Workflow,
-    title: "2. ERP mapping",
-    body: "For a connection with no adapter yet: connect it, match its fields to ours, review the proposed mapping, then approve it to generate the adapter. A connection only shows up here while its ERP type genuinely needs this — already-mapped or in-progress ones are filtered out on purpose.",
+    body: "Start here. Register each ERP instance you pull orders from or push them to — credentials are stored encrypted and never shown again after saving. A connection works immediately if its ERP already has an adapter (Odoo, NetSuite); onboarding a brand-new ERP type is an engineering task, not a self-service step.",
   },
   {
     icon: Building2,
-    title: "3. Subsidiaries",
+    title: "2. Subsidiaries",
     body: "Each row is one subsidiary. Once its ERP connection exists, route the subsidiary to it here — this is what decides which ERP a reseller's order actually lands in.",
   },
   {
     icon: Users,
-    title: "4. Resellers",
+    title: "3. Resellers",
     body: "Each reseller has a customer link into every ERP connection it buys from. This is where you manage that roster and the bindings behind it.",
   },
   {
     icon: ShoppingCart,
-    title: "5. Orders",
+    title: "4. Orders",
     body: "Every order across every reseller, once connections and routing are set up. Open one to see its full lifecycle: fulfillment, delivery, and invoice status.",
   },
   {
     icon: Bell,
-    title: "6. Notifications",
+    title: "5. Notifications",
     body: "Every status update sent to a reseller, across every reseller. Open a row to jump straight to the order it's about.",
   },
   {
     icon: AlertTriangle,
-    title: "7. Conflict resolution",
+    title: "6. Conflict resolution",
     body: "Orders that could not be delivered to an ERP, or were cancelled. Most retrying ones resolve on their own — this is where to look when one doesn't.",
   },
   {
     icon: LayoutDashboard,
-    title: "8. Dashboard",
+    title: "7. Dashboard",
     body: "The at-a-glance view once everything above is set up — come back here day to day.",
   },
 ];

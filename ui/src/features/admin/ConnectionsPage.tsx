@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { Check, Pause, Pencil, Play, Plug, Plus, Search, X, Zap } from "lucide-react";
 
 import { DataTable, type Column } from "../../components/DataTable";
@@ -366,12 +366,9 @@ export function ConnectionsPage() {
       {justRegistered && justRegistered.mappingStatus === "NEEDS_MAPPING" && (
         <div className="callout callout--info">
           <span>
-            <b>{justRegistered.label}</b> is saved, but has no adapter yet — it won't deliver orders until one
-            exists. Next: match its fields on the ERP mapping page.
+            <b>{justRegistered.label}</b> is saved. This ERP type has no adapter yet, so it won't deliver orders
+            until one exists.
           </span>
-          <Link className="erp-btn erp-btn--secondary erp-btn--sm" to="/admin/mappings">
-            Go to ERP mapping
-          </Link>
         </div>
       )}
       {justRegistered &&
@@ -379,11 +376,9 @@ export function ConnectionsPage() {
           justRegistered.mappingStatus === "AWAITING_ADAPTER") && (
           <div className="callout callout--info">
             <span>
-              <b>{justRegistered.label}</b> is saved. Its ERP type already has a mapping
-              {justRegistered.mappingStatus === "AWAITING_ADAPTER"
-                ? " approved and waiting for the generated adapter code to land"
-                : " in progress"}
-              — there's nothing to do on the Mapping page yet.
+              <b>{justRegistered.label}</b> is saved. Its ERP type already has an adapter
+              {justRegistered.mappingStatus === "AWAITING_ADAPTER" ? " approved and waiting to land" : " in progress"}
+              — nothing more to do here.
             </span>
           </div>
         )}
@@ -512,8 +507,8 @@ export function ConnectionsPage() {
         {mode?.kind === "custom" && (
           <form className="stack" onSubmit={submitCustom}>
             <p className="hint">
-              For an ERP that isn't listed. Once you save this, head to <b>ERP mapping</b> to match its fields —
-              that step reads the connection details you enter here, nothing is retyped.
+              For an ERP that isn't listed. Saving this registers the connection — it has no adapter yet, so it
+              won't deliver orders until one exists.
             </p>
             <div className="grid2">
               <div className="field">

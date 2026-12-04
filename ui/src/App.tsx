@@ -10,7 +10,6 @@ import {
   Plug,
   Users,
   UserCog,
-  Workflow,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -38,7 +37,6 @@ const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
       { to: "/admin/connections", label: "ERP connections", icon: Plug, roles: ["INTEGRATION"] },
       { to: "/admin/subsidiaries", label: "Subsidiaries", icon: Building2, roles: ["INTEGRATION"] },
       { to: "/admin/tenants", label: "Resellers", icon: Users, roles: ["INTEGRATION"] },
-      { to: "/admin/mappings", label: "ERP mapping", icon: Workflow, roles: ["INTEGRATION"] },
     ],
   },
   {

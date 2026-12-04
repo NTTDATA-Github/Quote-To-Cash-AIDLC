@@ -12,7 +12,6 @@ import { OrdersPage as OperatorOrdersPage } from "./features/admin/OrdersPage";
 import { OrderDetailPage as OperatorOrderDetailPage } from "./features/admin/OrderDetailPage";
 import { ConflictResolutionPage } from "./features/admin/ConflictResolutionPage";
 import { DeadLettersPage } from "./features/admin/DeadLettersPage";
-import { MappingsPage } from "./features/admin/MappingsPage";
 import { UserSettingsPage } from "./features/admin/UserSettingsPage";
 import { OrderEventsPage } from "./features/events/OrderEventsPage";
 import { RouteErrorScreen } from "./components/RouteErrorScreen";
@@ -59,7 +58,6 @@ export const router = createBrowserRouter([
       { path: "admin/orders/:orderId/events", element: <OrderEventsPage /> },
       { path: "admin/subsidiaries", element: <SubsidiariesPage /> },
       { path: "admin/connections", element: <ConnectionsPage /> },
-      { path: "admin/mappings", element: <MappingsPage /> },
       { path: "admin/tenants", element: <TenantsPage /> },
       { path: "admin/conflict-resolution", element: <ConflictResolutionPage /> },
       { path: "admin/dead-letters", element: <DeadLettersPage /> },
