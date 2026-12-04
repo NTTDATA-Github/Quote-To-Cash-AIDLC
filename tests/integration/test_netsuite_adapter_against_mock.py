@@ -136,6 +136,46 @@ def test_a_bad_signature_is_rejected(mock_netsuite: tuple[str, MockNetSuiteState
     assert result.terminal
 
 
+def test_submit_finds_record_id_when_proxy_lowercases_location_header() -> None:
+    """A reverse proxy between us and the ERP (e.g. a Container App's ingress) may re-case
+    header names in transit - HTTP header names are case-insensitive, but `dict(response.
+    headers)` freezes whatever case arrives on the wire. Caught in staging: every submit_order
+    through the cloud MCP server failed with "NetSuite returned no record id" because the
+    adapter looked up `headers.get("Location")` (capital L) against a response that had
+    arrived as `location` (lowercase) - the create had actually succeeded."""
+    import email.message
+    from unittest.mock import MagicMock, patch
+
+    def fake_urlopen(request: object, timeout: float) -> MagicMock:
+        response = MagicMock()
+        response.__enter__.return_value = response
+        if request.get_method() == "POST" and request.full_url.endswith("/suiteql"):
+            # item-id lookup the adapter does before building the create payload
+            response.status = 200
+            response.headers = email.message.Message()
+            response.read.return_value = json.dumps({"items": [{"id": "201"}]}).encode()
+        else:
+            # the create itself: 204 + Location, same as a real NetSuite - but with the
+            # header name re-cased the way a reverse proxy in front of the ERP might.
+            response.status = 204
+            response.headers = email.message.Message()
+            response.headers["location"] = "/services/rest/record/v1/salesOrder/999"
+            response.read.return_value = b""
+        return response
+
+    with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+        target = ErpTarget(
+            erp_type="NETSUITE",
+            base_url="https://irrelevant.example.com",
+            credentials={"account_id": "TSTDRV", "consumer_key": "ck", "token_id": "ti"},
+            secret=json.dumps({"consumer_secret": _CONSUMER_SECRET, "token_secret": _TOKEN_SECRET}),
+        )
+        result = NetSuiteAdapter(timeout_seconds=5.0).submit(target, _order_payload())
+
+    assert result.success
+    assert result.erp_order_id == "999"
+
+
 def test_fetch_order_reads_an_existing_orders_current_lines(
     mock_netsuite: tuple[str, MockNetSuiteState],
 ) -> None:

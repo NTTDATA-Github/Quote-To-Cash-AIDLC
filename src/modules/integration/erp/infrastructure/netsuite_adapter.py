@@ -218,7 +218,7 @@ class NetSuiteAdapter:
             _, headers, body = self._request(
                 target, "POST", f"{_RECORD_PATH}/salesOrder", body=vals
             )
-            internal_id = parse_record_id_from_location(headers.get("Location"))
+            internal_id = parse_record_id_from_location(headers.get("location"))
             if internal_id is None and body:
                 internal_id = str(body.get("id") or "") or None
             if internal_id is None:
@@ -561,10 +561,13 @@ class NetSuiteAdapter:
             with urllib.request.urlopen(request, timeout=self._timeout) as response:
                 raw = response.read()
                 parsed = json.loads(raw) if raw else None
-                return response.status, dict(response.headers), parsed
+                # Lowercase: HTTP header names are case-insensitive, but a reverse proxy
+                # between us and the ERP (e.g. a Container App's ingress) may re-case them
+                # in transit, and dict() freezes whatever case arrives on the wire.
+                return response.status, {k.lower(): v for k, v in response.headers.items()}, parsed
         except urllib.error.HTTPError as exc:
             if exc.code == 404:
-                return 404, dict(exc.headers or {}), None
+                return 404, {k.lower(): v for k, v in (exc.headers or {}).items()}, None
             raw = exc.read()
             message = _error_message(raw) or f"HTTP {exc.code}"
             # 4xx (validation/auth) = terminal; 429 + 5xx = transient (retry via redrive).
