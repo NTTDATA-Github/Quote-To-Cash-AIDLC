@@ -10,6 +10,9 @@ Authenticates as the `o2c-admin-api` service account (client-credentials grant),
 
 from __future__ import annotations
 
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import httpx
@@ -43,29 +46,48 @@ class KeycloakAdminClient:
         self._client_id = client_id
         self._client_secret = client_secret
         self._timeout = timeout_seconds
+        self._token_lock = threading.Lock()
+        self._cached_token: str | None = None
+        self._cached_token_expiry: float = 0.0
 
     def _headers(self) -> dict[str, str]:
-        resp = httpx.post(
-            self._token_url,
-            data={
-                "grant_type": "client_credentials",
-                "client_id": self._client_id,
-                "client_secret": self._client_secret,
-            },
-            timeout=self._timeout,
-        )
-        resp.raise_for_status()
-        return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+        # Every Admin REST call on this machine measured ~2.3s round-trip (local Keycloak,
+        # not this code) - the service-account token lives 60s server-side, so caching it
+        # here turns "N calls => N token fetches" into one fetch per ~minute of use.
+        with self._token_lock:
+            now = time.monotonic()
+            if self._cached_token is not None and now < self._cached_token_expiry:
+                return {"Authorization": f"Bearer {self._cached_token}"}
+            resp = httpx.post(
+                self._token_url,
+                data={
+                    "grant_type": "client_credentials",
+                    "client_id": self._client_id,
+                    "client_secret": self._client_secret,
+                },
+                timeout=self._timeout,
+            )
+            resp.raise_for_status()
+            body = resp.json()
+            self._cached_token = body["access_token"]
+            # 10s safety margin so a borderline-expired token is never reused.
+            self._cached_token_expiry = now + max(int(body.get("expires_in", 60)) - 10, 0)
+            return {"Authorization": f"Bearer {self._cached_token}"}
 
     def list_users(self) -> list[AdminUser]:
         headers = self._headers()
         resp = httpx.get(f"{self._admin_base}/users", headers=headers, timeout=self._timeout)
         resp.raise_for_status()
+        raw_users = resp.json()
+        # One role-lookup call per user, fired concurrently - each is an independent GET
+        # that only needs the token already fetched above, and serially these added ~2.3s
+        # apiece (fine at team scale one at a time, slow enough in sequence that the User
+        # Settings page looked hung). Still O(n) calls; batch by role if this ever covers
+        # hundreds of accounts.
+        with ThreadPoolExecutor(max_workers=min(len(raw_users), 8) or 1) as pool:
+            roles = list(pool.map(lambda raw: self._role_of(raw["id"], headers=headers), raw_users))
         users = []
-        for raw in resp.json():
-            # ponytail: one role-lookup call per user - fine at demo/team scale (tens of
-            # users), add a batch role-mappings call if this ever covers hundreds.
-            role = self._role_of(raw["id"], headers=headers)
+        for raw, role in zip(raw_users, roles, strict=False):
             if role is None:
                 continue  # not a back-office account (e.g. the admin-api service account itself)
             users.append(

@@ -7,6 +7,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { useToast } from "../../components/Toast";
 import { useCreateUser, useRemoveUser, useSetUserRole, useUsers } from "../../hooks/useAdmin";
 import type { AdminUser, BackOfficeRole } from "../../api/queries/admin";
+import { safeErrorMessage } from "../../lib/errorMessage";
 
 const ROLE_LABEL: Record<BackOfficeRole, string> = {
   ADMIN: "Admin",
@@ -140,7 +141,11 @@ export function UserSettingsPage() {
           <Plus size={14} aria-hidden="true" /> Add account
         </button>
       </div>
-      {error && <div className="callout callout--danger">{error.message}</div>}
+      {error && (
+        <div className="callout callout--danger">
+          {safeErrorMessage(error, "Could not load accounts right now. Please try again.")}
+        </div>
+      )}
       <DataTable columns={columns} rows={users ?? []} rowKey={(u) => u.userId} isLoading={isLoading} emptyMessage="No accounts yet." pageSize={20} />
     </>
   );

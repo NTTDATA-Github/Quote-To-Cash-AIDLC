@@ -8,6 +8,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useNotifications, useOperatorOrders, useResellers, useSubsidiaries } from "../../hooks/useAdmin";
 import type { NotificationDelivery } from "../../api/queries/admin";
+import { safeErrorMessage } from "../../lib/errorMessage";
 import { statusLabel } from "../../lib/statusLabel";
 
 const EVENT_LABEL: Record<string, string> = {
@@ -106,7 +107,11 @@ export function NotificationsPage() {
           ]}
         />
       </div>
-      {error && <div className="callout callout--danger">Could not load notifications: {error.message}</div>}
+      {error && (
+        <div className="callout callout--danger">
+          Could not load notifications: {safeErrorMessage(error, "something went wrong. Please try again.")}
+        </div>
+      )}
       <DataTable
         columns={columns}
         rows={rows}

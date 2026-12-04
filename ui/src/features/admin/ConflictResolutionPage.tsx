@@ -16,6 +16,7 @@ import {
   useRetryDelivery,
 } from "../../hooks/useAdmin";
 import type { ConflictCategory, OrderConflict } from "../../api/queries/admin";
+import { safeErrorMessage } from "../../lib/errorMessage";
 import { statusLabel } from "../../lib/statusLabel";
 
 type ResolutionValue = "ACCEPT_ERP" | "ACCEPT_RESELLER" | "DISMISS";
@@ -328,7 +329,11 @@ export function ConflictResolutionPage() {
         </select>
       </div>
 
-      {error && <div className="callout callout--danger">Could not load conflicts: {error.message}</div>}
+      {error && (
+        <div className="callout callout--danger">
+          Could not load conflicts: {safeErrorMessage(error, "something went wrong. Please try again.")}
+        </div>
+      )}
 
       <section className="panel stack" aria-labelledby="queue-heading">
         <div className="panel-head">

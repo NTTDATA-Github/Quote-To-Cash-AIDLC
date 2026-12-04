@@ -20,6 +20,7 @@ import {
 import type { Connection, ErpField, ErpType } from "../../api/queries/admin";
 import type { AuthType, ProbeSample } from "../../api/queries/mapping";
 import { ERP_BRANDS } from "../auth/brandIcons";
+import { safeErrorMessage } from "../../lib/errorMessage";
 
 // What the right-hand panel is doing right now. Only one form is open at a time.
 type Mode =
@@ -423,7 +424,11 @@ export function ConnectionsPage() {
             <Plus size={14} aria-hidden="true" /> Add connection
           </button>
         </div>
-        {error && <div className="callout callout--danger">Could not load connections: {error.message}</div>}
+        {error && (
+          <div className="callout callout--danger">
+            Could not load connections: {safeErrorMessage(error, "something went wrong. Please try again.")}
+          </div>
+        )}
         <DataTable
           columns={columns}
           rows={rows}

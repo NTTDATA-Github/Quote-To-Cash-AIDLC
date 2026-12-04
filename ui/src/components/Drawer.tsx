@@ -40,7 +40,7 @@ export function Drawer({
           <div className="drawer__title">{title}</div>
           <div className="drawer__headright">
             {actions}
-            <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
+            <button type="button" className="icon-btn" aria-label="Close" title="Close" onClick={onClose}>
               <X size={16} strokeWidth={2} />
             </button>
           </div>

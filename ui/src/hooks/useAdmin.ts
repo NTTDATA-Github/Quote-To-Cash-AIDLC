@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { graphqlRequest } from "../api/client";
+import { safeErrorMessage } from "../lib/errorMessage";
 import {
   BINDINGS_QUERY,
   CONNECTIONS_QUERY,
@@ -162,7 +163,7 @@ export function useSetSeverityRule() {
       queryClient.invalidateQueries({ queryKey: ["severityRules"] });
       notify("Severity rule saved. It applies to conflicts opened from now on.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -214,7 +215,7 @@ export function useResolveConflict() {
         idToken,
       ).then((d) => d.resolveConflict),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["orderConflicts"] }),
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -232,7 +233,7 @@ export function useAssignConflict() {
         idToken,
       ).then((d) => d.assignConflict),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["orderConflicts"] }),
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -253,7 +254,7 @@ export function useRetryDelivery() {
       queryClient.invalidateQueries({ queryKey: ["orderConflicts"] });
       notify("Delivery re-queued.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -282,7 +283,7 @@ function useSetWebhookEndpointActive(mutation: string) {
       queryClient.invalidateQueries({ queryKey: ["webhookEndpoints", input.tenantId] });
       notify(mutation === PAUSE_WEBHOOK_ENDPOINT_MUTATION ? "Webhook paused." : "Webhook resumed.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -305,7 +306,7 @@ export function useCancelOrder() {
       queryClient.invalidateQueries({ queryKey: ["operatorOrders"] });
       notify("Order cancelled.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -347,7 +348,7 @@ export function useRegisterConnection() {
       queryClient.invalidateQueries({ queryKey: ["mappableConnections"] });
       notify("Connection registered.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -377,7 +378,7 @@ export function useUpdateConnection() {
       queryClient.invalidateQueries({ queryKey: ["connections"] });
       notify("Connection saved.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -407,7 +408,7 @@ export function useRegisterResellerWebhook() {
       queryClient.invalidateQueries({ queryKey: ["resellers"] });
       notify("Webhook added.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -421,7 +422,7 @@ export function usePauseConnection() {
       queryClient.invalidateQueries({ queryKey: ["connections"] });
       notify("Connection paused — new orders will not be routed to it.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -435,7 +436,7 @@ export function useResumeConnection() {
       queryClient.invalidateQueries({ queryKey: ["connections"] });
       notify("Connection resumed.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -450,7 +451,7 @@ export function useTestErpEndpoint() {
         input,
         idToken,
       ).then((d) => d.testErpEndpoint),
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -466,7 +467,7 @@ export function useCreateBinding() {
       queryClient.invalidateQueries({ queryKey: ["resellers"] });
       notify("Reseller linked to connection.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -480,7 +481,7 @@ export function useVerifyBinding() {
       queryClient.invalidateQueries({ queryKey: ["bindings"] });
       notify("Customer link verified.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -494,7 +495,7 @@ export function useRemoveBinding() {
       queryClient.invalidateQueries({ queryKey: ["bindings"] });
       notify("Customer link removed.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -509,7 +510,7 @@ export function useSetErpRoute() {
       queryClient.invalidateQueries({ queryKey: ["erpRoute", input.subsidiaryId] });
       notify("Route saved.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -546,7 +547,7 @@ export function useRenameReseller() {
       queryClient.invalidateQueries({ queryKey: ["resellers"] });
       notify("Reseller renamed.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -561,7 +562,7 @@ export function useCreateSubsidiary() {
       queryClient.invalidateQueries({ queryKey: ["subsidiaries"] });
       notify("Subsidiary created.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -598,7 +599,7 @@ export function useIssueQuote() {
       queryClient.invalidateQueries({ queryKey: ["quotes"] });
       notify("Quote issued.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -622,7 +623,7 @@ export function useSubmitOrder() {
       queryClient.invalidateQueries({ queryKey: ["operatorOrders"] });
       notify(`Order ${order.orderId} submitted — now ${order.status}.`);
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -726,6 +727,7 @@ export function useIntegrationHealthSource() {
 // and infrequently; a stale cached answer would be worse than a short fresh wait.
 export function useInvestigateCluster() {
   const { idToken } = useAuth();
+  const { notify } = useToast();
   return useMutation({
     mutationFn: (input: { ids: string[]; label: string; verdict: ClusterVerdict }) =>
       graphqlRequest<{ investigateDeadLetterCluster: Investigation }, typeof input>(
@@ -734,6 +736,7 @@ export function useInvestigateCluster() {
         input,
         idToken,
       ).then((d) => d.investigateDeadLetterCluster),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -747,6 +750,7 @@ function invalidateDeadLetterQueries(queryClient: ReturnType<typeof useQueryClie
 export function useResendDeadLetters() {
   const { idToken } = useAuth();
   const queryClient = useQueryClient();
+  const { notify } = useToast();
   return useMutation({
     mutationFn: (input: { ids: string[]; verdictAtTime?: ClusterVerdict | null; bulk?: boolean }) =>
       graphqlRequest<{ resendDeadLetters: DeadLetterActionOutcome[] }, typeof input>(
@@ -756,12 +760,14 @@ export function useResendDeadLetters() {
         idToken,
       ).then((d) => d.resendDeadLetters),
     onSuccess: () => invalidateDeadLetterQueries(queryClient),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
 export function usePurgeDeadLetters() {
   const { idToken } = useAuth();
   const queryClient = useQueryClient();
+  const { notify } = useToast();
   return useMutation({
     mutationFn: (input: { ids: string[]; verdictAtTime?: ClusterVerdict | null; bulk?: boolean }) =>
       graphqlRequest<{ purgeDeadLetters: DeadLetterActionOutcome[] }, typeof input>(
@@ -771,6 +777,7 @@ export function usePurgeDeadLetters() {
         idToken,
       ).then((d) => d.purgeDeadLetters),
     onSuccess: () => invalidateDeadLetterQueries(queryClient),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -800,7 +807,7 @@ export function useCreateUser() {
       queryClient.invalidateQueries({ queryKey: ["users"] });
       notify("Account created.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -814,7 +821,7 @@ export function useRemoveUser() {
       queryClient.invalidateQueries({ queryKey: ["users"] });
       notify("Account removed.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
@@ -829,6 +836,6 @@ export function useSetUserRole() {
       queryClient.invalidateQueries({ queryKey: ["users"] });
       notify("Role updated.");
     },
-    onError: (err) => notify((err as Error).message, "danger"),
+    onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }

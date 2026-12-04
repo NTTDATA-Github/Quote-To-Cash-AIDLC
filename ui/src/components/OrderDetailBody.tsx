@@ -8,7 +8,15 @@ import { statusLabel } from "../lib/statusLabel";
 /** The content of one order's detail view — order lines, ERP identity, fulfillment,
  * parties, timeline. Shared by the full OrderDetailPage and the Kanban board's drawer so
  * the two never drift into showing different things for the same order. */
-export function OrderDetailBody({ order, subsidiaryName }: { order: OperatorOrder; subsidiaryName?: string }) {
+export function OrderDetailBody({
+  order,
+  subsidiaryName,
+  connectionLabel,
+}: {
+  order: OperatorOrder;
+  subsidiaryName?: string;
+  connectionLabel?: string;
+}) {
   return (
     <div className="split">
       <div className="stack">
@@ -61,7 +69,7 @@ export function OrderDetailBody({ order, subsidiaryName }: { order: OperatorOrde
             <dt>
               Owning connection <InfoTag text="Which ERP connection the order was adopted from." />
             </dt>
-            <dd>{order.owningConnectionId ?? "—"}</dd>
+            <dd>{connectionLabel ?? order.owningConnectionId ?? "—"}</dd>
             <dt>
               ERP order ID{" "}
               <InfoTag text="The order's identifier inside the ERP itself, set from the document that was adopted — the connection and this id come from the same poll." />

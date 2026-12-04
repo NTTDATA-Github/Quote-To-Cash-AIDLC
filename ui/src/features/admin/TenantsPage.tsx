@@ -25,6 +25,7 @@ import {
   useWebhookEndpoints,
 } from "../../hooks/useAdmin";
 import type { Binding, Quote, WebhookEndpoint } from "../../api/queries/admin";
+import { safeErrorMessage } from "../../lib/errorMessage";
 import { statusLabel } from "../../lib/statusLabel";
 
 const STATUS_FILTERS = ["all", "TO_VERIFY", "VERIFIED", "REMOVED"] as const;
@@ -324,7 +325,11 @@ export function TenantsPage() {
           <Plus size={14} aria-hidden="true" /> Register reseller
         </button>
       </div>
-      {error && <div className="callout callout--danger">Could not load resellers: {error.message}</div>}
+      {error && (
+        <div className="callout callout--danger">
+          Could not load resellers: {safeErrorMessage(error, "something went wrong. Please try again.")}
+        </div>
+      )}
       <DataTable columns={columns} rows={rows} rowKey={(b) => b.bindingId} isLoading={isLoading} emptyMessage="No resellers match this filter" pageSize={10} />
 
       <Drawer open={drawer !== null} onClose={closeDrawer} title={drawerTitle}>

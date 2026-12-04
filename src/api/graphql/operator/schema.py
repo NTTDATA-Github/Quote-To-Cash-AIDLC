@@ -789,7 +789,8 @@ class Query:
         try:
             return [_user_to_gql(u) for u in admin.list_users()]
         except httpx.HTTPStatusError as e:
-            raise Exception(f"Keycloak admin error: {e}") from e
+            logger.exception("Keycloak admin error listing users")
+            raise Exception("Could not load accounts right now. Please try again.") from e
 
 
 @strawberry.type
@@ -1482,7 +1483,8 @@ class Mutation:
         except ValueError as e:
             raise Exception(str(e)) from e
         except httpx.HTTPStatusError as e:
-            raise Exception(f"Keycloak admin error: {e}") from e
+            logger.exception("Keycloak admin error creating user")
+            raise Exception("Could not create the account right now. Please try again.") from e
         return _user_to_gql(user)
 
     @strawberry.mutation
@@ -1494,7 +1496,8 @@ class Mutation:
         try:
             admin.remove_user(user_id)
         except httpx.HTTPStatusError as e:
-            raise Exception(f"Keycloak admin error: {e}") from e
+            logger.exception("Keycloak admin error removing user %s", user_id)
+            raise Exception("Could not remove the account right now. Please try again.") from e
         return True
 
     @strawberry.mutation
@@ -1508,7 +1511,10 @@ class Mutation:
         except ValueError as e:
             raise Exception(str(e)) from e
         except httpx.HTTPStatusError as e:
-            raise Exception(f"Keycloak admin error: {e}") from e
+            logger.exception("Keycloak admin error setting role for user %s", user_id)
+            raise Exception(
+                "Could not update the account's role right now. Please try again."
+            ) from e
         return True
 
 

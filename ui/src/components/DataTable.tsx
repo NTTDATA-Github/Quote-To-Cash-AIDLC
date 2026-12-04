@@ -159,6 +159,7 @@ export function DataTable<T>({
               type="button"
               className="icon-btn"
               aria-label="Previous page"
+              title="Previous page"
               disabled={clampedPage === 0}
               onClick={() => setPage(clampedPage - 1)}
             >
@@ -171,6 +172,7 @@ export function DataTable<T>({
               type="button"
               className="icon-btn"
               aria-label="Next page"
+              title="Next page"
               disabled={clampedPage >= pageCount - 1}
               onClick={() => setPage(clampedPage + 1)}
             >

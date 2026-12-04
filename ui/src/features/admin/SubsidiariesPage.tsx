@@ -13,6 +13,7 @@ import {
   useSetErpRoute,
 } from "../../hooks/useAdmin";
 import type { Connection, Subsidiary } from "../../api/queries/admin";
+import { safeErrorMessage } from "../../lib/errorMessage";
 
 function ColumnHeader({ label, help }: { label: string; help: string }) {
   return (
@@ -206,7 +207,11 @@ export function SubsidiariesPage() {
           <Plus size={14} aria-hidden="true" /> Add subsidiary
         </button>
       </div>
-      {error && <div className="callout callout--danger">Could not load subsidiaries: {error.message}</div>}
+      {error && (
+        <div className="callout callout--danger">
+          Could not load subsidiaries: {safeErrorMessage(error, "something went wrong. Please try again.")}
+        </div>
+      )}
       <DataTable columns={columns} rows={rows} rowKey={(c) => c.subsidiaryId} isLoading={isLoading} emptyMessage="No subsidiaries match this filter" pageSize={10} />
     </>
   );

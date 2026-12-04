@@ -18,10 +18,10 @@ import { UserMenu } from "./components/UserMenu";
 import { useAuth } from "./auth/AuthContext";
 import type { HeaderSlot } from "./components/PageHeader";
 
-type BackOfficeRole = "ADMIN" | "INTEGRATION" | "ORDER_OPS";
-const ROLE_LABEL: Record<BackOfficeRole, string> = { ADMIN: "Admin", INTEGRATION: "Integration", ORDER_OPS: "Order Ops" };
+export type BackOfficeRole = "ADMIN" | "INTEGRATION" | "ORDER_OPS";
+export const ROLE_LABEL: Record<BackOfficeRole, string> = { ADMIN: "Admin", INTEGRATION: "Integration", ORDER_OPS: "Order Ops" };
 
-interface NavItem {
+export interface NavItem {
   to: string;
   label: string;
   icon: LucideIcon;
@@ -30,7 +30,9 @@ interface NavItem {
   roles?: BackOfficeRole[];
 }
 
-const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
+// Single source of truth for both the sidebar (which links show) and the router (which
+// pages a direct URL visit is actually allowed to render) - see RequireRole in routes.tsx.
+export const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
   {
     label: "Settings",
     items: [
@@ -57,7 +59,7 @@ const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
   },
 ];
 
-function canSee(userRoles: string[], item: NavItem): boolean {
+export function canSee(userRoles: string[], item: NavItem): boolean {
   if (userRoles.includes("ADMIN")) return true;
   if (!item.roles || item.roles.length === 0) return true;
   return item.roles.some((r) => userRoles.includes(r));

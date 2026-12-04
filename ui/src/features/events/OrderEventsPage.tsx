@@ -5,6 +5,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { useOperatorOrder, useResellers } from "../../hooks/useAdmin";
 import { useOrderEvents } from "../../hooks/useEvents";
 import type { OrderEvent } from "../../api/queries/events";
+import { safeErrorMessage } from "../../lib/errorMessage";
 import { statusLabel } from "../../lib/statusLabel";
 
 function formatTime(iso: string): string {
@@ -41,7 +42,11 @@ export function OrderEventsPage() {
           </>
         }
       />
-      {error && <div className="callout callout--danger">Could not load events: {error.message}</div>}
+      {error && (
+        <div className="callout callout--danger">
+          Could not load events: {safeErrorMessage(error, "something went wrong. Please try again.")}
+        </div>
+      )}
       <div className="split">
         <div className="erp-table-wrap">
           <table className="erp-table">

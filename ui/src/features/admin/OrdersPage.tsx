@@ -12,6 +12,7 @@ import { OrderDetailBody } from "../../components/OrderDetailBody";
 import { PageHeader } from "../../components/PageHeader";
 import { useConnections, useOperatorOrders, useResellers, useSubsidiaries } from "../../hooks/useAdmin";
 import type { OperatorOrder } from "../../api/queries/admin";
+import { safeErrorMessage } from "../../lib/errorMessage";
 import { statusLabel } from "../../lib/statusLabel";
 import { orderStage, stageLabel, statusRank, type Stage } from "../../lib/orderStage";
 
@@ -128,6 +129,7 @@ export function OrdersPage() {
               type="button"
               className={`icon-btn ${view === "kanban" ? "is-active" : ""}`}
               aria-label="Kanban view"
+              title="Kanban view"
               aria-pressed={view === "kanban"}
               onClick={() => setView("kanban")}
             >
@@ -137,6 +139,7 @@ export function OrdersPage() {
               type="button"
               className={`icon-btn ${view === "table" ? "is-active" : ""}`}
               aria-label="Table view"
+              title="Table view"
               aria-pressed={view === "table"}
               onClick={() => setView("table")}
             >
@@ -163,7 +166,11 @@ export function OrdersPage() {
         </div>
         <FilterMenu groups={[{ label: "Stage", options: STAGE_OPTIONS, value: stage, onChange: (v) => setStage(v as Stage | "all") }]} />
       </div>
-      {error && <div className="callout callout--danger">Could not load orders: {error.message}</div>}
+      {error && (
+        <div className="callout callout--danger">
+          Could not load orders: {safeErrorMessage(error, "something went wrong. Please try again.")}
+        </div>
+      )}
       {view === "kanban" ? (
         <KanbanBoard orders={filtered} resellerName={resellerName} subsidiaryName={subsidiaryName} onCardClick={(o) => setOpenOrderId(o.orderId)} />
       ) : (
@@ -195,7 +202,13 @@ export function OrdersPage() {
           )
         }
       >
-        {openOrder && <OrderDetailBody order={openOrder} subsidiaryName={subsidiaryName(openOrder)} />}
+        {openOrder && (
+          <OrderDetailBody
+            order={openOrder}
+            subsidiaryName={subsidiaryName(openOrder)}
+            connectionLabel={connectionLabelById.get(openOrder.owningConnectionId ?? "")}
+          />
+        )}
       </Drawer>
     </>
   );

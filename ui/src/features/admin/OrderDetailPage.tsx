@@ -4,7 +4,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { OrderDetailBody } from "../../components/OrderDetailBody";
 import { PageHeader } from "../../components/PageHeader";
 import { StatusBadge } from "../../components/StatusBadge";
-import { useCancelOrder, useOperatorOrder, useResellers, useSubsidiaries } from "../../hooks/useAdmin";
+import { useCancelOrder, useConnections, useOperatorOrder, useResellers, useSubsidiaries } from "../../hooks/useAdmin";
+import { safeErrorMessage } from "../../lib/errorMessage";
 import { statusLabel } from "../../lib/statusLabel";
 
 /** One order, with ERP identity (owning connection, ERP order id) and the operator actions. */
@@ -14,6 +15,7 @@ export function OrderDetailPage() {
   const { data: order, isLoading, error } = useOperatorOrder(orderId);
   const { data: subsidiaries } = useSubsidiaries();
   const { data: resellers } = useResellers();
+  const { data: connections } = useConnections();
   const cancelOrder = useCancelOrder();
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
@@ -27,11 +29,17 @@ export function OrderDetailPage() {
   }
 
   if (isLoading) return <p className="muted">Loading…</p>;
-  if (error) return <div className="callout callout--danger">Could not load order: {error.message}</div>;
+  if (error)
+    return (
+      <div className="callout callout--danger">
+        Could not load order: {safeErrorMessage(error, "something went wrong. Please try again.")}
+      </div>
+    );
   if (!order) return <p className="muted">Order not found.</p>;
 
   const subsidiaryName = (subsidiaries ?? []).find((s) => s.subsidiaryId === order.parties.subsidiaryId)?.name;
   const resellerName = (resellers ?? []).find((r) => r.tenantId === order.tenantId)?.name ?? order.tenantId;
+  const connectionLabel = (connections ?? []).find((c) => c.connectionId === order.owningConnectionId)?.instanceLabel;
 
   return (
     <>
@@ -68,7 +76,7 @@ export function OrderDetailPage() {
           </div>
         </form>
       )}
-      <OrderDetailBody order={order} subsidiaryName={subsidiaryName} />
+      <OrderDetailBody order={order} subsidiaryName={subsidiaryName} connectionLabel={connectionLabel} />
     </>
   );
 }
