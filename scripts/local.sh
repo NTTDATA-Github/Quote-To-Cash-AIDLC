@@ -15,9 +15,11 @@ export NETSUITE_WEBHOOK_SECRET="${NETSUITE_WEBHOOK_SECRET:-ns-webhook-demo}"
 # Local-only: the ERPs this stack talks to are on localhost, which GenericErpProbe's SSRF
 # guard refuses for a real deployment. Staging and production never set this.
 export ERP_PROBE_ALLOW_PRIVATE_ADDRESSES="${ERP_PROBE_ALLOW_PRIVATE_ADDRESSES:-true}"
-# Keycloak runs in docker-compose. "localhost" must match the issuer in the tokens the
-# browser gets, so the API and the UI both use it.
-KEYCLOAK_REALM_URL="http://localhost:8080/realms/o2c"
+# Keycloak runs in docker-compose. The API and the UI must agree on this host, since it's
+# also the issuer in the tokens the browser gets - 127.0.0.1 over "localhost" is deliberate:
+# on this stack, Python's httpx tries localhost's IPv6 address first and only falls back to
+# IPv4 after a ~2s timeout, on every single admin-API call (Keycloak has no IPv6 listener).
+export KEYCLOAK_REALM_URL="http://127.0.0.1:8080/realms/o2c"
 export KEYCLOAK_ISSUER="$KEYCLOAK_REALM_URL"
 export KEYCLOAK_CLIENT_ID="o2c-portal"
 export KEYCLOAK_ADMIN_CLIENT_ID="o2c-admin-api"
