@@ -456,14 +456,19 @@ def make_handler(
             if not verify:
                 return True
             host = self.headers.get("Host", "")
-            url = f"http://{host}{self.path}"
             assert consumer_secret is not None and token_secret is not None
-            return _verify_signature(
-                self.command,
-                url,
-                auth,
-                consumer_secret=consumer_secret,
-                token_secret=token_secret,
+            # The client signs against its real base_url, which is https behind a Container
+            # App's TLS-terminating ingress but http in local dev - try both rather than
+            # trust a forwarded-proto header no deployment here is guaranteed to set.
+            return any(
+                _verify_signature(
+                    self.command,
+                    f"{scheme}://{host}{self.path}",
+                    auth,
+                    consumer_secret=consumer_secret,
+                    token_secret=token_secret,
+                )
+                for scheme in ("http", "https")
             )
 
         def _body(self) -> dict[str, Any]:

@@ -104,6 +104,43 @@ def test_netsuite_submit_is_idempotent_on_order_id(netsuite_url: str) -> None:
     assert first["erp_order_id"] == second["erp_order_id"]
 
 
+def test_netsuite_accepts_signature_signed_as_https(netsuite_url: str) -> None:
+    """A Container App's ingress terminates TLS, so the real adapter signs against an https
+    base_url while the mock (local or cloud) may see the request arrive as plain http behind
+    that proxy. The mock must verify a signature computed either way, not just the scheme its
+    socket happens to be speaking - a scheme mismatch here reads as "Invalid login attempt"
+    with no other clue (regression: this silently broke every NetSuite MCP tool in staging)."""
+    import urllib.request
+
+    from src.modules.integration.erp.infrastructure.netsuite_adapter import (
+        oauth1_authorization_header,
+    )
+
+    target = _netsuite_target(netsuite_url)
+    suiteql_path = "/services/rest/query/v1/suiteql"
+    https_url = "https://" + netsuite_url.removeprefix("http://") + suiteql_path
+    auth = oauth1_authorization_header(
+        "POST",
+        https_url,
+        account_id=target.credentials["account_id"],
+        consumer_key=target.credentials["consumer_key"],
+        token_id=target.credentials["token_id"],
+        consumer_secret=_NS_CONSUMER_SECRET,
+        token_secret=_NS_TOKEN_SECRET,
+        nonce="testnonce1234567890",
+        timestamp="1700000000",
+    )
+    body = json.dumps({"q": "SELECT id FROM customer"}).encode()
+    request = urllib.request.Request(
+        netsuite_url + suiteql_path,
+        data=body,
+        headers={"Authorization": auth, "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=5) as response:
+        assert response.status == 200
+
+
 def test_netsuite_list_items_and_customers(netsuite_url: str) -> None:
     adapter = build_adapter("NETSUITE")
     target = _netsuite_target(netsuite_url)
