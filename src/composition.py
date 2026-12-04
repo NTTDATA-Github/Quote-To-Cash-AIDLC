@@ -733,17 +733,22 @@ def build_container(settings: Settings | None = None) -> Container:
     return _build_memory_container(settings)
 
 
-# (tenant, name, ERP customer). The customer decides what the demo ERP says about its orders
-# (see DEMO_REJECTIONS in the demo adapter). ACME is the one the ERP accepts.
-_DEMO_RESELLERS: tuple[tuple[str, str, str], ...] = (
-    ("tnt_exn", "EXN", "1"),
-    ("tnt_acme", "ACME", "2"),
-    ("tnt_bolt", "Bolt Supplies", "3"),
-    ("tnt_cora", "Cora Foods", "4"),
-    ("tnt_delta", "Delta Tools", "5"),
-    ("tnt_ember", "Ember Parts", "6"),
-    ("tnt_flint", "Flint Traders", "7"),
+# (tenant, name, ERP customer, PO number base). The customer decides what the demo ERP
+# says about its orders (see DEMO_REJECTIONS in the demo adapter). ACME is the one the ERP
+# accepts. The PO base makes each reseller's order references look like real sequential
+# purchase-order numbers instead of embedding the raw tenant_id.
+_DEMO_RESELLERS: tuple[tuple[str, str, str, int], ...] = (
+    ("tnt_exn", "EXN", "1", 55012),
+    ("tnt_acme", "ACME", "2", 48213),
+    ("tnt_bolt", "Bolt Supplies", "3", 91045),
+    ("tnt_cora", "Cora Foods", "4", 26780),
+    ("tnt_delta", "Delta Tools", "5", 63398),
+    ("tnt_ember", "Ember Parts", "6", 17524),
+    ("tnt_flint", "Flint Traders", "7", 80236),
 )
+# Same small industrial-distributor catalog as scripts/seed_demo.py — rotated across
+# orders instead of repeating a single placeholder product.
+_DEMO_PRODUCT_KEYS: tuple[str, ...] = ("WH-SHLF-500", "PK-WRAP-6CS", "SFT-GLV-12PK", "LED-HB-150W")
 
 
 def _seed_demo_conflicts(container: Container, repo: EventSourcedRepository[Order]) -> None:
@@ -761,7 +766,7 @@ def _seed_demo_conflicts(container: Container, repo: EventSourcedRepository[Orde
         secret="demo-only",
     )
     bindings = BindingService(container.bindings, container.facts)
-    for tenant_id, name, erp_customer_id in _DEMO_RESELLERS:
+    for tenant_id, name, erp_customer_id, _po_base in _DEMO_RESELLERS:
         container.resellers.upsert(TenantId(tenant_id), name)
         binding = bindings.create_binding(
             tenant_id=TenantId(tenant_id),
@@ -770,14 +775,15 @@ def _seed_demo_conflicts(container: Container, repo: EventSourcedRepository[Orde
         )
         bindings.verify_binding(binding.binding_id)
     for index in range(4):
-        for tenant_id, _name, _customer in _DEMO_RESELLERS:
+        product_key = _DEMO_PRODUCT_KEYS[index % len(_DEMO_PRODUCT_KEYS)]
+        for tenant_id, _name, _customer, po_base in _DEMO_RESELLERS:
             order = Order.submit(
                 order_id=OrderId(generate_id("ord")),
                 tenant_id=TenantId(tenant_id),
-                client_reference=f"PO-{tenant_id}-{index + 1:03d}",
+                client_reference=f"PO-{po_base + index}",
                 lines=[
                     OrderLine(
-                        product_key="ANVIL",
+                        product_key=product_key,
                         quantity=Decimal(index + 1),
                         unit_of_measure="each",
                         line_id=generate_id("line"),

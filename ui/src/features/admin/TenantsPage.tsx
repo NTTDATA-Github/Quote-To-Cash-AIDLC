@@ -93,6 +93,7 @@ export function TenantsPage() {
 
   const resellerNameById = new Map((resellers ?? []).map((r) => [r.tenantId, r.name]));
   const webhookUrlsById = new Map((resellers ?? []).map((r) => [r.tenantId, r.webhookUrls.join(", ")]));
+  const connectionLabelById = new Map((connections ?? []).map((c) => [c.connectionId, c.instanceLabel]));
 
   const rows = (bindings ?? [])
     .filter((b) => status === "all" || b.status === status)
@@ -108,7 +109,12 @@ export function TenantsPage() {
       sortValue: (b) => resellerNameById.get(b.tenantId) ?? b.tenantId,
     },
     { key: "tenantId", header: "Reseller ID", render: (b) => <span className="id">{b.tenantId}</span>, sortValue: (b) => b.tenantId },
-    { key: "connection", header: "Connection", render: (b) => b.connectionId, sortValue: (b) => b.connectionId },
+    {
+      key: "connection",
+      header: "Connection",
+      render: (b) => connectionLabelById.get(b.connectionId) ?? b.connectionId,
+      sortValue: (b) => connectionLabelById.get(b.connectionId) ?? b.connectionId,
+    },
     {
       key: "webhook",
       header: "Webhook URL",

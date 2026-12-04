@@ -3,11 +3,14 @@
 Run after `uvicorn src.api.app:app` starts with APP_PROFILE=memory. The in-memory state
 lives in that process, so run this once per API start.
 
-- In Odoo (JSON-RPC, admin/admin): renames company 1, creates the reseller customer, a small
-  industrial-distributor catalog, and one confirmed sales order with a PO reference. Skip
-  with ODOO_PARTNER_ID=<partner id> when Odoo isn't running.
-- Through the operator GraphQL API: registers the Odoo and NetSuite connections, binds the
-  reseller to both, and routes a subsidiary to each.
+- In Odoo (JSON-RPC, admin/admin): renames company 1, creates the reseller customers, a
+  small industrial-distributor catalog, and one confirmed sales order with a PO
+  reference. Skip with ODOO_PARTNER_ID=<partner id> when Odoo isn't running (keeps only
+  the one Acme Retail reseller below; the other resellers need real Odoo partners).
+- Through the operator GraphQL API: registers the Odoo and NetSuite connections, binds
+  each reseller to the connection(s) it buys through, routes a subsidiary to each
+  connection, and issues + places one quote-backed order per new reseller so the console
+  shows more than a single customer and a single order.
 - Through the reseller GraphQL API: registers the local reseller webhook endpoint and writes
   its signing secret to .local/reseller-secret for scripts/dev_webhook_receiver.py.
 
@@ -43,7 +46,8 @@ ODOO_WEBHOOK_SECRET_REF = "env:ODOO_WEBHOOK_SECRET"
 ODOO_SUBSIDIARY_NAME = "Northstar Distribution"
 ODOO_PO_REFERENCE = "PO-48213"
 # (default_code, name, list_price, order quantity) — a generic industrial-distributor
-# catalog, standing in for whatever a real client's products are.
+# catalog, standing in for whatever a real client's products are. Reused across every
+# reseller's quote below so the catalog, not the reseller count, stays the fiction.
 PRODUCTS: list[tuple[str, str, float, float]] = [
     ("WH-SHLF-500", "Steel Shelving Unit - 5 Tier", 189.00, 4),
     ("PK-WRAP-6CS", "Heavy-Duty Pallet Wrap (Case of 6)", 42.50, 12),
@@ -51,6 +55,36 @@ PRODUCTS: list[tuple[str, str, float, float]] = [
     ("LED-HB-150W", "Warehouse LED High-Bay Light, 150W", 124.75, 8),
 ]
 RESELLER_NAME = "Acme Retail"
+
+# Three more resellers, all routed through the same Odoo subsidiary as Acme Retail, each
+# with one quote-backed order against the catalog above — so the Resellers, Orders and
+# Overview pages show a real-looking spread of customers instead of just one of each.
+NEW_RESELLERS: list[dict[str, Any]] = [
+    {
+        "tenant_id": "tnt_bridgeport",
+        "name": "Bridgeport Hardware & Supply",
+        "end_customer_name": "Lakeside Marina Services",
+        "ship_to": "220 Harbor Rd, Bridgeport, CT 06605",
+        "po_reference": "PO-10456",
+        "lines": [("WH-SHLF-500", 6), ("SFT-GLV-12PK", 30)],
+    },
+    {
+        "tenant_id": "tnt_summit",
+        "name": "Summit Industrial Partners",
+        "end_customer_name": "Cascade Manufacturing",
+        "ship_to": "4410 Industrial Pkwy, Tacoma, WA 98421",
+        "po_reference": "PO-77231",
+        "lines": [("LED-HB-150W", 12), ("PK-WRAP-6CS", 10)],
+    },
+    {
+        "tenant_id": "tnt_harborview",
+        "name": "Harborview Builders Group",
+        "end_customer_name": "Crestline Construction Co.",
+        "ship_to": "88 Dockside Ave, Norfolk, VA 23510",
+        "po_reference": "PO-33892",
+        "lines": [("WH-SHLF-500", 3), ("LED-HB-150W", 5), ("SFT-GLV-12PK", 15)],
+    },
+]
 
 NETSUITE_URL = os.environ.get("NETSUITE_URL", "http://127.0.0.1:8075")
 NETSUITE_CUSTOMER_ID = "101"
@@ -111,25 +145,28 @@ def _execute(
     )
 
 
-def _seed_odoo() -> str:
-    """Returns the reseller partner's Odoo id, as a string, for the binding."""
+def _get_or_create_partner(uid: int, name: str) -> int:
+    found = _execute(uid, "res.partner", "search", [[["name", "=", name]]], {"limit": 1})
+    if found:
+        return int(found[0])
+    return int(
+        _execute(
+            uid,
+            "res.partner",
+            "create",
+            [{"name": name, "company_type": "company", "customer_rank": 1}],
+        )
+    )
+
+
+def _seed_odoo() -> dict[str, str]:
+    """Returns each reseller's Odoo partner id (as a string), keyed by tenant_id, for binding."""
     uid = _authenticate()
     _execute(uid, "res.company", "write", [[1], {"name": ODOO_SUBSIDIARY_NAME}])
 
-    partner_ids = _execute(
-        uid, "res.partner", "search", [[["name", "=", RESELLER_NAME]]], {"limit": 1}
-    )
-    if partner_ids:
-        partner_id = int(partner_ids[0])
-    else:
-        partner_id = int(
-            _execute(
-                uid,
-                "res.partner",
-                "create",
-                [{"name": RESELLER_NAME, "company_type": "company", "customer_rank": 1}],
-            )
-        )
+    partner_ids = {"tnt_acme": str(_get_or_create_partner(uid, RESELLER_NAME))}
+    for reseller in NEW_RESELLERS:
+        partner_ids[reseller["tenant_id"]] = str(_get_or_create_partner(uid, reseller["name"]))
 
     product_ids: dict[str, int] = {}
     for code, name, price, _qty in PRODUCTS:
@@ -162,7 +199,7 @@ def _seed_odoo() -> str:
             "create",
             [
                 {
-                    "partner_id": partner_id,
+                    "partner_id": int(partner_ids["tnt_acme"]),
                     "client_order_ref": ODOO_PO_REFERENCE,
                     "order_line": order_lines,
                 }
@@ -170,7 +207,7 @@ def _seed_odoo() -> str:
         )
         _execute(uid, "sale.order", "action_confirm", [[order_id]])
 
-    return str(partner_id)
+    return partner_ids
 
 
 def _access_token() -> str:
@@ -230,6 +267,12 @@ mutation($connectionId: String!, $erpCustomerId: String!, $name: String!) {
     erpCustomerId: $erpCustomerId, name: $name) { bindingId }
 }
 """
+_CREATE_BINDING_FOR = """
+mutation($tenantId: String!, $connectionId: String!, $erpCustomerId: String!, $name: String!) {
+  createBinding(tenantId: $tenantId, connectionId: $connectionId,
+    erpCustomerId: $erpCustomerId, name: $name) { bindingId }
+}
+"""
 _VERIFY_BINDING = """
 mutation($bindingId: String!) { verifyBinding(bindingId: $bindingId) { bindingId } }
 """
@@ -252,9 +295,26 @@ mutation($name: String!, $url: String!) {
   registerResellerWebhook(tenantId: "tnt_acme", name: $name, url: $url) { signingSecret }
 }
 """
+_ISSUE_QUOTE = """
+mutation($tenantId: String!, $subsidiaryId: String!, $endCustomerName: String!, $shipTo: String!,
+         $validFrom: String!, $validUntil: String!, $lines: [QuoteLineInput!]!) {
+  issueQuote(tenantId: $tenantId, subsidiaryId: $subsidiaryId, endCustomerName: $endCustomerName,
+    shipTo: $shipTo, currency: "USD", validFrom: $validFrom, validUntil: $validUntil,
+    lines: $lines) { quoteId lines { productKey } }
+}
+"""
+_SUBMIT_ORDER = """
+mutation($quoteId: String!, $clientReference: String!, $lines: [OrderLineRequestInput!]!) {
+  submitOrder(quoteId: $quoteId, clientReference: $clientReference, lines: $lines) {
+    orderId status
+  }
+}
+"""
 
 
-def _seed_operator(odoo_partner_id: str) -> None:
+def _seed_operator(partner_ids: dict[str, str]) -> tuple[str, str]:
+    """Registers both connections, binds + routes Acme Retail to each, and returns
+    (odoo_connection_id, odoo_subsidiary_id) so the new resellers below can reuse them."""
     _operator(_RENAME_RESELLER, {"name": RESELLER_NAME})
 
     odoo = _operator(
@@ -271,13 +331,14 @@ def _seed_operator(odoo_partner_id: str) -> None:
     odoo_id = odoo["connectionId"]
     binding = _operator(
         _CREATE_BINDING,
-        {"connectionId": odoo_id, "erpCustomerId": odoo_partner_id, "name": RESELLER_NAME},
+        {"connectionId": odoo_id, "erpCustomerId": partner_ids["tnt_acme"], "name": RESELLER_NAME},
     )["createBinding"]
     _operator(_VERIFY_BINDING, {"bindingId": binding["bindingId"]})
     subsidiary = _operator(_CREATE_SUBSIDIARY, {"name": ODOO_SUBSIDIARY_NAME})["createSubsidiary"]
+    odoo_subsidiary_id = subsidiary["subsidiaryId"]
     _operator(
         _SET_ERP_ROUTE,
-        {"subsidiaryId": subsidiary["subsidiaryId"], "connectionId": odoo_id, "erpCompanyId": "1"},
+        {"subsidiaryId": odoo_subsidiary_id, "connectionId": odoo_id, "erpCompanyId": "1"},
     )
 
     netsuite = _operator(
@@ -313,9 +374,12 @@ def _seed_operator(odoo_partner_id: str) -> None:
         },
     )
 
-    print(f"connections: Odoo {odoo_id} (partner {odoo_partner_id}), NetSuite {netsuite_id}")
+    print(
+        f"connections: Odoo {odoo_id} (partner {partner_ids['tnt_acme']}), NetSuite {netsuite_id}"
+    )
     odoo_secret = os.environ.get("ODOO_WEBHOOK_SECRET", "odoo-webhook-demo")
     print(f"odoo webhook: {API_URL}/erp/webhook/{odoo_id}/{odoo_secret}")
+    return odoo_id, odoo_subsidiary_id
 
 
 def _seed_reseller() -> None:
@@ -329,10 +393,62 @@ def _seed_reseller() -> None:
     print(f"reseller webhook -> {RESELLER_MOCK_URL} (secret in {RESELLER_SECRET_FILE})")
 
 
+def _seed_new_resellers(partner_ids: dict[str, str], odoo_id: str, odoo_subsidiary_id: str) -> None:
+    """Binds each of NEW_RESELLERS to the Odoo connection and places one quote-backed
+    order for it, so Resellers/Orders/Overview show more than Acme Retail alone."""
+    product_names = {code: name for code, name, _price, _qty in PRODUCTS}
+    product_prices = {code: price for code, name, price, _qty in PRODUCTS}
+    for reseller in NEW_RESELLERS:
+        tenant_id = reseller["tenant_id"]
+        binding = _operator(
+            _CREATE_BINDING_FOR,
+            {
+                "tenantId": tenant_id,
+                "connectionId": odoo_id,
+                "erpCustomerId": partner_ids[tenant_id],
+                "name": reseller["name"],
+            },
+        )["createBinding"]
+        _operator(_VERIFY_BINDING, {"bindingId": binding["bindingId"]})
+
+        quote = _operator(
+            _ISSUE_QUOTE,
+            {
+                "tenantId": tenant_id,
+                "subsidiaryId": odoo_subsidiary_id,
+                "endCustomerName": reseller["end_customer_name"],
+                "shipTo": reseller["ship_to"],
+                "validFrom": "2026-01-01",
+                "validUntil": "2026-12-31",
+                "lines": [
+                    {
+                        "productKey": code,
+                        "name": product_names[code],
+                        "unitPrice": product_prices[code],
+                        "unitOfMeasure": "each",
+                    }
+                    for code, _qty in reseller["lines"]
+                ],
+            },
+        )["issueQuote"]
+        order = _operator(
+            _SUBMIT_ORDER,
+            {
+                "quoteId": quote["quoteId"],
+                "clientReference": reseller["po_reference"],
+                "lines": [{"productKey": code, "quantity": qty} for code, qty in reseller["lines"]],
+            },
+        )["submitOrder"]
+        print(f"{reseller['name']}: order {order['orderId']} ({order['status']})")
+
+
 def main() -> None:
-    partner_id = os.environ.get("ODOO_PARTNER_ID") or _seed_odoo()
-    _seed_operator(partner_id)
+    odoo_partner_id = os.environ.get("ODOO_PARTNER_ID")
+    partner_ids = {"tnt_acme": odoo_partner_id} if odoo_partner_id else _seed_odoo()
+    odoo_id, odoo_subsidiary_id = _seed_operator(partner_ids)
     _seed_reseller()
+    if not odoo_partner_id:
+        _seed_new_resellers(partner_ids, odoo_id, odoo_subsidiary_id)
     print("demo data seeded")
 
 
