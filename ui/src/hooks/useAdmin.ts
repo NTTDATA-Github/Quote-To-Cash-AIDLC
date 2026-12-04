@@ -61,6 +61,10 @@ import {
   type ClusterVerdict,
   type HealthPoint,
   type Investigation,
+  QUOTES_QUERY,
+  ISSUE_QUOTE_MUTATION,
+  SUBMIT_ORDER_MUTATION,
+  type Quote,
 } from "../api/queries/admin";
 import type { AuthConfigInput, ProbeSample } from "../api/queries/mapping";
 import { useAuth } from "../auth/AuthContext";
@@ -550,6 +554,67 @@ export function useCreateSubsidiary() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["subsidiaries"] });
       notify("Subsidiary created.");
+    },
+    onError: (err) => notify((err as Error).message, "danger"),
+  });
+}
+
+// Issued quotes, across every reseller — ISSUED ones are open for submitOrder, ACCEPTED
+// ones already have an order against them (one quote, one order).
+export function useQuotes() {
+  const { idToken, isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ["quotes"],
+    queryFn: () => graphqlRequest<{ quotes: Quote[] }>("operator", QUOTES_QUERY, {}, idToken).then((d) => d.quotes),
+    enabled: isAuthenticated,
+  });
+}
+
+export function useIssueQuote() {
+  const { idToken } = useAuth();
+  const queryClient = useQueryClient();
+  const { notify } = useToast();
+  return useMutation({
+    mutationFn: (input: {
+      tenantId: string;
+      subsidiaryId: string;
+      endCustomerName: string;
+      shipTo: string;
+      currency: string;
+      validFrom: string;
+      validUntil: string;
+      lines: { productKey: string; name: string; unitPrice: number; unitOfMeasure: string }[];
+    }) =>
+      graphqlRequest<{ issueQuote: Quote }, typeof input>("operator", ISSUE_QUOTE_MUTATION, input, idToken).then(
+        (d) => d.issueQuote,
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["quotes"] });
+      notify("Quote issued.");
+    },
+    onError: (err) => notify((err as Error).message, "danger"),
+  });
+}
+
+// The reseller's side: places a new order against an issued quote. Unlike every other
+// order on this platform (adopted from the ERP), this one starts the real push lifecycle
+// — it can come back REJECTED, same as a real reseller order the ERP refuses.
+export function useSubmitOrder() {
+  const { idToken } = useAuth();
+  const queryClient = useQueryClient();
+  const { notify } = useToast();
+  return useMutation({
+    mutationFn: (input: { quoteId: string; clientReference: string; lines: { productKey: string; quantity: number }[] }) =>
+      graphqlRequest<{ submitOrder: { orderId: string; status: string } }, typeof input>(
+        "operator",
+        SUBMIT_ORDER_MUTATION,
+        input,
+        idToken,
+      ).then((d) => d.submitOrder),
+    onSuccess: (order) => {
+      queryClient.invalidateQueries({ queryKey: ["quotes"] });
+      queryClient.invalidateQueries({ queryKey: ["operatorOrders"] });
+      notify(`Order ${order.orderId} submitted — now ${order.status}.`);
     },
     onError: (err) => notify((err as Error).message, "danger"),
   });

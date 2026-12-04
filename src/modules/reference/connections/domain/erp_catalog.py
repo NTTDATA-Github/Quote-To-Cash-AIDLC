@@ -74,6 +74,58 @@ ERP_CATALOG: tuple[ErpSpec, ...] = (
             ),
         ),
     ),
+    ErpSpec(
+        code="NETSUITE",
+        name="NetSuite",
+        # NetSuite's real auth is OAuth 1.0a request signing (TBA) — a fresh HMAC-SHA256
+        # signature per request, not a static header any AuthType strategy can produce
+        # (see erp_auth/strategies.py's module docstring). NONE here is honest, not a
+        # placeholder: NetSuiteAdapter signs every request itself from `credentials`/
+        # `secret` below, bypassing auth_type entirely, the same as delivery does.
+        # "Test connection" (the generic probe) can't verify a NetSuite connection for the
+        # same reason; use Submit order or Discover orders to prove it's reachable instead.
+        auth_type="NONE",
+        fields=(
+            FieldSpec(
+                key="instance_label",
+                label="Name",
+                hint="What your team calls this system",
+                target=TARGET_LABEL,
+            ),
+            FieldSpec(
+                key="base_url",
+                label="Account URL",
+                hint="Your NetSuite account's REST base address, e.g. https://1234567.suitetalk.api.netsuite.com",
+                target=TARGET_BASE_URL,
+            ),
+            FieldSpec(
+                key="account_id",
+                label="Account ID",
+                hint="The NetSuite account id, e.g. 1234567",
+                target=TARGET_CREDENTIAL,
+            ),
+            FieldSpec(
+                key="consumer_key",
+                label="Consumer key",
+                hint="From the NetSuite integration record",
+                target=TARGET_CREDENTIAL,
+            ),
+            FieldSpec(
+                key="token_id",
+                label="Token ID",
+                hint="From the NetSuite access token",
+                target=TARGET_CREDENTIAL,
+            ),
+            FieldSpec(
+                key="secret",
+                label="Consumer + token secret",
+                hint='Stored encrypted. Paste as JSON: {"consumer_secret": "...", '
+                '"token_secret": "..."}',
+                target=TARGET_SECRET,
+                secret=True,
+            ),
+        ),
+    ),
 )
 
 

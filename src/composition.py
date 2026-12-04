@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
@@ -142,6 +143,7 @@ from src.modules.sales.ordering.projections.postgres_store import PostgresOrderP
 from src.modules.sales.ordering.projections.projector import OrderProjector
 from src.modules.sales.ordering.projections.store import OrderProjectionStore
 from src.modules.sales.quoting.application.service import QuoteService
+from src.modules.sales.quoting.domain.errors import PriceNotQuoted
 from src.modules.sales.quoting.infrastructure.memory import (
     InMemoryQuoteRepository,
     InMemorySubsidiaryRepository,
@@ -218,13 +220,23 @@ log = logging.getLogger(__name__)
 
 
 # --- bridge adapters: other modules' repos -> the ports ordering/integration expect ---
-def _demo_erp_adapter(settings: Settings) -> ErpAdapter:
-    """The memory profile's ERP. With DEMO_REJECT_ERP_CUSTOMERS set, the listed customers' orders
-    are rejected so conflicts appear in the demo. Otherwise it is the plain stub."""
-    stub = StubErpAdapter()
-    if settings.demo_reject_erp_customers:
-        return DemoRejectingAdapter(stub, settings.demo_reject_erp_customers)
-    return stub
+def _memory_erp_adapter(settings: Settings) -> Callable[[str], ErpAdapter]:
+    """The memory profile's ERP dispatch. `erp_adapter_mode="stub"` (tests, and anything
+    with no live ERP to call) keeps the deterministic in-memory stub — with
+    DEMO_REJECT_ERP_CUSTOMERS also set, the listed customers' orders are rejected so
+    conflicts appear without a real ERP. Otherwise (the default, same as the postgres
+    profile) every ERP type dispatches to its real adapter via the same registry —
+    point a connection's base_url at a mock server or a real account and nothing else
+    changes."""
+    if settings.erp_adapter_mode == "stub":
+        stub = StubErpAdapter()
+        demo_adapter: ErpAdapter = (
+            DemoRejectingAdapter(stub, settings.demo_reject_erp_customers)
+            if settings.demo_reject_erp_customers
+            else stub
+        )
+        return lambda _erp_type: demo_adapter
+    return _resolve_adapter_for(settings)
 
 
 def _conflict_explainer(settings: Settings, secrets: SecretStore) -> ConflictExplainer:
@@ -426,6 +438,50 @@ class ValueConflictRecorder:
             )
 
 
+class QuoteOrderIntake:
+    """The reseller's side of ADR-0002/FR-B: places a new order against an already-issued
+    quote, each line priced from that quote (never the caller's own number — a reseller
+    could otherwise name its own price). Ordering and quoting stay decoupled (ordering
+    takes plain lines, quoting knows nothing about orders); this is the glue, same role as
+    the conflict recorders above."""
+
+    def __init__(self, order_service: OrderService, quote_service: QuoteService) -> None:
+        self._orders = order_service
+        self._quotes = quote_service
+
+    def submit(
+        self, *, quote_id: str, client_reference: str, lines: list[tuple[str, Decimal]]
+    ) -> OrderId:
+        quote = self._quotes.require_valid_quote(quote_id, on=date.today())
+        order_lines: list[OrderLine] = []
+        for index, (product_key, quantity) in enumerate(lines, start=1):
+            quoted = quote.find_line(product_key)
+            if quoted is None:
+                raise PriceNotQuoted(product_key)
+            order_lines.append(
+                OrderLine(
+                    product_key=product_key,
+                    quantity=quantity,
+                    unit_of_measure=quoted.unit_of_measure,
+                    line_id=f"{quote_id}_{index}",
+                    kind=quoted.kind,
+                    unit_price=quoted.unit_price,
+                )
+            )
+        order_id = self._orders.submit_order(
+            tenant_id=quote.tenant_id,
+            client_reference=client_reference,
+            lines=order_lines,
+            quote_id=quote.quote_id,
+            subsidiary_id=quote.subsidiary_id,
+            end_customer_name=quote.end_customer.name,
+            ship_to=quote.end_customer.ship_to,
+            routed_to_connection_id=quote.routed_to_connection_id,
+        )
+        self._quotes.mark_accepted(quote.quote_id)
+        return order_id
+
+
 class TenancyBindingQuery:
     def __init__(self, bindings: BindingRepository) -> None:
         self._bindings = bindings
@@ -524,6 +580,7 @@ class Container:
         Order
     ]  # exposed so GraphQL can read fulfillment_status/invoice_status (derived, aggregate-only)
     quote_service: QuoteService
+    quote_order_intake: QuoteOrderIntake
     quotes: QuoteRepository
     subsidiaries: SubsidiaryRepository
     subsidiary_routes: SubsidiaryRouteRepository
@@ -751,10 +808,7 @@ def _build_memory_container(settings: Settings) -> Container:
     projections = OrderProjectionStore()
     locator = InMemoryOrderLocator()
 
-    erp_adapter: ErpAdapter = _demo_erp_adapter(settings)
-
-    def adapter_for(_erp_type):
-        return erp_adapter
+    adapter_for = _memory_erp_adapter(settings)
 
     processor = OrderProcessor(repo, TenancyBindingQuery(bindings))
     conflicts = ConflictService(
@@ -821,7 +875,17 @@ def _build_memory_container(settings: Settings) -> Container:
         ),
     )
 
-    erp_probe: ErpProbe = StubErpProbe()
+    # Same knob as _memory_erp_adapter: "stub" keeps everything fake and offline (tests),
+    # otherwise the memory profile's probe and adapter-eligibility check are the same real
+    # ones the postgres profile uses — a connection that works isn't shown as "needs mapping".
+    if settings.erp_adapter_mode == "stub":
+        erp_probe: ErpProbe = StubErpProbe()
+        has_adapter: Callable[[str], bool] = lambda _erp_type: False  # noqa: E731
+    else:
+        erp_probe = GenericErpProbe(
+            secrets, allow_private_addresses=settings.erp_probe_allow_private_addresses
+        )
+        has_adapter = _has_adapter_for(settings)
     mapping_jobs: MappingJobRepository = InMemoryMappingJobRepository()
     mapping_proposer: MappingProposer = StubMappingProposer()
     mapping_service = MappingService(
@@ -831,16 +895,20 @@ def _build_memory_container(settings: Settings) -> Container:
         erp_probe,
         secrets,
         connections,
-        # Memory profile: nothing pre-adapted, so the onboarding flow stays testable
-        lambda _erp_type: False,
+        # Same real-or-stub signal as above: a custom/"Other" ERP with no registry entry
+        # still shows NEEDS_MAPPING (the onboarding flow stays testable), but NetSuite/Odoo
+        # correctly show ADAPTER_READY instead of a mapping prompt that has nothing to do.
+        has_adapter,
     )
     sample_request_suggestion = SampleRequestSuggestionService(
         mapping_service, StubSampleRequestSuggester()
     )
+    order_service = OrderService(repo)
+    quote_order_intake = QuoteOrderIntake(order_service, quote_service)
 
     container = Container(
         settings=settings,
-        order_service=OrderService(repo),
+        order_service=order_service,
         projections=projections,
         ingress=ingress,
         bus=bus,
@@ -866,6 +934,7 @@ def _build_memory_container(settings: Settings) -> Container:
         order_fulfillment_consumer=order_fulfillment_consumer,
         orders=repo,
         quote_service=quote_service,
+        quote_order_intake=quote_order_intake,
         quotes=quotes,
         subsidiaries=subsidiaries,
         subsidiary_routes=subsidiary_routes,
@@ -878,7 +947,7 @@ def _build_memory_container(settings: Settings) -> Container:
         # memory profile has no worker — process the just-submitted job inline (offline stub)
         mapping_process_pending=lambda: process_pending_jobs(mapping_jobs, mapping_proposer),
         sample_request_suggestion=sample_request_suggestion,
-        has_adapter=lambda _erp_type: False,
+        has_adapter=has_adapter,
     )
     if settings.demo_reject_erp_customers:
         _seed_demo_conflicts(container, repo)
@@ -1073,6 +1142,7 @@ def _build_postgres_container(settings: Settings) -> Container:
     )
 
     order_service = OrderService(repo)
+    quote_order_intake = QuoteOrderIntake(order_service, quote_service)
 
     def discover(connection_id: ConnectionId) -> list[str]:
         target = connections_resolver.resolve(connection_id)
@@ -1188,6 +1258,7 @@ def _build_postgres_container(settings: Settings) -> Container:
         order_fulfillment_consumer=order_fulfillment_consumer,
         orders=repo,
         quote_service=quote_service,
+        quote_order_intake=quote_order_intake,
         quotes=quotes,
         subsidiaries=subsidiaries,
         subsidiary_routes=subsidiary_routes,

@@ -6,7 +6,11 @@ from decimal import Decimal
 import pytest
 
 from src.modules.sales.quoting.application.service import QuoteService
-from src.modules.sales.quoting.domain.errors import NoErpRouteConfigured
+from src.modules.sales.quoting.domain.errors import (
+    NoErpRouteConfigured,
+    QuoteNotFound,
+    QuoteNotValid,
+)
 from src.modules.sales.quoting.domain.models import EndCustomer, QuoteLine, QuoteStatus
 from src.modules.sales.quoting.infrastructure.memory import (
     InMemoryQuoteRepository,
@@ -139,3 +143,18 @@ def test_one_odoo_belongs_to_one_subsidiary() -> None:
     assert svc.find_subsidiary("conn_odoo", "1") == company.subsidiary_id
     with pytest.raises(ValueError, match="already belongs"):
         svc.set_erp_route(other.subsidiary_id, "conn_odoo", "2")
+
+
+def test_require_valid_quote_rejects_missing_or_unusable_quotes() -> None:
+    svc = _service()
+    quote = _issue(svc, valid_from=date(2026, 1, 1), valid_until=date(2026, 12, 31))
+
+    assert svc.require_valid_quote(quote.quote_id, on=date(2026, 6, 1)) is quote
+    with pytest.raises(QuoteNotFound):
+        svc.require_valid_quote("qot_missing", on=date(2026, 6, 1))
+    with pytest.raises(QuoteNotValid):
+        svc.require_valid_quote(quote.quote_id, on=date(2027, 1, 1))  # outside the window
+
+    svc.mark_accepted(quote.quote_id)
+    with pytest.raises(QuoteNotValid):
+        svc.require_valid_quote(quote.quote_id, on=date(2026, 6, 1))  # already used

@@ -8,6 +8,8 @@ schema holds no new business logic.
 from __future__ import annotations
 
 import logging
+from datetime import date
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 import strawberry
@@ -62,8 +64,16 @@ from src.modules.reference.connections.domain.errors import (
 )
 from src.modules.reference.tenancy.application.service import BindingService
 from src.modules.sales.ordering.domain.errors import OrderInvalidTransition
+from src.modules.sales.quoting.domain.errors import (
+    NoErpRouteConfigured,
+    PriceNotQuoted,
+    QuoteNotFound,
+    QuoteNotValid,
+)
+from src.modules.sales.quoting.domain.models import EndCustomer, QuoteLine
 from src.shared.erp_auth import AuthType
 from src.shared.erp_probe import SampleRequestSpec
+from src.shared.money import Money, TaxRate
 from src.shared.types import BindingId, ConnectionId, OrderId, TenantId, WebhookEndpointId
 
 from .types import (
@@ -92,7 +102,11 @@ from .types import (
     OperatorTimelineEntryType,
     OrderConflictType,
     OrderEventType,
+    OrderLineRequestInput,
     ProbeSampleType,
+    QuoteLineInput,
+    QuoteLineType,
+    QuoteType,
     ResellerType,
     ResendPurgeRecordType,
     SampleFileInput,
@@ -121,9 +135,8 @@ if TYPE_CHECKING:
     from src.modules.reference.connections.domain.models import ErpConnection
     from src.modules.reference.tenancy.domain.models import Reseller, TenantConnectionBinding
     from src.modules.sales.ordering.projections.read_models import OperatorOrderView
-    from src.modules.sales.quoting.domain.models import Subsidiary
+    from src.modules.sales.quoting.domain.models import Quote, Subsidiary
     from src.shared.erp_probe import ProbeSample
-    from src.shared.money import Money
 
     from ..context import GraphQLContext
 
@@ -193,6 +206,36 @@ def _connection_to_gql(
         has_webhook_secret=connection.webhook_secret_ref is not None,
         has_adapter=has_adapter(connection.erp_type),
         mapping_status=mapping_status(connection),
+    )
+
+
+def _quote_to_gql(quote: Quote) -> QuoteType:
+    return QuoteType(
+        quote_id=quote.quote_id,
+        tenant_id=str(quote.tenant_id),
+        subsidiary_id=quote.subsidiary_id,
+        end_customer_name=quote.end_customer.name,
+        ship_to=quote.end_customer.ship_to,
+        currency=quote.currency,
+        valid_from=quote.valid_from.isoformat(),
+        valid_until=quote.valid_until.isoformat(),
+        routed_to_connection_id=quote.routed_to_connection_id,
+        status=quote.status.value,
+        lines=[
+            QuoteLineType(
+                product_key=line.product_key,
+                name=line.name,
+                kind=line.kind,
+                unit_price=MoneyType(
+                    amount=str(line.unit_price.amount), currency=line.unit_price.currency
+                ),
+                unit_of_measure=line.unit_of_measure,
+                tax_code=line.tax_rate.code if line.tax_rate else None,
+                tax_rate=float(line.tax_rate.rate) if line.tax_rate else None,
+                line_discount=_money_to_gql(line.line_discount),
+            )
+            for line in quote.lines
+        ],
     )
 
 
@@ -622,6 +665,14 @@ class Query:
             connection_id=connection_id,
             erp_company_id=ctx.container.quote_service.get_erp_company_id(subsidiary_id),
         )
+
+    @strawberry.field
+    def quotes(self, info: Info[GraphQLContext, None]) -> list[QuoteType]:
+        """Every quote issued, across every reseller — ISSUED ones are open for
+        `submitOrder`; ACCEPTED ones already have an order against them."""
+        ctx = info.context
+        ctx.require_role("OPERATOR")
+        return [_quote_to_gql(q) for q in ctx.container.quote_service.list_quotes()]
 
     # --- ERP field-mapping proposer ---
     @strawberry.field
@@ -1113,6 +1164,89 @@ class Mutation:
         company = ctx.container.quote_service.get_subsidiary(subsidiary_id)
         assert company is not None
         return _company_to_gql(company)
+
+    @strawberry.mutation
+    def issue_quote(
+        self,
+        info: Info[GraphQLContext, None],
+        tenant_id: str,
+        subsidiary_id: str,
+        end_customer_name: str,
+        ship_to: str,
+        currency: str,
+        valid_from: str,
+        valid_until: str,
+        lines: list[QuoteLineInput],
+    ) -> QuoteType:
+        """Operator issues a priced quote to a reseller (FR-B1). The reseller then places
+        an order against it with `submitOrder` — each line priced from here, never from
+        whatever the order itself claims."""
+        ctx = info.context
+        ctx.require_role("OPERATOR")
+        quote_lines = [
+            QuoteLine(
+                product_key=line.product_key,
+                name=line.name,
+                kind=line.kind,
+                unit_price=Money(Decimal(str(line.unit_price)), currency),
+                unit_of_measure=line.unit_of_measure,
+                tax_rate=(
+                    TaxRate(
+                        code=line.tax_code,
+                        rate=Decimal(str(line.tax_rate)),
+                        inclusive=line.tax_inclusive,
+                    )
+                    if line.tax_code and line.tax_rate is not None
+                    else None
+                ),
+                line_discount=(
+                    Money(Decimal(str(line.line_discount)), currency)
+                    if line.line_discount is not None
+                    else None
+                ),
+            )
+            for line in lines
+        ]
+        try:
+            quote = ctx.container.quote_service.issue_quote(
+                tenant_id=TenantId(tenant_id),
+                subsidiary_id=subsidiary_id,
+                end_customer=EndCustomer(name=end_customer_name, ship_to=ship_to),
+                currency=currency,
+                valid_from=date.fromisoformat(valid_from),
+                valid_until=date.fromisoformat(valid_until),
+                lines=quote_lines,
+            )
+        except (ValueError, NoErpRouteConfigured) as e:
+            raise Exception(str(e)) from e
+        return _quote_to_gql(quote)
+
+    @strawberry.mutation
+    def submit_order(
+        self,
+        info: Info[GraphQLContext, None],
+        quote_id: str,
+        client_reference: str,
+        lines: list[OrderLineRequestInput],
+    ) -> OperatorOrder:
+        """Places a new order against an issued quote, on the reseller's behalf (FR-B2) —
+        starts the real order lifecycle (OrderSubmitted -> ... -> SENT_TO_ERP/REJECTED).
+        Unlike `observeErpOrder`, which only adopts an order that already exists in the
+        ERP, this one creates it."""
+        ctx = info.context
+        ctx.require_role("OPERATOR")
+        try:
+            order_id = ctx.container.quote_order_intake.submit(
+                quote_id=quote_id,
+                client_reference=client_reference,
+                lines=[(line.product_key, Decimal(str(line.quantity))) for line in lines],
+            )
+        except (QuoteNotFound, QuoteNotValid, PriceNotQuoted) as e:
+            raise Exception(str(e)) from e
+        ctx.container.drain()
+        view = ctx.container.projections.get_operator_view(str(order_id))
+        assert view is not None
+        return _order_to_gql(view)
 
     @strawberry.mutation
     def set_vendor_date(

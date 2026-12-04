@@ -1,7 +1,13 @@
 """OrderService — the write side (commands) for orders.
 
-Orders are sales orders that already exist in the ERP. `observe_erp_order` adopts one.
-Nothing here creates a quote or a purchase order.
+Two ways an order enters the system: `observe_erp_order` adopts a sales order that
+already exists in the ERP (pull). `submit_order` starts a new one on a reseller's
+behalf against an issued quote (push) — it starts the real event-sourced lifecycle
+(OrderSubmitted -> ... -> SENT_TO_ERP/REJECTED), picked up by the `order-processing`
+and `order-delivery` consumers (see `ordering.application.processing`,
+`integration.erp.application.delivery`). This service knows nothing about quotes
+itself (ordering doesn't import quoting internals) — the caller resolves the quote
+and passes plain lines and routing.
 """
 
 from __future__ import annotations
@@ -11,7 +17,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from src.shared.eventsourcing import AggregateNotFound
 from src.shared.money import Money
-from src.shared.types import OrderId, TenantId
+from src.shared.types import OrderId, TenantId, generate_id
 
 from ..domain.aggregate import Order
 from ..domain.models import OrderLine
@@ -97,3 +103,33 @@ class OrderService:
         order = self._repository.get(order_id)
         order.cancel(reason)
         self._repository.save(order)
+
+    def submit_order(
+        self,
+        *,
+        tenant_id: TenantId,
+        client_reference: str,
+        lines: list[OrderLine],
+        quote_id: str,
+        subsidiary_id: str,
+        end_customer_name: str,
+        ship_to: str,
+        routed_to_connection_id: str,
+    ) -> OrderId:
+        """Place a new order on the reseller's behalf, priced by an already-issued quote.
+        Emits OrderSubmitted and leaves routing/delivery to the order-processing and
+        order-delivery consumers — this call only starts the lifecycle."""
+        order_id = OrderId(generate_id("ord"))
+        order = Order.submit(
+            order_id=order_id,
+            tenant_id=tenant_id,
+            client_reference=client_reference,
+            lines=lines,
+            quote_id=quote_id,
+            subsidiary_id=subsidiary_id,
+            end_customer_name=end_customer_name,
+            ship_to=ship_to,
+            routed_to_connection_id=routed_to_connection_id,
+        )
+        self._repository.save(order)
+        return order_id

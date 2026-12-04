@@ -388,6 +388,71 @@ export const SET_ERP_ROUTE_MUTATION = /* GraphQL */ `
   }
 `;
 
+// A quote an operator issued to a reseller — the reseller then places an order against
+// it with submitOrder, each line priced from here. ISSUED = open for an order; ACCEPTED =
+// an order has already been placed against it (one quote, one order).
+export interface QuoteLine {
+  productKey: string;
+  name: string;
+  kind: string;
+  unitPrice: Money;
+  unitOfMeasure: string;
+}
+
+export interface Quote {
+  quoteId: string;
+  tenantId: string;
+  subsidiaryId: string;
+  endCustomerName: string;
+  shipTo: string;
+  currency: string;
+  validFrom: string;
+  validUntil: string;
+  status: "DRAFT" | "ISSUED" | "EXPIRED" | "ACCEPTED";
+  lines: QuoteLine[];
+}
+
+const QUOTE_FIELDS = /* GraphQL */ `
+  quoteId tenantId subsidiaryId endCustomerName shipTo currency validFrom validUntil status
+  lines { productKey name kind unitPrice { amount currency } unitOfMeasure }
+`;
+
+export const QUOTES_QUERY = /* GraphQL */ `
+  query Quotes { quotes { ${QUOTE_FIELDS} } }
+`;
+
+export const ISSUE_QUOTE_MUTATION = /* GraphQL */ `
+  mutation IssueQuote(
+    $tenantId: String!
+    $subsidiaryId: String!
+    $endCustomerName: String!
+    $shipTo: String!
+    $currency: String!
+    $validFrom: String!
+    $validUntil: String!
+    $lines: [QuoteLineInput!]!
+  ) {
+    issueQuote(
+      tenantId: $tenantId
+      subsidiaryId: $subsidiaryId
+      endCustomerName: $endCustomerName
+      shipTo: $shipTo
+      currency: $currency
+      validFrom: $validFrom
+      validUntil: $validUntil
+      lines: $lines
+    ) { ${QUOTE_FIELDS} }
+  }
+`;
+
+export const SUBMIT_ORDER_MUTATION = /* GraphQL */ `
+  mutation SubmitOrder($quoteId: String!, $clientReference: String!, $lines: [OrderLineRequestInput!]!) {
+    submitOrder(quoteId: $quoteId, clientReference: $clientReference, lines: $lines) {
+      orderId status
+    }
+  }
+`;
+
 export const PAUSE_CONNECTION_MUTATION = /* GraphQL */ `
   mutation PauseConnection($connectionId: String!) {
     pauseConnection(connectionId: $connectionId) { connectionId status }

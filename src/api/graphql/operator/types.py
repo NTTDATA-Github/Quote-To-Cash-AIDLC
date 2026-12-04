@@ -274,6 +274,15 @@ class QuoteLineInput:
     line_discount: float | None = None
 
 
+@strawberry.input
+class OrderLineRequestInput:
+    """One line of a reseller's order against an issued quote — quantity only, since the
+    quote already fixed the price. `submitOrder` prices it from the matching quote line."""
+
+    product_key: str
+    quantity: float
+
+
 @strawberry.type
 class OrderEventType:
     """The raw event stream for one order — the developer/event-sourcing view. Not a

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from src.shared.types import TenantId, generate_id
 
-from ..domain.errors import NoErpRouteConfigured
+from ..domain.errors import NoErpRouteConfigured, QuoteNotFound, QuoteNotValid
 from ..domain.models import (
     EndCustomer,
     Quote,
@@ -116,6 +116,16 @@ class QuoteService:
 
     def get_quote(self, quote_id: str) -> Quote | None:
         return self._quotes.get(quote_id)
+
+    def require_valid_quote(self, quote_id: str, *, on: date) -> Quote:
+        """The quote an order replies to, if it's still able to price one today (FR-B2).
+        Raises rather than returning None/False so a caller can't skip the check."""
+        quote = self.get_quote(quote_id)
+        if quote is None:
+            raise QuoteNotFound(quote_id)
+        if not quote.is_valid_on(on):
+            raise QuoteNotValid(quote_id)
+        return quote
 
     def list_quotes_for_tenant(self, tenant_id: TenantId) -> list[Quote]:
         return self._quotes.list_by_tenant(tenant_id)

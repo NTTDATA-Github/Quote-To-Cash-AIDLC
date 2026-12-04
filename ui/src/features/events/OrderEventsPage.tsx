@@ -5,6 +5,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { useOperatorOrder, useResellers } from "../../hooks/useAdmin";
 import { useOrderEvents } from "../../hooks/useEvents";
 import type { OrderEvent } from "../../api/queries/events";
+import { statusLabel } from "../../lib/statusLabel";
 
 function formatTime(iso: string): string {
   return new Date(iso).toLocaleString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -36,7 +37,7 @@ export function OrderEventsPage() {
         subtitle={
           <>
             Every event recorded for this order, in the order it happened.
-            {order && <> Reseller {resellerName}, currently {order.status}.</>}
+            {order && <> Reseller {resellerName}, currently {statusLabel(order.status)}.</>}
           </>
         }
       />

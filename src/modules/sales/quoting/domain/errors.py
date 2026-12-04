@@ -7,10 +7,21 @@ class QuoteNotFound(Exception):
     """No quote on file for this id/reseller — an order cannot reply to a quote that
     isn't there (FR-B2)."""
 
+    def __init__(self, quote_id: str) -> None:
+        super().__init__(f"quote '{quote_id}' not found")
+        self.quote_id = quote_id
+
 
 class QuoteNotValid(Exception):
     """The quote exists but isn't ISSUED-and-in-window today, so its prices no longer
     hold (FR-B1)."""
+
+    def __init__(self, quote_id: str) -> None:
+        super().__init__(
+            f"quote '{quote_id}' is not open for an order "
+            "(expired, already used, or not yet issued)"
+        )
+        self.quote_id = quote_id
 
 
 class PriceNotQuoted(Exception):

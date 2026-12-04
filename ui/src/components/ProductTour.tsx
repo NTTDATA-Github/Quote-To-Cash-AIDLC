@@ -33,7 +33,7 @@ const STEPS: Step[] = [
   {
     icon: Building2,
     title: "3. Subsidiaries",
-    body: "Each row is one distributor company. Once its ERP connection exists, route the subsidiary to it here — this is what decides which ERP a reseller's order actually lands in.",
+    body: "Each row is one subsidiary. Once its ERP connection exists, route the subsidiary to it here — this is what decides which ERP a reseller's order actually lands in.",
   },
   {
     icon: Users,

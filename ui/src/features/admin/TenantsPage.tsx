@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Copy, Pause, Play, Plus, Search, ShieldCheck, Trash2, Webhook } from "lucide-react";
+import { Copy, Pause, Play, Plus, Receipt, Search, ShieldCheck, Trash2, Webhook } from "lucide-react";
 
 import { DataTable, type Column } from "../../components/DataTable";
 import { Drawer } from "../../components/Drawer";
@@ -12,15 +12,19 @@ import {
   useBindings,
   useConnections,
   useCreateBinding,
+  useIssueQuote,
   usePauseWebhookEndpoint,
+  useQuotes,
   useRegisterResellerWebhook,
   useRemoveBinding,
   useResellers,
   useResumeWebhookEndpoint,
+  useSubmitOrder,
+  useSubsidiaries,
   useVerifyBinding,
   useWebhookEndpoints,
 } from "../../hooks/useAdmin";
-import type { Binding, WebhookEndpoint } from "../../api/queries/admin";
+import type { Binding, Quote, WebhookEndpoint } from "../../api/queries/admin";
 import { statusLabel } from "../../lib/statusLabel";
 
 const STATUS_FILTERS = ["all", "TO_VERIFY", "VERIFIED", "REMOVED"] as const;
@@ -43,20 +47,46 @@ type Panel =
   | { kind: "webhooks"; tenantId: string; resellerName: string }
   | { kind: "webhook"; tenantId: string; resellerName: string }
   | { kind: "secret"; resellerName: string; url: string; signingSecret: string }
+  | { kind: "quotes"; tenantId: string; resellerName: string }
+  | { kind: "issueQuote"; tenantId: string; resellerName: string }
+  | { kind: "submitOrder"; quote: Quote }
   | null;
+
+const EMPTY_QUOTE_LINE = { productKey: "", name: "", unitPrice: "", unitOfMeasure: "EA" };
+function today(offsetDays = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return d.toISOString().slice(0, 10);
+}
+const EMPTY_QUOTE = {
+  subsidiaryId: "",
+  endCustomerName: "",
+  shipTo: "",
+  currency: "USD",
+  validFrom: today(),
+  validUntil: today(90),
+  lines: [EMPTY_QUOTE_LINE],
+};
 
 export function TenantsPage() {
   const { data: bindings, isLoading, error } = useBindings();
   const { data: connections } = useConnections();
   const { data: resellers } = useResellers();
+  const { data: subsidiaries } = useSubsidiaries();
+  const { data: quotes } = useQuotes();
   const createBinding = useCreateBinding();
   const registerWebhook = useRegisterResellerWebhook();
   const pauseWebhook = usePauseWebhookEndpoint();
   const resumeWebhook = useResumeWebhookEndpoint();
   const verifyBinding = useVerifyBinding();
   const removeBinding = useRemoveBinding();
+  const issueQuote = useIssueQuote();
+  const submitOrder = useSubmitOrder();
   const [form, setForm] = useState(EMPTY_RESELLER);
   const [webhookForm, setWebhookForm] = useState(EMPTY_WEBHOOK);
+  const [quoteForm, setQuoteForm] = useState(EMPTY_QUOTE);
+  const [clientReference, setClientReference] = useState("");
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [drawer, setDrawer] = useState<Panel>(null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<(typeof STATUS_FILTERS)[number]>("all");
@@ -97,6 +127,14 @@ export function TenantsPage() {
               <IconButton icon={ShieldCheck} label="Verify reseller link" onClick={() => verifyBinding.mutate({ bindingId: b.bindingId })} />
             )}
             <IconButton icon={Webhook} label="Webhook addresses" onClick={() => setDrawer({ kind: "webhooks", tenantId: b.tenantId, resellerName: resellerNameById.get(b.tenantId) ?? b.tenantId })} />
+            <button
+              className="erp-btn erp-btn--secondary erp-btn--sm"
+              type="button"
+              onClick={() => setDrawer({ kind: "quotes", tenantId: b.tenantId, resellerName: resellerNameById.get(b.tenantId) ?? b.tenantId })}
+            >
+              <Receipt size={14} strokeWidth={1.75} aria-hidden="true" />
+              Quotes &amp; orders
+            </button>
             <IconButton icon={Trash2} label="Remove reseller link" tone="danger" onClick={() => removeBinding.mutate({ bindingId: b.bindingId })} />
           </span>
         ),
@@ -129,14 +167,59 @@ export function TenantsPage() {
     setDrawer({ kind: "secret", resellerName: drawer.resellerName, url: endpoint.url, signingSecret });
   }
 
-  // The reseller whose webhooks the drawer is showing, if any (every mode but register/secret).
-  const drawerTenantId = drawer && drawer.kind !== "register" && drawer.kind !== "secret" ? drawer.tenantId : "";
+  // The reseller whose webhooks/quotes the drawer is showing, if any (every mode but
+  // register/secret/submitOrder, which already carry what they need directly).
+  const drawerTenantId =
+    drawer && !["register", "secret", "submitOrder"].includes(drawer.kind) ? (drawer as { tenantId: string }).tenantId : "";
   const { data: endpoints, isLoading: endpointsLoading } = useWebhookEndpoints(drawer?.kind === "webhooks" ? drawerTenantId : null);
+  const tenantQuotes = (quotes ?? []).filter((q) => q.tenantId === drawerTenantId);
 
   function closeDrawer() {
     setDrawer(null);
     setForm(EMPTY_RESELLER);
     setWebhookForm(EMPTY_WEBHOOK);
+    setQuoteForm(EMPTY_QUOTE);
+    setClientReference("");
+    setQuantities({});
+  }
+
+  function updateQuoteLine(index: number, patch: Partial<typeof EMPTY_QUOTE_LINE>) {
+    setQuoteForm((f) => ({ ...f, lines: f.lines.map((l, i) => (i === index ? { ...l, ...patch } : l)) }));
+  }
+
+  async function handleIssueQuote(e: FormEvent) {
+    e.preventDefault();
+    if (drawer?.kind !== "issueQuote") return;
+    await issueQuote.mutateAsync({
+      tenantId: drawer.tenantId,
+      subsidiaryId: quoteForm.subsidiaryId,
+      endCustomerName: quoteForm.endCustomerName,
+      shipTo: quoteForm.shipTo,
+      currency: quoteForm.currency,
+      validFrom: quoteForm.validFrom,
+      validUntil: quoteForm.validUntil,
+      lines: quoteForm.lines.map((l) => ({
+        productKey: l.productKey,
+        name: l.name,
+        unitPrice: Number(l.unitPrice) || 0,
+        unitOfMeasure: l.unitOfMeasure,
+      })),
+    });
+    setQuoteForm(EMPTY_QUOTE);
+    setDrawer({ kind: "quotes", tenantId: drawer.tenantId, resellerName: drawer.resellerName });
+  }
+
+  async function handleSubmitOrder(e: FormEvent) {
+    e.preventDefault();
+    if (drawer?.kind !== "submitOrder") return;
+    await submitOrder.mutateAsync({
+      quoteId: drawer.quote.quoteId,
+      clientReference,
+      lines: drawer.quote.lines.map((l) => ({ productKey: l.productKey, quantity: Number(quantities[l.productKey]) || 0 })),
+    });
+    setClientReference("");
+    setQuantities({});
+    setDrawer(null);
   }
 
   const drawerTitle =
@@ -148,7 +231,13 @@ export function TenantsPage() {
           ? `Add webhook for ${drawer.resellerName}`
           : drawer?.kind === "secret"
             ? `Webhook added for ${drawer.resellerName}`
-            : "";
+            : drawer?.kind === "quotes"
+              ? `Quotes for ${drawer.resellerName}`
+              : drawer?.kind === "issueQuote"
+                ? `Issue a quote to ${drawer.resellerName}`
+                : drawer?.kind === "submitOrder"
+                  ? `Submit order against ${drawer.quote.quoteId}`
+                  : "";
 
   const endpointColumns: Column<WebhookEndpoint>[] = [
     { key: "name", header: "Name", render: (e) => e.name, sortValue: (e) => e.name },
@@ -169,6 +258,34 @@ export function TenantsPage() {
         ) : (
           <IconButton icon={Play} label="Resume webhook" onClick={() => resumeWebhook.mutate({ tenantId: drawerTenantId, endpointId: e.endpointId })} />
         ),
+    },
+  ];
+
+  const quoteColumns: Column<Quote>[] = [
+    { key: "quoteId", header: "Quote", render: (q) => <span className="id">{q.quoteId}</span>, sortValue: (q) => q.quoteId },
+    {
+      key: "lines",
+      header: "Lines",
+      render: (q) => q.lines.map((l) => `${l.productKey} @ ${l.unitPrice.amount} ${l.unitPrice.currency}`).join(", "),
+    },
+    { key: "validUntil", header: "Valid until", render: (q) => q.validUntil, sortValue: (q) => q.validUntil },
+    { key: "status", header: "Status", render: (q) => <StatusBadge status={statusLabel(q.status)} />, sortValue: (q) => q.status },
+    {
+      key: "actions",
+      header: "",
+      render: (q) =>
+        q.status === "ISSUED" ? (
+          <button
+            className="erp-btn erp-btn--secondary erp-btn--sm"
+            type="button"
+            onClick={() => {
+              setQuantities(Object.fromEntries(q.lines.map((l) => [l.productKey, "1"])));
+              setDrawer({ kind: "submitOrder", quote: q });
+            }}
+          >
+            Submit order
+          </button>
+        ) : null,
     },
   ];
 
@@ -355,6 +472,216 @@ export function TenantsPage() {
               </button>
             </div>
           </div>
+        )}
+
+        {drawer?.kind === "quotes" && (
+          <div className="stack">
+            <p className="muted">
+              Quotes an operator has issued to this reseller. An ISSUED quote is open for an order; once one is
+              placed the quote becomes ACCEPTED and can't be used again.
+            </p>
+            <div className="actions">
+              <button
+                className="erp-btn erp-btn--primary"
+                type="button"
+                onClick={() => setDrawer({ kind: "issueQuote", tenantId: drawer.tenantId, resellerName: drawer.resellerName })}
+              >
+                <Plus size={14} aria-hidden="true" /> Issue quote
+              </button>
+            </div>
+            <DataTable
+              columns={quoteColumns}
+              rows={tenantQuotes}
+              rowKey={(q) => q.quoteId}
+              emptyMessage="No quotes yet for this reseller."
+              pageSize={10}
+            />
+          </div>
+        )}
+
+        {drawer?.kind === "issueQuote" && (
+          <form className="stack" onSubmit={handleIssueQuote}>
+            <div className="field">
+              <label htmlFor="quoteSubsidiary">Subsidiary</label>
+              <select
+                className="input"
+                id="quoteSubsidiary"
+                value={quoteForm.subsidiaryId}
+                onChange={(e) => setQuoteForm({ ...quoteForm, subsidiaryId: e.target.value })}
+                required
+              >
+                <option value="">Select a subsidiary</option>
+                {(subsidiaries ?? []).map((s) => (
+                  <option key={s.subsidiaryId} value={s.subsidiaryId}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="grid2">
+              <div className="field">
+                <label htmlFor="quoteEndCustomer">End customer</label>
+                <input
+                  className="input"
+                  id="quoteEndCustomer"
+                  value={quoteForm.endCustomerName}
+                  onChange={(e) => setQuoteForm({ ...quoteForm, endCustomerName: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="quoteShipTo">Ship to</label>
+                <input
+                  className="input"
+                  id="quoteShipTo"
+                  value={quoteForm.shipTo}
+                  onChange={(e) => setQuoteForm({ ...quoteForm, shipTo: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="quoteCurrency">Currency</label>
+                <input
+                  className="input"
+                  id="quoteCurrency"
+                  value={quoteForm.currency}
+                  onChange={(e) => setQuoteForm({ ...quoteForm, currency: e.target.value.toUpperCase() })}
+                  maxLength={3}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="quoteValidFrom">Valid from</label>
+                <input
+                  className="input"
+                  id="quoteValidFrom"
+                  type="date"
+                  value={quoteForm.validFrom}
+                  onChange={(e) => setQuoteForm({ ...quoteForm, validFrom: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="quoteValidUntil">Valid until</label>
+                <input
+                  className="input"
+                  id="quoteValidUntil"
+                  type="date"
+                  value={quoteForm.validUntil}
+                  onChange={(e) => setQuoteForm({ ...quoteForm, validUntil: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
+            <div className="stack">
+              <label>Lines</label>
+              {quoteForm.lines.map((line, i) => (
+                <div key={i} className="grid2">
+                  <div className="field">
+                    <label htmlFor={`lineProduct${i}`}>Product key</label>
+                    <input
+                      className="input"
+                      id={`lineProduct${i}`}
+                      value={line.productKey}
+                      onChange={(e) => updateQuoteLine(i, { productKey: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`lineName${i}`}>Name</label>
+                    <input
+                      className="input"
+                      id={`lineName${i}`}
+                      value={line.name}
+                      onChange={(e) => updateQuoteLine(i, { name: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`linePrice${i}`}>Unit price</label>
+                    <input
+                      className="input"
+                      id={`linePrice${i}`}
+                      type="number"
+                      step="0.01"
+                      value={line.unitPrice}
+                      onChange={(e) => updateQuoteLine(i, { unitPrice: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`lineUom${i}`}>Unit</label>
+                    <input
+                      className="input"
+                      id={`lineUom${i}`}
+                      value={line.unitOfMeasure}
+                      onChange={(e) => updateQuoteLine(i, { unitOfMeasure: e.target.value })}
+                    />
+                  </div>
+                </div>
+              ))}
+              <div className="actions">
+                <button
+                  className="erp-btn erp-btn--ghost erp-btn--sm"
+                  type="button"
+                  onClick={() => setQuoteForm((f) => ({ ...f, lines: [...f.lines, EMPTY_QUOTE_LINE] }))}
+                >
+                  <Plus size={14} aria-hidden="true" /> Add line
+                </button>
+                {quoteForm.lines.length > 1 && (
+                  <button
+                    className="erp-btn erp-btn--ghost erp-btn--sm"
+                    type="button"
+                    onClick={() => setQuoteForm((f) => ({ ...f, lines: f.lines.slice(0, -1) }))}
+                  >
+                    Remove last line
+                  </button>
+                )}
+              </div>
+            </div>
+            {issueQuote.error && <div className="callout callout--danger">{(issueQuote.error as Error).message}</div>}
+            <div className="actions">
+              <button className="erp-btn erp-btn--primary" type="submit" disabled={issueQuote.isPending}>
+                {issueQuote.isPending ? "Issuing…" : "Issue quote"}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {drawer?.kind === "submitOrder" && (
+          <form className="stack" onSubmit={handleSubmitOrder}>
+            <p className="muted">
+              Simulates the reseller placing an order against this quote — there is no separate reseller portal
+              yet, so an operator does it here. Each line is priced from the quote, not from this form.
+            </p>
+            <div className="field">
+              <label htmlFor="clientRef">Reseller's reference (PO number)</label>
+              <input className="input" id="clientRef" value={clientReference} onChange={(e) => setClientReference(e.target.value)} required />
+            </div>
+            {drawer.quote.lines.map((line) => (
+              <div key={line.productKey} className="field">
+                <label htmlFor={`qty-${line.productKey}`}>
+                  {line.name} ({line.productKey}) — {line.unitPrice.amount} {line.unitPrice.currency} / {line.unitOfMeasure}
+                </label>
+                <input
+                  className="input"
+                  id={`qty-${line.productKey}`}
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={quantities[line.productKey] ?? "1"}
+                  onChange={(e) => setQuantities({ ...quantities, [line.productKey]: e.target.value })}
+                  required
+                />
+              </div>
+            ))}
+            {submitOrder.error && <div className="callout callout--danger">{(submitOrder.error as Error).message}</div>}
+            <div className="actions">
+              <button className="erp-btn erp-btn--primary" type="submit" disabled={submitOrder.isPending}>
+                {submitOrder.isPending ? "Submitting…" : "Submit order"}
+              </button>
+            </div>
+          </form>
         )}
       </Drawer>
     </>

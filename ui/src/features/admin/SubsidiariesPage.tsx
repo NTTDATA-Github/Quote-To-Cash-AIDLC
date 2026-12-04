@@ -109,7 +109,7 @@ export function SubsidiariesPage() {
   const columns: Column<Subsidiary>[] = [
     {
       key: "id",
-      header: <ColumnHeader label="Id" help="Our id for this distributor company, such as sub_demo. This is not a number from the ERP." />,
+      header: <ColumnHeader label="Id" help="Our id for this subsidiary, such as sub_demo. This is not a number from the ERP." />,
       render: (c) => <span className="id">{c.subsidiaryId}</span>,
       sortValue: (c) => c.subsidiaryId,
     },
@@ -146,7 +146,7 @@ export function SubsidiariesPage() {
       header: (
         <ColumnHeader
           label="ERP company number"
-          help="The company id inside that ERP. On the demo row, 1 is YourCompany. A sales order is kept only when the quotation’s company id is this number."
+          help="The company id inside that ERP. A sales order is kept only when the quotation’s company id is this number."
         />
       ),
       render: (c) => <CompanyNumberCell subsidiary={c} />,
@@ -164,13 +164,13 @@ export function SubsidiariesPage() {
     <>
       <PageHeader
         title="Subsidiaries"
-        subtitle="Each row is one distributor company. Add the login on ERP connections first, then select it in ERP connection."
+        subtitle="Each row is one subsidiary. Add the login on ERP connections first, then select it in ERP connection."
       />
       <Drawer open={showForm} onClose={() => setShowForm(false)} title="Add subsidiary">
         <form className="stack" onSubmit={handleSubmit}>
           <div className="grid2">
             <div className="field">
-              <label htmlFor="sub-name">Name <InfoTag text="What you will call this distributor company in AdminOps." /></label>
+              <label htmlFor="sub-name">Name <InfoTag text="What you will call this subsidiary in AdminOps." /></label>
               <input className="input" id="sub-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
             </div>
             <div className="field">

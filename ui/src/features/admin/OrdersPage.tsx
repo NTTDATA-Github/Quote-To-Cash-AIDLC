@@ -26,7 +26,7 @@ const STATUS_GLOSSARY =
 
 type View = "kanban" | "table";
 
-/** Every order, across every tenant — the cross-tenant visibility an operator needs to
+/** Every order, across every reseller — the cross-reseller visibility an operator needs to
  * debug a specific reseller's order without knowing its id ahead of time. */
 export function OrdersPage() {
   const { data: orders, isLoading, error } = useOperatorOrders();
@@ -155,7 +155,7 @@ export function OrdersPage() {
             className="input"
             id="q"
             type="search"
-            placeholder="Search by order, tenant, reference, or subsidiary"
+            placeholder="Search by order, reseller, reference, or subsidiary"
             style={{ width: 320 }}
             value={search}
             onChange={(e) => setSearch(e.target.value)}

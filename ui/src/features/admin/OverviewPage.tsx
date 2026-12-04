@@ -22,6 +22,7 @@ import {
   useConnections,
   useNotifications,
   useOperatorOrders,
+  useOrderConflicts,
   useResellers,
   useSubsidiaries,
 } from "../../hooks/useAdmin";
@@ -80,11 +81,14 @@ export function OverviewPage() {
   const { data: subsidiaries = [] } = useSubsidiaries();
   const { data: resellerNames = [] } = useResellers();
   const { data: notifications = [] } = useNotifications();
+  const { data: conflicts = [] } = useOrderConflicts(null);
 
-  const labelled = orders.map((o) => ({ order: o, label: statusLabel(o.status), role: statusRole(statusLabel(o.status)), stage: orderStage(o.status) }));
+  const labelled = orders.map((o) => ({ order: o, label: statusLabel(o.status), stage: orderStage(o.status) }));
   const inFlight = labelled.filter((x) => x.stage === "in-flight").length;
   const completed = labelled.filter((x) => x.stage === "completed").length;
-  const attention = labelled.filter((x) => x.stage === "attention");
+  // What the Conflict Queue calls "open" — the same two statuses, so this tile's count
+  // always matches what you see after clicking through to it.
+  const openConflicts = conflicts.filter((c) => c.status === "OPEN" || c.status === "IN_REVIEW");
   const activeConnections = connections.filter((c) => c.status.toUpperCase() === "ACTIVE").length;
   const resellerCount = new Set(bindings.map((b) => b.tenantId)).size;
   const resellerNameById = new Map(resellerNames.map((r) => [r.tenantId, r.name]));
@@ -130,7 +134,7 @@ export function OverviewPage() {
         <h1>Operator Console</h1>
         <p>
           One place to run order-to-cash across your resellers. The connector takes reseller orders, routes each to the
-          right ERP, and tracks every step from submitted to fulfilled — so you can watch flow, link customers, and clear
+          right ERP, and tracks every step from open to closed — so you can watch flow, link customers, and clear
           problems without logging into each ERP.
         </p>
         <div className="hero__facts">
@@ -156,10 +160,10 @@ export function OverviewPage() {
         <StatTile
           to="/admin/conflict-resolution"
           icon={AlertTriangle}
-          tone={attention.length ? "danger" : "success"}
-          value={attention.length}
+          tone={openConflicts.length ? "danger" : "success"}
+          value={openConflicts.length}
           label="Needs attention"
-          hint="Cancelled"
+          hint="Open conflicts, awaiting a decision"
         />
       </div>
 
@@ -216,30 +220,30 @@ export function OverviewPage() {
             </h2>
           </div>
           <div className="attn">
-            {attention.length === 0 && failedNotifications.length === 0 ? (
+            {openConflicts.length === 0 && failedNotifications.length === 0 ? (
               <div className="attn__ok">
                 <CircleCheck size={18} strokeWidth={2} /> Everything is flowing. Nothing needs you.
               </div>
             ) : (
               <>
-                {attention.slice(0, 5).map((x) => (
-                  <Link key={x.order.orderId} to={`/admin/orders/${x.order.orderId}`} className="attn__row" style={{ textDecoration: "none" }}>
-                    <span className={`attn__icon${x.role === "warning" ? " attn__icon--warning" : ""}`}>
+                {openConflicts.slice(0, 5).map((c) => (
+                  <Link key={c.conflictId} to={`/admin/orders/${c.orderId}`} className="attn__row" style={{ textDecoration: "none" }}>
+                    <span className={`attn__icon${c.severity === "HIGH" ? "" : " attn__icon--warning"}`}>
                       <AlertTriangle size={15} strokeWidth={2} />
                     </span>
                     <span className="attn__main">
                       <span className="attn__title">
-                        Order <span className="id">{x.order.orderId}</span>
+                        Order <span className="id">{c.orderId}</span>
                       </span>
                       <span className="attn__meta">
-                        {x.label} · reseller {resellerName(x.order.tenantId)}
+                        {c.reason} · reseller {resellerName(c.tenantId)}
                       </span>
                     </span>
-                    <StatusBadge status={x.label} />
+                    <StatusBadge status={statusLabel(c.status)} />
                   </Link>
                 ))}
                 {failedNotifications.slice(0, 3).map((n) => (
-                  <div key={n.deliveryId} className="attn__row">
+                  <Link key={n.deliveryId} to={`/admin/orders/${n.orderId}`} className="attn__row" style={{ textDecoration: "none" }}>
                     <span className="attn__icon">
                       <Bell size={15} strokeWidth={2} />
                     </span>
@@ -250,7 +254,7 @@ export function OverviewPage() {
                       </span>
                     </span>
                     <StatusBadge status={statusLabel(n.status)} />
-                  </div>
+                  </Link>
                 ))}
               </>
             )}
