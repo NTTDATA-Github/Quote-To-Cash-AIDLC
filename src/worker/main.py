@@ -39,7 +39,7 @@ from src.shared.messaging.azure import ServiceBusConsumerRunner, ServiceBusPubli
 from src.shared.persistence.engine import get_session_factory
 from src.shared.persistence.relay import OutboxRelay
 
-from .erp_instance_lock import PostgresErpInstanceLock
+from .instance_lock import PostgresErpInstanceLock
 from .relay_runner import RelayRunner
 from .scheduler import ReconcileScheduler
 

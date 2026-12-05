@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from src.modules.integration.erp.application.reconcile import ReconcileSweeper
     from src.shared.types import ErpInstanceId
 
-    from .erp_instance_lock import ErpInstanceLock
+    from .instance_lock import ErpInstanceLock
 
 log = logging.getLogger(__name__)
 
