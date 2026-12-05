@@ -85,8 +85,8 @@
       "enabled": true,
       "emailVerified": true,
       "email": "integration1@example.com",
-      "firstName": "Priya",
-      "lastName": "Natarajan",
+      "firstName": "John",
+      "lastName": "Doe",
       "credentials": [
         { "type": "password", "value": "integration1", "temporary": false }
       ],
