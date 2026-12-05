@@ -185,6 +185,7 @@ module "mocks" {
   mcp_auth_token               = var.mcp_auth_token
   api_fqdn                     = module.compute.api_fqdn
   netsuite_connection_id       = var.netsuite_connection_id
+  netsuite_webhook_secret      = var.netsuite_webhook_secret
 }
 
 module "foundry" {

@@ -9,6 +9,7 @@ schema holds no new business logic.
 from __future__ import annotations
 
 import logging
+import time
 from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
@@ -1305,8 +1306,20 @@ class Mutation:
         except (QuoteNotFound, QuoteNotValid, PriceNotQuoted) as e:
             raise Exception(str(e)) from e
         ctx.container.drain()
+        # memory profile: drain() ran the projector inline, so the view is there already.
+        # postgres profile: drain() is a no-op - a separate worker consumer projects this
+        # order asynchronously, with no ordering guarantee relative to this request. Poll
+        # briefly rather than assume either profile's timing.
         view = ctx.container.projections.get_operator_view(str(order_id))
-        assert view is not None
+        for _ in range(20):
+            if view is not None:
+                break
+            time.sleep(0.25)
+            view = ctx.container.projections.get_operator_view(str(order_id))
+        if view is None:
+            raise Exception(
+                f"Order {order_id} was submitted but is not yet visible; check back shortly."
+            )
         return _order_to_gql(view)
 
     @strawberry.mutation

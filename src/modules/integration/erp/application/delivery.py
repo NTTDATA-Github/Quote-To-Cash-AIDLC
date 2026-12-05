@@ -74,8 +74,11 @@ class DeliveryHandler:
 
         payload = self._orders_read.read_payload(order_id)
         if payload is None:
-            self._reject(order_id, "order_not_found", "order payload unavailable")
-            return
+            # Not "doesn't exist" - the projection this reads from is written by a
+            # separate consumer of the same event stream, with no ordering guarantee
+            # relative to this handler. A fresh order can reach here before that
+            # consumer has caught up; redrive instead of rejecting a real order.
+            raise DeliveryRetry("order payload not yet visible")
 
         adapter = self._adapter_for(target.erp_type)
         # Declared, not gated on yet (ADR-0015) — logged so a capability gap (e.g. this

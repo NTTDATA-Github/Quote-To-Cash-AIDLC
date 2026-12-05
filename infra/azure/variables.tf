@@ -237,6 +237,13 @@ variable "netsuite_connection_id" {
   default     = ""
 }
 
+variable "netsuite_webhook_secret" {
+  description = "Must equal the value stored at that connection's webhook_secret_ref in Key Vault (modules/mocks/variables.tf default: 'ns-webhook-demo', matching mock_netsuite.py's own built-in default)."
+  type        = string
+  sensitive   = true
+  default     = "ns-webhook-demo"
+}
+
 variable "anthropic_api_key" {
   description = "Anthropic API key for the field-mapping proposer's direct LLM adapter (replaces Bedrock — see ADR-0023). Supply via TF_VAR_anthropic_api_key; stored in Key Vault, never in state after the first apply."
   type        = string

@@ -103,6 +103,26 @@ def test_transient_failure_marks_retrying_and_raises() -> None:
     assert cmds.calls[0][0] == "mark_retrying"
 
 
+def test_missing_payload_retries_without_rejecting() -> None:
+    """Projection lag (postgres profile: a separate consumer writes it, no ordering
+    guarantee vs. this handler), not a missing order - must redrive, not reject."""
+
+    class NotYetProjected:
+        def read_payload(self, order_id: OrderId) -> dict[str, Any] | None:
+            return None
+
+    cmds = RecordingCommands()
+    handler = DeliveryHandler(
+        connections=FakeConnections(),
+        orders_read=NotYetProjected(),
+        orders_cmd=cmds,
+        adapter_for=lambda _erp_type: StubErpAdapter(),
+    )
+    with pytest.raises(DeliveryRetry):
+        handler.handle(_ready_event())
+    assert cmds.calls == []
+
+
 class RecordingSink:
     def __init__(self) -> None:
         self.events: list[tuple[str, Any]] = []
