@@ -178,7 +178,7 @@ from src.shared.messaging.facts import BusFactPublisher, FactPublisher, OutboxFa
 from src.shared.monitoring.azure import AzureMonitorIntegrationHealth
 from src.shared.persistence.engine import get_session_factory
 from src.shared.persistence.event_store import PostgresEventStore
-from src.shared.secrets import EnvSecretStore, SecretStore
+from src.shared.secrets import EnvSecretStore, SecretNotFound, SecretStore
 from src.shared.secrets.azure import KeyVaultSecretStore
 from src.shared.types import OrderId, TenantId, generate_id
 
@@ -1051,7 +1051,7 @@ def _build_memory_container(settings: Settings) -> Container:
         sample_request_suggestion=sample_request_suggestion,
         has_adapter=has_adapter,
         adapter_for=adapter_for,
-        user_admin=_resolve_user_admin(settings),
+        user_admin=_resolve_user_admin(settings, secrets),
     )
     if settings.demo_reject_erp_customers:
         _seed_demo_conflicts(container, repo)
@@ -1086,15 +1086,23 @@ def _has_adapter_for(settings: Settings) -> Callable[[str], bool]:
     return lambda erp_type: erp_type in registry
 
 
-def _resolve_user_admin(settings: Settings) -> KeycloakAdminClient | None:
-    """None when Keycloak isn't configured, or its admin-api client secret isn't set — the
-    User Settings page degrades to "unavailable" rather than fail the whole container."""
-    if not settings.keycloak_issuer or not settings.keycloak_admin_client_secret:
+def _resolve_user_admin(settings: Settings, secrets: SecretStore) -> KeycloakAdminClient | None:
+    """None when Keycloak isn't configured, or its admin-api client secret isn't available —
+    the User Settings page degrades to "unavailable" rather than fail the whole container.
+    The secret is a fixed value baked into keycloak-realm-export.json (not independently
+    sensitive) - same Key Vault pattern as anthropic-api-key, env var as a local-dev override."""
+    if not settings.keycloak_issuer:
         return None
+    client_secret = settings.keycloak_admin_client_secret
+    if not client_secret:
+        try:
+            client_secret = secrets.get_secret("keycloak-admin-client-secret")
+        except SecretNotFound:
+            return None
     return KeycloakAdminClient(
         issuer=settings.keycloak_issuer,
         client_id=settings.keycloak_admin_client_id,
-        client_secret=settings.keycloak_admin_client_secret,
+        client_secret=client_secret,
     )
 
 
@@ -1355,5 +1363,5 @@ def _build_postgres_container(settings: Settings) -> Container:
         sample_request_suggestion=sample_request_suggestion,
         has_adapter=has_adapter,
         adapter_for=adapter_for,
-        user_admin=_resolve_user_admin(settings),
+        user_admin=_resolve_user_admin(settings, secrets),
     )

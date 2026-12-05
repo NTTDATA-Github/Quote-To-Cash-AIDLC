@@ -41,3 +41,9 @@ variable "anthropic_api_key" {
   sensitive = true
   default   = ""
 }
+
+variable "keycloak_admin_client_secret" {
+  type      = string
+  sensitive = true
+  default   = ""
+}

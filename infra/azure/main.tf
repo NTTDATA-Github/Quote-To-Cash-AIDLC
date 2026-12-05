@@ -79,17 +79,18 @@ module "iam" {
 }
 
 module "secrets" {
-  source              = "./modules/secrets"
-  prefix_alnum        = local.prefix_alnum
-  suffix              = local.suffix
-  resource_group_name = azurerm_resource_group.main.name
-  location            = azurerm_resource_group.main.location
-  tenant_id           = var.entra_tenant_id
-  odoo_secret_value   = var.odoo_secret_value
-  anthropic_api_key   = var.anthropic_api_key
-  api_principal_id    = module.iam.api_identity_principal_id
-  worker_principal_id = module.iam.worker_identity_principal_id
-  odoo_principal_id   = module.iam.odoo_identity_principal_id
+  source                       = "./modules/secrets"
+  prefix_alnum                 = local.prefix_alnum
+  suffix                       = local.suffix
+  resource_group_name          = azurerm_resource_group.main.name
+  location                     = azurerm_resource_group.main.location
+  tenant_id                    = var.entra_tenant_id
+  odoo_secret_value            = var.odoo_secret_value
+  anthropic_api_key            = var.anthropic_api_key
+  keycloak_admin_client_secret = var.keycloak_admin_client_secret
+  api_principal_id             = module.iam.api_identity_principal_id
+  worker_principal_id          = module.iam.worker_identity_principal_id
+  odoo_principal_id            = module.iam.odoo_identity_principal_id
 }
 
 module "compute" {

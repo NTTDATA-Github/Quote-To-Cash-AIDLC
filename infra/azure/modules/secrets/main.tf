@@ -94,3 +94,18 @@ resource "azurerm_key_vault_secret" "anthropic_api_key" {
 
   depends_on = [azurerm_key_vault_access_policy.terraform]
 }
+
+# Fixed value baked into keycloak-realm-export.json's o2c-admin-api client ("secret":
+# "admin-api-secret-change-me") - not independently sensitive, just the default so the
+# User Settings page works without a separate secret-generation step.
+resource "azurerm_key_vault_secret" "keycloak_admin_client_secret" {
+  name         = "keycloak-admin-client-secret"
+  key_vault_id = azurerm_key_vault.main.id
+  value        = var.keycloak_admin_client_secret != "" ? var.keycloak_admin_client_secret : "admin-api-secret-change-me"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+
+  depends_on = [azurerm_key_vault_access_policy.terraform]
+}

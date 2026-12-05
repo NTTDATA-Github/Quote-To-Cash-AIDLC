@@ -199,6 +199,13 @@ variable "keycloak_image" {
   default     = ""
 }
 
+variable "keycloak_admin_client_secret" {
+  description = "o2c-admin-api service account secret (User Settings page's Keycloak Admin API calls). Fixed value in keycloak-realm-export.json; default here matches it."
+  type        = string
+  sensitive   = true
+  default     = "admin-api-secret-change-me"
+}
+
 variable "keycloak_admin_password" {
   description = "Keycloak realm admin password. Empty = generate one. Supply via TF_VAR_keycloak_admin_password."
   type        = string
