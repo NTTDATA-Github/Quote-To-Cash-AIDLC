@@ -180,10 +180,12 @@ def test_fetch_order_reads_an_existing_orders_current_lines(
     mock_netsuite: tuple[str, MockNetSuiteState],
 ) -> None:
     """fetch_order (value reconciliation, ADR-0027) reads a known order's current lines."""
-    base_url, _ = mock_netsuite
+    base_url, state = mock_netsuite
     adapter = NetSuiteAdapter(timeout_seconds=5.0)
-    # 1001 / PO-10492 is seeded with ANVIL x2 @19.99 and SPRING x5 @4.50.
-    order = adapter.fetch_order(_target(base_url), "1001")
+    # PO-10492 is seeded with ANVIL x2 @19.99 and SPRING x5 @4.50.
+    seeded = state.find_by_external_id("PO-10492")
+    assert seeded is not None
+    order = adapter.fetch_order(_target(base_url), seeded.internal_id)
     assert order is not None
     by_key = {line.product_key: line for line in order.lines}
     assert by_key["ANVIL"].quantity == "2"

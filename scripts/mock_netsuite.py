@@ -77,7 +77,10 @@ class MockNetSuiteState:
     # field on the customer record, not something the integration controls.
     on_hold: set[str] = field(default_factory=set)
     transactions: dict[str, _Transaction] = field(default_factory=dict)
-    _seq: int = 1000
+    # Starts well above any id a pre-rename demo session could have used (ord_{erp_instance}_
+    # {this id} is stable, so a collision would resurrect a stale aggregate whose stored
+    # event still has the old pre-rename field name and fails to deserialize).
+    _seq: int = 90000
 
     def next_id(self) -> str:
         self._seq += 1
