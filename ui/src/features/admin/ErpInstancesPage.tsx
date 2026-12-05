@@ -368,7 +368,7 @@ export function ErpInstancesPage() {
   return (
     <>
       <PageHeader
-        title="erpInstances"
+        title="ERP instances"
         subtitle="Every ERP instance, known or brand new, lives here — credentials are stored encrypted and never shown again after saving."
       />
 
