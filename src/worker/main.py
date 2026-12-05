@@ -15,9 +15,9 @@ is no longer just provisioned-and-idle: a reseller-registered endpoint actually 
 called. `WebhookDispatchService` raises for redrive itself (mirroring `DeliveryHandler`),
 so this consumer needs no special handling beyond the same dedupe wrapper as the others.
 
-Not built: per-connection circuit breaker (plan item C mentions it; deferred — a
+Not built: per-erp_instance circuit breaker (plan item C mentions it; deferred — a
 transient ERP failure today just raises `DeliveryRetry`, which the Service Bus redelivery/
-backoff already turns into bounded retries. A breaker that trips PER CONNECTION and
+backoff already turns into bounded retries. A breaker that trips PER ERP_INSTANCE and
 short-circuits without hitting the ERP is real, separable follow-up work, not needed to
 get the async pipeline running end-to-end).
 """
@@ -39,7 +39,7 @@ from src.shared.messaging.azure import ServiceBusConsumerRunner, ServiceBusPubli
 from src.shared.persistence.engine import get_session_factory
 from src.shared.persistence.relay import OutboxRelay
 
-from .connection_lock import PostgresConnectionLock
+from .erp_instance_lock import PostgresErpInstanceLock
 from .relay_runner import RelayRunner
 from .scheduler import ReconcileScheduler
 
@@ -49,7 +49,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
 
     from src.shared.eventsourcing import StoredEvent
-    from src.shared.types import ConnectionId
+    from src.shared.types import ErpInstanceId
 
 log = logging.getLogger("worker")
 
@@ -108,16 +108,16 @@ def _dedupe(consumer: str, session_factory: sessionmaker[Session], handler):
 def _open_orders_provider(session_factory: sessionmaker[Session]):
     placeholders = ", ".join(f"'{s}'" for s in _TERMINAL_STATES)
 
-    def provider(connection_id: ConnectionId) -> list[str]:
+    def provider(erp_instance_id: ErpInstanceId) -> list[str]:
         session = session_factory()
         try:
             rows = session.execute(
                 text(
                     f"SELECT erp_order_id FROM orders "
-                    f"WHERE owning_connection_id = :cid AND erp_order_id IS NOT NULL "
+                    f"WHERE owning_erp_instance_id = :cid AND erp_order_id IS NOT NULL "
                     f"AND state NOT IN ({placeholders})"
                 ),
-                {"cid": str(connection_id)},
+                {"cid": str(erp_instance_id)},
             ).all()
         finally:
             session.close()
@@ -199,12 +199,12 @@ def main() -> None:  # pragma: no cover - process entrypoint
     if "reconcile" in roles:
         scheduler = ReconcileScheduler(
             container.reconcile_sweeper,
-            connections_provider=lambda: [
-                c.connection_id for c in container.connections.list_active()
+            erp_instances_provider=lambda: [
+                c.erp_instance_id for c in container.erp_instances.list_active()
             ],
             open_orders_provider=_open_orders_provider(session_factory),
             interval_seconds=settings.reconcile_interval_seconds,
-            lock=PostgresConnectionLock(session_factory),
+            lock=PostgresErpInstanceLock(session_factory),
         )
         threads.append(
             threading.Thread(target=scheduler.run_forever, name="reconcile-scheduler", daemon=True)

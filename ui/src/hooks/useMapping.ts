@@ -6,7 +6,7 @@ import {
   APPROVE_MAPPING_MUTATION,
   CANONICAL_ORDER_SCHEMA_QUERY,
   CANONICAL_SCHEMAS_QUERY,
-  MAPPABLE_CONNECTIONS_QUERY,
+  MAPPABLE_ERP_INSTANCES_QUERY,
   MAPPING_JOBS_QUERY,
   MAPPING_JOB_QUERY,
   PROBE_ERP_SAMPLES_MUTATION,
@@ -16,7 +16,7 @@ import {
   SUGGEST_SAMPLE_REQUESTS_MUTATION,
   type AdapterRun,
   type CanonicalSchema,
-  type MappableConnection,
+  type MappableErpInstance,
   type MappingJob,
   type ProbeSample,
   type SampleRequestInput,
@@ -85,17 +85,17 @@ export function useRegisterCanonicalSchema() {
   });
 }
 
-export function useMappableConnections() {
+export function useMappableErpInstances() {
   const { idToken, isAuthenticated } = useAuth();
   return useQuery({
-    queryKey: ["mappableConnections"],
+    queryKey: ["mappableErpInstances"],
     queryFn: () =>
-      graphqlRequest<{ mappableConnections: MappableConnection[] }>(
+      graphqlRequest<{ mappableErpInstances: MappableErpInstance[] }>(
         "operator",
-        MAPPABLE_CONNECTIONS_QUERY,
+        MAPPABLE_ERP_INSTANCES_QUERY,
         {},
         idToken,
-      ).then((d) => d.mappableConnections),
+      ).then((d) => d.mappableErpInstances),
     enabled: isAuthenticated,
   });
 }
@@ -106,7 +106,7 @@ export function useSubmitMapping() {
   const { notify } = useToast();
   return useMutation({
     mutationFn: (input: {
-      connectionId: string;
+      erpInstanceId: string;
       sampleFiles: SampleFile[];
       schemaName?: string | null;
       canonicalFieldsCsv?: string | null;
@@ -119,7 +119,7 @@ export function useSubmitMapping() {
       ).then((d) => d.submitMapping),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["mappingJobs"] });
-      queryClient.invalidateQueries({ queryKey: ["mappableConnections"] });
+      queryClient.invalidateQueries({ queryKey: ["mappableErpInstances"] });
     },
     onError: (err) => notify((err as Error).message, "danger"),
   });
@@ -129,7 +129,7 @@ export function useProbeErpSamples() {
   const { idToken } = useAuth();
   const { notify } = useToast();
   return useMutation({
-    mutationFn: (input: { connectionId: string; requests: SampleRequestInput[] }) =>
+    mutationFn: (input: { erpInstanceId: string; requests: SampleRequestInput[] }) =>
       graphqlRequest<{ probeErpSamples: ProbeSample[] }, typeof input>(
         "operator",
         PROBE_ERP_SAMPLES_MUTATION,
@@ -145,7 +145,7 @@ export function useSuggestSampleRequests() {
   const { notify } = useToast();
   return useMutation({
     mutationFn: (input: {
-      connectionId: string;
+      erpInstanceId: string;
       schemaName?: string | null;
       canonicalFieldsCsv?: string | null;
     }) =>
@@ -165,7 +165,7 @@ export function useSubmitMappingFromProbe() {
   const { notify } = useToast();
   return useMutation({
     mutationFn: (input: {
-      connectionId: string;
+      erpInstanceId: string;
       requests: SampleRequestInput[];
       schemaName?: string | null;
       canonicalFieldsCsv?: string | null;
@@ -178,7 +178,7 @@ export function useSubmitMappingFromProbe() {
       ).then((d) => d.submitMappingFromProbe),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["mappingJobs"] });
-      queryClient.invalidateQueries({ queryKey: ["mappableConnections"] });
+      queryClient.invalidateQueries({ queryKey: ["mappableErpInstances"] });
     },
     onError: (err) => notify((err as Error).message, "danger"),
   });

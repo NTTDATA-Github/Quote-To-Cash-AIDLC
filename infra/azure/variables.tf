@@ -170,7 +170,7 @@ variable "erp_adapter_mode" {
 }
 
 variable "reconcile_interval_seconds" {
-  description = "How often the worker's ReconcileSweeper re-polls every active ERP connection (settings.py default: 900)."
+  description = "How often the worker's ReconcileSweeper re-polls every active ERP instance (settings.py default: 900)."
   type        = number
   default     = 900
 }
@@ -238,14 +238,14 @@ variable "mcp_auth_token" {
   default     = ""
 }
 
-variable "netsuite_connection_id" {
-  description = "connectionId registerConnection returned for the NetSuite ERP connection (scripts/setup_erp_flow.py) — generated at runtime, so Terraform can't derive it. Empty skips configuring the mock's outbound webhook URL. Update this and re-apply whenever the connection is re-registered."
+variable "netsuite_erp_instance_id" {
+  description = "erpInstanceId registerErpInstance returned for the NetSuite ERP instance (scripts/setup_erp_flow.py) — generated at runtime, so Terraform can't derive it. Empty skips configuring the mock's outbound webhook URL. Update this and re-apply whenever the instance is re-registered."
   type        = string
   default     = ""
 }
 
 variable "netsuite_webhook_secret" {
-  description = "Must equal the value stored at that connection's webhook_secret_ref in Key Vault (modules/mocks/variables.tf default: 'ns-webhook-demo', matching mock_netsuite.py's own built-in default)."
+  description = "Must equal the value stored at that instance's webhook_secret_ref in Key Vault (modules/mocks/variables.tf default: 'ns-webhook-demo', matching mock_netsuite.py's own built-in default)."
   type        = string
   sensitive   = true
   default     = "ns-webhook-demo"

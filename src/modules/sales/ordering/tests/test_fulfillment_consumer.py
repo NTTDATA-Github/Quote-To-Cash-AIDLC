@@ -30,7 +30,7 @@ def _confirmed_order() -> tuple[EventSourcedRepository[Order], str]:
                 product_key="ANVIL", quantity=Decimal(10), unit_of_measure="EA", line_id="l_a"
             )
         ],
-        routed_to_connection_id="conn_1",
+        routed_to_erp_instance_id="conn_1",
     )
     order.validate()
     order.accept()

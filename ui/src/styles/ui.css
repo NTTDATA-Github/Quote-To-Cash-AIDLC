@@ -194,7 +194,7 @@ textarea.input { height: auto; padding: var(--space-2) var(--space-3); }
 .wizard-steps li.is-active .wizard-steps__dot { border-color: var(--brand); color: var(--brand); }
 .wizard-steps li.is-done .wizard-steps__dot { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
 
-/* A grid of selectable cards — picking a connection/provider, not filling a <select>. */
+/* A grid of selectable cards — picking an ERP instance/provider, not filling a <select>. */
 .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-3); }
 .pickcard {
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left;
@@ -215,17 +215,17 @@ textarea.input { height: auto; padding: var(--space-2) var(--space-3); }
 .empty-card svg { color: var(--brand); }
 .empty-card p { margin: 0; }
 
-.connection-card {
+.erp-instance-card {
   display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4);
   background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
 }
-.connection-card__head { display: flex; align-items: center; gap: var(--space-2); color: var(--brand); }
-.connection-card__mark svg { width: 20px; height: 20px; }
-.connection-card__label { font: 600 14px/20px var(--font-sans); color: var(--ink); }
-.connection-card__meta { color: var(--ink-muted); font-size: 12px; }
-.connection-card__badges { display: flex; gap: var(--space-2); flex-wrap: wrap; }
-.connection-card__url { color: var(--ink-muted); font-size: 12px; overflow-wrap: anywhere; }
+.erp-instance-card__head { display: flex; align-items: center; gap: var(--space-2); color: var(--brand); }
+.erp-instance-card__mark svg { width: 20px; height: 20px; }
+.erp-instance-card__label { font: 600 14px/20px var(--font-sans); color: var(--ink); }
+.erp-instance-card__meta { color: var(--ink-muted); font-size: 12px; }
+.erp-instance-card__badges { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.erp-instance-card__url { color: var(--ink-muted); font-size: 12px; overflow-wrap: anywhere; }
 
 /* Two stacked bits in one table cell (label over URL, actions over a test result). */
 .rule { border: none; border-top: 1px solid var(--line); margin: var(--space-2) 0; }

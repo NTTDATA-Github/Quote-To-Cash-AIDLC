@@ -7,7 +7,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import TYPE_CHECKING, Protocol
 
-from src.shared.types import ConnectionId, OrderId
+from src.shared.types import ErpInstanceId, OrderId
 
 from ..domain.calculations import line_total
 from ..domain.models import OrderLine, OrderState
@@ -20,9 +20,11 @@ if TYPE_CHECKING:
 
 
 class LocatorSink(Protocol):
-    """Reverse-routing sink: remember which order an (ERP connection, erp order id) maps to."""
+    """Reverse-routing sink: remember which order an (ERP instance, erp order id) maps to."""
 
-    def record(self, connection_id: ConnectionId, erp_order_id: str, order_id: OrderId) -> None: ...
+    def record(
+        self, erp_instance_id: ErpInstanceId, erp_order_id: str, order_id: OrderId
+    ) -> None: ...
 
 
 _STATE_EVENTS: dict[str, OrderState] = {
@@ -61,8 +63,8 @@ class OrderProjector:
                     quote_id=str(payload.get("quote_id", "")),
                 ),
             )
-            self._store.set_owning_connection(
-                order_id, str(payload.get("routed_to_connection_id", ""))
+            self._store.set_owning_erp_instance(
+                order_id, str(payload.get("routed_to_erp_instance_id", ""))
             )
             self._store.set_state(order_id, OrderState.SUBMITTED, at)
             return
@@ -80,22 +82,28 @@ class OrderProjector:
                     quote_id="",
                 ),
             )
-            connection_id = str(payload.get("routed_to_connection_id", ""))
-            self._store.set_owning_connection(order_id, connection_id)
+            erp_instance_id = str(payload.get("routed_to_erp_instance_id", ""))
+            self._store.set_owning_erp_instance(order_id, erp_instance_id)
             erp_order_id = str(payload["erp_order_id"])
             self._store.set_erp_order_id(order_id, erp_order_id)
             self._store.set_state(order_id, OrderState.SENT_TO_ERP, at)
-            if self._locator is not None and connection_id:
-                self._locator.record(ConnectionId(connection_id), erp_order_id, OrderId(order_id))
+            if self._locator is not None and erp_instance_id:
+                self._locator.record(
+                    ErpInstanceId(erp_instance_id), erp_order_id, OrderId(order_id)
+                )
             return
 
         if event.event_type == "OrderSentToErp":
             erp_order_id = str(payload["erp_order_id"])
             self._store.set_erp_order_id(order_id, erp_order_id)
             operator = self._store.get_operator_view(order_id)
-            if self._locator is not None and operator is not None and operator.owning_connection_id:
+            if (
+                self._locator is not None
+                and operator is not None
+                and operator.owning_erp_instance_id
+            ):
                 self._locator.record(
-                    ConnectionId(operator.owning_connection_id), erp_order_id, OrderId(order_id)
+                    ErpInstanceId(operator.owning_erp_instance_id), erp_order_id, OrderId(order_id)
                 )
 
         if event.event_type == "OrderLineFulfilled":

@@ -12,10 +12,10 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from src.shared.types import TenantId
 
-    from .models import TenantConnectionBinding
+    from .models import TenantErpInstanceBinding
 
 
-def resolve_tenant_for_customer(binding: TenantConnectionBinding | None) -> TenantId | None:
+def resolve_tenant_for_customer(binding: TenantErpInstanceBinding | None) -> TenantId | None:
     """Return the owning tenant only if a VERIFIED binding exists."""
     if binding is None or not binding.is_verified:
         return None
@@ -23,5 +23,5 @@ def resolve_tenant_for_customer(binding: TenantConnectionBinding | None) -> Tena
 
 
 def is_item_visible_to_tenant(has_verified_binding: bool) -> bool:
-    """An item from a connection is visible to a reseller only if they are bound to it."""
+    """An item from a erp_instance is visible to a reseller only if they are bound to it."""
     return has_verified_binding

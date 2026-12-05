@@ -27,7 +27,7 @@ _TRANSIENT_HINTS: tuple[str, ...] = (
     "timed out",
     "unavailable",
     "temporarily",
-    "connection reset",
+    "erp_instance reset",
     "503",
     "too many requests",
     "429",

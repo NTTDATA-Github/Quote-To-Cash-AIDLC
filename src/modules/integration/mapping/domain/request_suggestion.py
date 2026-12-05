@@ -42,7 +42,7 @@ small SAMPLE of one kind of record (e.g. orders, customers, products) likely to 
 contain some of those fields.
 
 Rules:
-- `base_url` and `instance_label` identify the actual host. If you know that host's \
+- `base_url` and `label` identify the actual host. If you know that host's \
 real API, use its real relative paths, including any prefix such as "/api/v1". \
 A generic "/orders" is only for a host you do not recognize. \
 Never invent order, shipment, or invoice paths for a catalog API that only has \
@@ -52,20 +52,18 @@ products, categories, or users.
 - One call per distinct kind of record. 2-5 calls total, never more.
 - `method` is "GET" unless that platform's real API genuinely requires something else \
 for a read-only sample query.
-- `path` is relative — never include a scheme or hostname, the connection's own \
+- `path` is relative — never include a scheme or hostname, the erp_instance's own \
 base_url is used for that.
 - Reply with ONLY a JSON array, no prose, no markdown fences. Each element:
   {"label": str, "method": "GET"|"POST", "path": str}
 """
 
 
-def build_user_prompt(
-    erp_type: str, instance_label: str, base_url: str, canonical_fields_csv: str
-) -> str:
+def build_user_prompt(erp_type: str, label: str, base_url: str, canonical_fields_csv: str) -> str:
     return json.dumps(
         {
             "erp_type": erp_type,
-            "instance_label": instance_label,
+            "label": label,
             "base_url": base_url,
             "canonical_fields_csv": canonical_fields_csv,
         }

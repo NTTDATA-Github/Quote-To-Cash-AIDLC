@@ -6,13 +6,13 @@ import { Drawer } from "../../components/Drawer";
 import { InfoTag } from "../../components/InfoTag";
 import { PageHeader } from "../../components/PageHeader";
 import {
-  useConnections,
+  useErpInstances,
   useCreateSubsidiary,
   useErpRoute,
   useSubsidiaries,
   useSetErpRoute,
 } from "../../hooks/useAdmin";
-import type { Connection, Subsidiary } from "../../api/queries/admin";
+import type { ErpInstance, Subsidiary } from "../../api/queries/admin";
 import { safeErrorMessage } from "../../lib/errorMessage";
 
 function ColumnHeader({ label, help }: { label: string; help: string }) {
@@ -24,20 +24,20 @@ function ColumnHeader({ label, help }: { label: string; help: string }) {
   );
 }
 
-function ConnectionCell({ subsidiary, connections }: { subsidiary: Subsidiary; connections: Connection[] }) {
+function ErpInstanceCell({ subsidiary, erpInstances }: { subsidiary: Subsidiary; erpInstances: ErpInstance[] }) {
   const { data: route, isLoading } = useErpRoute(subsidiary.subsidiaryId);
   const setRoute = useSetErpRoute();
-  const [connectionDraft, setConnectionDraft] = useState<string | null>(null);
-  const connectionId = connectionDraft ?? route?.connectionId ?? "";
+  const [erpInstanceDraft, setErpInstanceDraft] = useState<string | null>(null);
+  const erpInstanceId = erpInstanceDraft ?? route?.erpInstanceId ?? "";
   const companyId = route?.erpCompanyId ?? "";
 
   if (isLoading) return <span className="muted">Loading…</span>;
 
-  async function save(nextConnection: string, nextCompany: string) {
-    if (!nextConnection) return;
+  async function save(nextErpInstance: string, nextCompany: string) {
+    if (!nextErpInstance) return;
     await setRoute.mutateAsync({
       subsidiaryId: subsidiary.subsidiaryId,
-      connectionId: nextConnection,
+      erpInstanceId: nextErpInstance,
       erpCompanyId: nextCompany.trim(),
     });
   }
@@ -45,20 +45,20 @@ function ConnectionCell({ subsidiary, connections }: { subsidiary: Subsidiary; c
   return (
     <select
       className="input"
-      aria-label="ERP connection"
-      value={connectionId}
+      aria-label="ERP instance"
+      value={erpInstanceId}
       onChange={(e) => {
         const next = e.target.value;
         if (!next) return;
-        setConnectionDraft(next);
+        setErpInstanceDraft(next);
         void save(next, companyId);
       }}
       disabled={setRoute.isPending}
     >
       <option value="">Not chosen yet</option>
-      {connections.map((c) => (
-        <option key={c.connectionId} value={c.connectionId}>
-          {c.instanceLabel}
+      {erpInstances.map((c) => (
+        <option key={c.erpInstanceId} value={c.erpInstanceId}>
+          {c.label}
         </option>
       ))}
     </select>
@@ -69,7 +69,7 @@ function CompanyNumberCell({ subsidiary }: { subsidiary: Subsidiary }) {
   const { data: route, isLoading } = useErpRoute(subsidiary.subsidiaryId);
   const setRoute = useSetErpRoute();
   const [companyDraft, setCompanyDraft] = useState<string | null>(null);
-  const connectionId = route?.connectionId ?? "";
+  const erpInstanceId = route?.erpInstanceId ?? "";
   const companyId = companyDraft ?? route?.erpCompanyId ?? "";
 
   if (isLoading) return <span className="muted">Loading…</span>;
@@ -82,21 +82,21 @@ function CompanyNumberCell({ subsidiary }: { subsidiary: Subsidiary }) {
       aria-label="ERP company number"
       onChange={(e) => setCompanyDraft(e.target.value)}
       onBlur={() => {
-        if (!connectionId) return;
+        if (!erpInstanceId) return;
         void setRoute.mutateAsync({
           subsidiaryId: subsidiary.subsidiaryId,
-          connectionId,
+          erpInstanceId,
           erpCompanyId: companyId.trim(),
         });
       }}
-      disabled={setRoute.isPending || !connectionId}
+      disabled={setRoute.isPending || !erpInstanceId}
     />
   );
 }
 
 export function SubsidiariesPage() {
   const { data: subsidiaries, isLoading, error } = useSubsidiaries();
-  const { data: connections } = useConnections();
+  const { data: erpInstances } = useErpInstances();
   const createSubsidiary = useCreateSubsidiary();
   const EMPTY = { name: "", country: "", language: "" };
   const [form, setForm] = useState(EMPTY);
@@ -133,14 +133,14 @@ export function SubsidiariesPage() {
       sortValue: (c) => c.language,
     },
     {
-      key: "connection",
+      key: "erpInstance",
       header: (
         <ColumnHeader
-          label="ERP connection"
-          help="Add the login first on ERP connections, then select it here. One connection belongs to one subsidiary."
+          label="ERP instance"
+          help="Add the login first on ERP instances, then select it here. One ERP instance belongs to one subsidiary."
         />
       ),
-      render: (c) => <ConnectionCell subsidiary={c} connections={connections ?? []} />,
+      render: (c) => <ErpInstanceCell subsidiary={c} erpInstances={erpInstances ?? []} />,
     },
     {
       key: "company",
@@ -165,7 +165,7 @@ export function SubsidiariesPage() {
     <>
       <PageHeader
         title="Subsidiaries"
-        subtitle="Each row is one subsidiary. Add the login on ERP connections first, then select it in ERP connection."
+        subtitle="Each row is one subsidiary. Add the login on ERP instances first, then select it here."
       />
       <Drawer open={showForm} onClose={() => setShowForm(false)} title="Add subsidiary">
         <form className="stack" onSubmit={handleSubmit}>

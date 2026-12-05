@@ -10,7 +10,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { StatusBadge } from "../../components/StatusBadge";
 import {
   useBindings,
-  useConnections,
+  useErpInstances,
   useCreateBinding,
   useIssueQuote,
   usePauseWebhookEndpoint,
@@ -30,7 +30,7 @@ import { statusLabel } from "../../lib/statusLabel";
 
 const STATUS_FILTERS = ["all", "TO_VERIFY", "VERIFIED", "REMOVED"] as const;
 const STATUS_OPTIONS = STATUS_FILTERS.map((s) => ({ value: s, label: s === "all" ? "All" : statusLabel(s) }));
-const EMPTY_RESELLER = { tenantId: "", connectionId: "", erpCustomerId: "", name: "" };
+const EMPTY_RESELLER = { tenantId: "", erpInstanceId: "", erpCustomerId: "", name: "" };
 // How we authenticate to a reseller's webhook URL. The secret is sent as the header value
 // (API key), the bearer token, or the password (basic). NONE sends no credential at all.
 const WEBHOOK_AUTH_OPTIONS = [
@@ -71,7 +71,7 @@ const EMPTY_QUOTE = {
 
 export function TenantsPage() {
   const { data: bindings, isLoading, error } = useBindings();
-  const { data: connections } = useConnections();
+  const { data: erpInstances } = useErpInstances();
   const { data: resellers } = useResellers();
   const { data: subsidiaries } = useSubsidiaries();
   const { data: quotes } = useQuotes();
@@ -94,12 +94,12 @@ export function TenantsPage() {
 
   const resellerNameById = new Map((resellers ?? []).map((r) => [r.tenantId, r.name]));
   const webhookUrlsById = new Map((resellers ?? []).map((r) => [r.tenantId, r.webhookUrls.join(", ")]));
-  const connectionLabelById = new Map((connections ?? []).map((c) => [c.connectionId, c.instanceLabel]));
+  const labelById = new Map((erpInstances ?? []).map((c) => [c.erpInstanceId, c.label]));
 
   const rows = (bindings ?? [])
     .filter((b) => status === "all" || b.status === status)
     .filter((b) =>
-      [b.tenantId, resellerNameById.get(b.tenantId) ?? "", b.connectionId, b.erpCustomerId].join(" ").toLowerCase().includes(search.toLowerCase()),
+      [b.tenantId, resellerNameById.get(b.tenantId) ?? "", b.erpInstanceId, b.erpCustomerId].join(" ").toLowerCase().includes(search.toLowerCase()),
     );
 
   const columns: Column<Binding>[] = [
@@ -111,10 +111,10 @@ export function TenantsPage() {
     },
     { key: "tenantId", header: "Reseller ID", render: (b) => <span className="id">{b.tenantId}</span>, sortValue: (b) => b.tenantId },
     {
-      key: "connection",
-      header: "Connection",
-      render: (b) => connectionLabelById.get(b.connectionId) ?? b.connectionId,
-      sortValue: (b) => connectionLabelById.get(b.connectionId) ?? b.connectionId,
+      key: "erpInstance",
+      header: "ERP instance",
+      render: (b) => labelById.get(b.erpInstanceId) ?? b.erpInstanceId,
+      sortValue: (b) => labelById.get(b.erpInstanceId) ?? b.erpInstanceId,
     },
     {
       key: "webhook",
@@ -300,7 +300,7 @@ export function TenantsPage() {
     <>
       <PageHeader
         title="Resellers"
-        subtitle="Each reseller has a customer link into every ERP connection it buys from."
+        subtitle="Each reseller has a customer link into every ERP instance it buys from."
       />
 
       <div className="toolbar">
@@ -309,7 +309,7 @@ export function TenantsPage() {
           <input
             className="input"
             type="search"
-            placeholder="Search by reseller, connection, or ERP customer id"
+            placeholder="Search by reseller, ERP instance, or ERP customer id"
             style={{ width: 300 }}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -347,19 +347,19 @@ export function TenantsPage() {
                 <input className="input" id="tenantId" value={form.tenantId} onChange={(e) => setForm({ ...form, tenantId: e.target.value })} required />
               </div>
               <div className="field">
-                <label htmlFor="connectionId">Connection</label>
-                <select className="input" id="connectionId" value={form.connectionId} onChange={(e) => setForm({ ...form, connectionId: e.target.value })} required>
-                  <option value="">Select a connection</option>
-                  {(connections ?? []).map((c) => (
-                    <option key={c.connectionId} value={c.connectionId}>
-                      {c.instanceLabel} ({c.connectionId})
+                <label htmlFor="erpInstanceId">ERP instance</label>
+                <select className="input" id="erpInstanceId" value={form.erpInstanceId} onChange={(e) => setForm({ ...form, erpInstanceId: e.target.value })} required>
+                  <option value="">Select an ERP instance</option>
+                  {(erpInstances ?? []).map((c) => (
+                    <option key={c.erpInstanceId} value={c.erpInstanceId}>
+                      {c.label} ({c.erpInstanceId})
                     </option>
                   ))}
                 </select>
               </div>
               <div className="field">
                 <label htmlFor="erpCustomerId">
-                  ERP customer ID <InfoTag text="The reseller's customer record ID inside this ERP connection — operator-only, never shown to the reseller." />
+                  ERP customer ID <InfoTag text="The reseller's customer record ID inside this ERP instance — operator-only, never shown to the reseller." />
                 </label>
                 <input
                   className="input"

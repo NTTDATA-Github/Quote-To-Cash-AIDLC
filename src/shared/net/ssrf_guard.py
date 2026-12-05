@@ -1,10 +1,10 @@
 """Blocks outbound HTTP calls to non-public network addresses.
 
 Needed anywhere the backend dials a URL an operator supplies at request time — today,
-the ERP-onboarding probe (`GenericErpProbe`). Without this, "test my ERP connection" is an
+the ERP-onboarding probe (`GenericErpProbe`). Without this, "test my ERP erp_instance" is an
 SSRF primitive against the platform's own network: a cloud metadata endpoint
-(`169.254.169.254`), a VPC-internal service, or `localhost` itself. `ErpConnection.base_url`
-(a real, already-vetted connection) is a separate, narrower trust boundary — this guard is
+(`169.254.169.254`), a VPC-internal service, or `localhost` itself. `ErpInstance.base_url`
+(a real, already-vetted erp_instance) is a separate, narrower trust boundary — this guard is
 specifically for calls made on the strength of input nobody has reviewed yet.
 """
 

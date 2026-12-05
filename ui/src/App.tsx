@@ -36,7 +36,7 @@ export const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
   {
     label: "Settings",
     items: [
-      { to: "/admin/connections", label: "ERP connections", icon: Plug, roles: ["INTEGRATION"] },
+      { to: "/admin/instances", label: "ERP instances", icon: Plug, roles: ["INTEGRATION"] },
       { to: "/admin/subsidiaries", label: "Subsidiaries", icon: Building2, roles: ["INTEGRATION"] },
       { to: "/admin/tenants", label: "Resellers", icon: Users, roles: ["INTEGRATION"] },
     ],

@@ -21,23 +21,23 @@ type Step = { icon: LucideIcon; title: string; body: string };
 const STEPS: Step[] = [
   {
     icon: Plug,
-    title: "1. ERP connections",
-    body: "Start here. Register each ERP instance you pull orders from or push them to — credentials are stored encrypted and never shown again after saving. A connection works immediately if its ERP already has an adapter (Odoo, NetSuite); onboarding a brand-new ERP type is an engineering task, not a self-service step.",
+    title: "1. ERP instances",
+    body: "Start here. Register each ERP instance you pull orders from or push them to — credentials are stored encrypted and never shown again after saving. An ERP instance works immediately if its ERP already has an adapter (Odoo, NetSuite); onboarding a brand-new ERP type is an engineering task, not a self-service step.",
   },
   {
     icon: Building2,
     title: "2. Subsidiaries",
-    body: "Each row is one subsidiary. Once its ERP connection exists, route the subsidiary to it here — this is what decides which ERP a reseller's order actually lands in.",
+    body: "Each row is one subsidiary. Once its ERP instance exists, route the subsidiary to it here — this is what decides which ERP a reseller's order actually lands in.",
   },
   {
     icon: Users,
     title: "3. Resellers",
-    body: "Each reseller has a customer link into every ERP connection it buys from. This is where you manage that roster and the bindings behind it.",
+    body: "Each reseller has a customer link into every ERP instance it buys from. This is where you manage that roster and the bindings behind it.",
   },
   {
     icon: ShoppingCart,
     title: "4. Orders",
-    body: "Every order across every reseller, once connections and routing are set up. Open one to see its full lifecycle: fulfillment, delivery, and invoice status.",
+    body: "Every order across every reseller, once ERP instances and routing are set up. Open one to see its full lifecycle: fulfillment, delivery, and invoice status.",
   },
   {
     icon: Bell,
@@ -78,7 +78,7 @@ export function ProductTour({ open, onClose }: { open: boolean; onClose: () => v
       <Modal open={open} onClose={close} title="Welcome — want a quick tour?" width={440}>
         <p className="tour__prompt">
           It walks through everything an operator sets up here, in the order you'd actually do
-          it: ERP connections first, then mapping, routing, and where orders end up. Takes about
+          it: ERP instances first, then mapping, routing, and where orders end up. Takes about
           a minute.
         </p>
         <div className="modal__foot" style={{ padding: 0, border: "none", marginTop: "var(--space-5)" }}>

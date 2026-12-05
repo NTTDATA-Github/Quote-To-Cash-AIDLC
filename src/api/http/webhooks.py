@@ -1,15 +1,15 @@
 """Inbound ERP webhook HTTP routes — the transport in front of webhooks_inbound.
 
 Two routes, two auth schemes (target-architecture.md 5a, infrastructure-design.md):
-- `POST /erp/webhook/{connection_id}` — HMAC signature in the `x-erp-signature` header,
+- `POST /erp/webhook/{erp_instance_id}` — HMAC signature in the `x-erp-signature` header,
   for any ERP that can compute one over the raw body (ERPNext's native webhooks can;
   ERPNext isn't currently a registered adapter — see `ErpType` — but this route doesn't
   care, it just needs `erp_type` in the payload to match a registered status mapper).
-- `POST /erp/webhook/{connection_id}/{webhook_secret}` — shared-secret-in-path. Odoo
+- `POST /erp/webhook/{erp_instance_id}/{webhook_secret}` — shared-secret-in-path. Odoo
   Automation Rules can only POST to a URL; they can't set custom headers or sign a body.
   The secret itself IS the URL segment, verified with a constant-time comparison against
-  the connection's `webhook_secret_ref` (never the ERP login secret — see
-  `ErpConnection.webhook_secret_ref`). This trades a weaker channel (the secret ends up
+  the erp_instance's `webhook_secret_ref` (never the ERP login secret — see
+  `ErpInstance.webhook_secret_ref`). This trades a weaker channel (the secret ends up
   in the Odoo Automation Rule config and in any access logs) for the only integration
   point Odoo Community actually offers; that's why it's a separate secret from the ERP
   login credential, and why the reconcile sweeper (item C) exists as a safety net
@@ -31,7 +31,7 @@ from src.modules.integration.webhooks_inbound.application.ingress import (
     IngressOutcome,
     WebhookAuthMode,
 )
-from src.shared.types import ConnectionId
+from src.shared.types import ErpInstanceId
 
 router = APIRouter()
 
@@ -68,14 +68,14 @@ async def _dispatch(request: Request, webhook: InboundWebhook) -> Response:
     )
 
 
-@router.post("/erp/webhook/{connection_id}")
-async def erp_webhook_hmac(connection_id: str, request: Request) -> Response:
+@router.post("/erp/webhook/{erp_instance_id}")
+async def erp_webhook_hmac(erp_instance_id: str, request: Request) -> Response:
     """Any ERP that can sign a webhook body: HMAC over the raw body. `erp_type` in the
     payload selects the status mapper (see `STATUS_MAPPERS`); no default is assumed."""
     raw = await request.body()
     body = _parse_body(raw)
     webhook = InboundWebhook(
-        connection_id=ConnectionId(connection_id),
+        erp_instance_id=ErpInstanceId(erp_instance_id),
         erp_type=str(body.get("erp_type", "")),
         erp_order_id=str(body.get("erp_order_id") or body.get("name") or ""),
         native_fields=_native_fields(body),
@@ -87,15 +87,15 @@ async def erp_webhook_hmac(connection_id: str, request: Request) -> Response:
     return await _dispatch(request, webhook)
 
 
-@router.post("/erp/webhook/{connection_id}/{webhook_secret}")
+@router.post("/erp/webhook/{erp_instance_id}/{webhook_secret}")
 async def erp_webhook_shared_secret(
-    connection_id: str, webhook_secret: str, request: Request
+    erp_instance_id: str, webhook_secret: str, request: Request
 ) -> Response:
     """Odoo: the secret is the URL segment itself, not a header — see module docstring."""
     raw = await request.body()
     body = _parse_body(raw)
     webhook = InboundWebhook(
-        connection_id=ConnectionId(connection_id),
+        erp_instance_id=ErpInstanceId(erp_instance_id),
         erp_type=str(body.get("erp_type", "ODOO")),
         erp_order_id=str(body.get("erp_order_id") or body.get("name") or ""),
         native_fields=_native_fields(body),

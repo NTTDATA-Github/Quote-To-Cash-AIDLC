@@ -1,4 +1,4 @@
-"""Postgres-backed connection repository — the `ConnectionRepository` port on `erp_connections`."""
+"""Postgres-backed erp_instance repository — the `ErpInstanceRepository` port on `erp_instances`."""
 
 from __future__ import annotations
 
@@ -8,9 +8,9 @@ from sqlalchemy import Column, MetaData, String, Table, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from src.shared.types import ConnectionId
+from src.shared.types import ErpInstanceId
 
-from ..domain.models import ConnectionStatus, ErpConnection
+from ..domain.models import ErpInstance, ErpInstanceStatus
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Row
@@ -18,12 +18,12 @@ if TYPE_CHECKING:
 
 _metadata = MetaData()
 
-erp_connections_table = Table(
-    "erp_connections",
+erp_instances_table = Table(
+    "erp_instances",
     _metadata,
-    Column("connection_id", String, primary_key=True),
+    Column("erp_instance_id", String, primary_key=True),
     Column("erp_type", String, nullable=False),
-    Column("instance_label", String, nullable=False),
+    Column("label", String, nullable=False),
     Column("base_url", String, nullable=False),
     Column("credentials", JSONB, nullable=False, server_default="{}"),
     Column("secret_ref", String, nullable=False),
@@ -33,42 +33,42 @@ erp_connections_table = Table(
 )
 
 
-def _to_model(row: Row) -> ErpConnection:
-    return ErpConnection(
-        connection_id=ConnectionId(row.connection_id),
+def _to_model(row: Row) -> ErpInstance:
+    return ErpInstance(
+        erp_instance_id=ErpInstanceId(row.erp_instance_id),
         erp_type=row.erp_type,
-        instance_label=row.instance_label,
+        label=row.label,
         base_url=row.base_url,
         credentials=dict(row.credentials or {}),
         secret_ref=row.secret_ref,
-        status=ConnectionStatus(row.status),
+        status=ErpInstanceStatus(row.status),
         webhook_secret_ref=row.webhook_secret_ref,
         auth_type=row.auth_type,
     )
 
 
-class PostgresConnectionRepository:
-    """`ConnectionRepository` on `erp_connections`. `add` upserts by `connection_id`."""
+class PostgresErpInstanceRepository:
+    """`ErpInstanceRepository` on `erp_instances`. `add` upserts by `erp_instance_id`."""
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
 
-    def add(self, connection: ErpConnection) -> None:
+    def add(self, erp_instance: ErpInstance) -> None:
         values = {
-            "connection_id": str(connection.connection_id),
-            "erp_type": connection.erp_type,
-            "instance_label": connection.instance_label,
-            "base_url": connection.base_url,
-            "credentials": dict(connection.credentials),
-            "secret_ref": connection.secret_ref,
-            "status": connection.status.value,
-            "webhook_secret_ref": connection.webhook_secret_ref,
-            "auth_type": connection.auth_type,
+            "erp_instance_id": str(erp_instance.erp_instance_id),
+            "erp_type": erp_instance.erp_type,
+            "label": erp_instance.label,
+            "base_url": erp_instance.base_url,
+            "credentials": dict(erp_instance.credentials),
+            "secret_ref": erp_instance.secret_ref,
+            "status": erp_instance.status.value,
+            "webhook_secret_ref": erp_instance.webhook_secret_ref,
+            "auth_type": erp_instance.auth_type,
         }
         session = self._session_factory()
         try:
-            stmt = pg_insert(erp_connections_table).values(**values)
-            stmt = stmt.on_conflict_do_update(index_elements=["connection_id"], set_=values)
+            stmt = pg_insert(erp_instances_table).values(**values)
+            stmt = stmt.on_conflict_do_update(index_elements=["erp_instance_id"], set_=values)
             session.execute(stmt)
             session.commit()
         except Exception:
@@ -77,25 +77,25 @@ class PostgresConnectionRepository:
         finally:
             session.close()
 
-    def get(self, connection_id: ConnectionId) -> ErpConnection | None:
+    def get(self, erp_instance_id: ErpInstanceId) -> ErpInstance | None:
         session = self._session_factory()
         try:
             row = session.execute(
-                select(erp_connections_table).where(
-                    erp_connections_table.c.connection_id == str(connection_id)
+                select(erp_instances_table).where(
+                    erp_instances_table.c.erp_instance_id == str(erp_instance_id)
                 )
             ).first()
         finally:
             session.close()
         return _to_model(row) if row is not None else None
 
-    def update(self, connection: ErpConnection) -> None:
+    def update(self, erp_instance: ErpInstance) -> None:
         session = self._session_factory()
         try:
             session.execute(
-                erp_connections_table.update()
-                .where(erp_connections_table.c.connection_id == str(connection.connection_id))
-                .values(status=connection.status.value, instance_label=connection.instance_label)
+                erp_instances_table.update()
+                .where(erp_instances_table.c.erp_instance_id == str(erp_instance.erp_instance_id))
+                .values(status=erp_instance.status.value, label=erp_instance.label)
             )
             session.commit()
         except Exception:
@@ -104,22 +104,22 @@ class PostgresConnectionRepository:
         finally:
             session.close()
 
-    def list_active(self) -> list[ErpConnection]:
+    def list_active(self) -> list[ErpInstance]:
         session = self._session_factory()
         try:
             rows = session.execute(
-                select(erp_connections_table).where(
-                    erp_connections_table.c.status == ConnectionStatus.ACTIVE.value
+                select(erp_instances_table).where(
+                    erp_instances_table.c.status == ErpInstanceStatus.ACTIVE.value
                 )
             ).all()
         finally:
             session.close()
         return [_to_model(row) for row in rows]
 
-    def list_all(self) -> list[ErpConnection]:
+    def list_all(self) -> list[ErpInstance]:
         session = self._session_factory()
         try:
-            rows = session.execute(select(erp_connections_table)).all()
+            rows = session.execute(select(erp_instances_table)).all()
         finally:
             session.close()
         return [_to_model(row) for row in rows]

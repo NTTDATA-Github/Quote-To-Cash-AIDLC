@@ -1,7 +1,7 @@
 """Order read models.
 
 Two distinct views enforce FR-19 *by construction*:
-- `ResellerOrderView` has NO ERP identity (no connection id, no erp order id).
+- `ResellerOrderView` has NO ERP identity (no erp_instance id, no erp order id).
 - `OperatorOrderView` includes ERP identity for operator screens only.
 
 Lifecycle is presented with the exact reseller-facing words from the design. Increment 5
@@ -124,7 +124,7 @@ class Parties:
 
 @dataclass(frozen=True)
 class ResellerOrderView:
-    """Reseller-safe. Intentionally excludes connection id / erp order id (FR-19)."""
+    """Reseller-safe. Intentionally excludes erp_instance id / erp order id (FR-19)."""
 
     order_id: str
     client_reference: str
@@ -146,7 +146,7 @@ class OperatorOrderView:
     tenant_id: str
     client_reference: str
     status: str
-    owning_connection_id: str | None
+    owning_erp_instance_id: str | None
     erp_order_id: str | None
     lines: list[OrderLineView] = field(default_factory=list)
     timeline: list[TimelineEntry] = field(default_factory=list)

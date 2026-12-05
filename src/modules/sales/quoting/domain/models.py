@@ -62,10 +62,10 @@ class Quote:
     currency: str
     valid_from: date
     valid_until: date
-    # Which ERP connection this quote's resulting order goes to — resolved from the
+    # Which ERP erp_instance this quote's resulting order goes to — resolved from the
     # issuing subsidiary's current route at issue time and stamped here
     # permanently (Increment 7). Never re-derived from line items at order time.
-    routed_to_connection_id: str = ""
+    routed_to_erp_instance_id: str = ""
     lines: list[QuoteLine] = field(default_factory=list)
     status: QuoteStatus = QuoteStatus.DRAFT
 

@@ -19,7 +19,7 @@ def _order() -> Order:
         tenant_id=TenantId("t"),
         client_reference="r",
         lines=[OrderLine(product_key="ANVIL", quantity=1, unit_of_measure="EA", line_id="l_a")],
-        routed_to_connection_id="conn_1",
+        routed_to_erp_instance_id="conn_1",
     )
 
 

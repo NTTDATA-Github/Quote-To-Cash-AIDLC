@@ -71,7 +71,7 @@ output "keycloak_realm_url" {
 }
 
 output "mock_netsuite_url" {
-  description = "Base URL for ErpConnection pointed at the mock NetSuite (dev/test aid, not production)."
+  description = "Base URL for ErpInstance pointed at the mock NetSuite (dev/test aid, not production)."
   value       = "https://${module.mocks.netsuite_fqdn}"
 }
 

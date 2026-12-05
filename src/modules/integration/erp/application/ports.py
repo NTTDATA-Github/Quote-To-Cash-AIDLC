@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
-    from src.shared.types import ConnectionId, OrderId
+    from src.shared.types import ErpInstanceId, OrderId
 
 
 class UnknownErpType(Exception):
@@ -17,9 +17,9 @@ class UnknownErpType(Exception):
 
 @dataclass(frozen=True)
 class ErpTarget:
-    """Resolved connection details handed to an adapter (secret already fetched).
+    """Resolved erp_instance details handed to an adapter (secret already fetched).
 
-    `credentials` is a generic, per-adapter-interpreted bag of non-secret connection
+    `credentials` is a generic, per-adapter-interpreted bag of non-secret erp_instance
     parameters (Odoo: `{"database", "username"}`; a token-auth ERP might need an account
     id, or nothing here at all). `secret` stays its own field, resolved via Secrets
     Manager — never put in `credentials`."""
@@ -112,10 +112,10 @@ class ValueDivergenceSink(Protocol):
     def check(self, order_id: str, erp_order: ErpPartnerOrder) -> None: ...
 
 
-class ConnectionResolver(Protocol):
-    """Resolves a connection id to a ready-to-use target (base_url + resolved secret)."""
+class ErpInstanceResolver(Protocol):
+    """Resolves a erp_instance id to a ready-to-use target (base_url + resolved secret)."""
 
-    def resolve(self, connection_id: ConnectionId) -> ErpTarget | None: ...
+    def resolve(self, erp_instance_id: ErpInstanceId) -> ErpTarget | None: ...
 
 
 class OrderReader(Protocol):

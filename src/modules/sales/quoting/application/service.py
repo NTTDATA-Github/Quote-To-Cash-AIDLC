@@ -58,16 +58,16 @@ class QuoteService:
 
     # --- subsidiary -> ERP routing (Increment 7) ---
     def set_erp_route(
-        self, subsidiary_id: str, connection_id: str, erp_company_id: str = ""
+        self, subsidiary_id: str, erp_instance_id: str, erp_company_id: str = ""
     ) -> None:
         if self._companies.get(subsidiary_id) is None:
             raise ValueError(f"unknown subsidiary '{subsidiary_id}'")
-        owner = self._routes.find_by_connection(connection_id)
+        owner = self._routes.find_by_erp_instance(erp_instance_id)
         if owner is not None and owner != subsidiary_id:
             raise ValueError(
-                f"connection '{connection_id}' already belongs to subsidiary '{owner}'"
+                f"erp_instance '{erp_instance_id}' already belongs to subsidiary '{owner}'"
             )
-        self._routes.set_route(subsidiary_id, connection_id, erp_company_id)
+        self._routes.set_route(subsidiary_id, erp_instance_id, erp_company_id)
 
     def get_erp_route(self, subsidiary_id: str) -> str | None:
         return self._routes.get_route(subsidiary_id)
@@ -75,8 +75,8 @@ class QuoteService:
     def get_erp_company_id(self, subsidiary_id: str) -> str:
         return self._routes.get_company_id(subsidiary_id)
 
-    def find_subsidiary(self, connection_id: str, erp_company_id: str) -> str | None:
-        return self._routes.find_subsidiary(connection_id, erp_company_id)
+    def find_subsidiary(self, erp_instance_id: str, erp_company_id: str) -> str | None:
+        return self._routes.find_subsidiary(erp_instance_id, erp_company_id)
 
     # --- quotes ---
     def issue_quote(
@@ -96,8 +96,8 @@ class QuoteService:
             raise ValueError("valid_until must not precede valid_from")
         if self._companies.get(subsidiary_id) is None:
             raise ValueError(f"unknown subsidiary '{subsidiary_id}'")
-        connection_id = self._routes.get_route(subsidiary_id)
-        if connection_id is None:
+        erp_instance_id = self._routes.get_route(subsidiary_id)
+        if erp_instance_id is None:
             raise NoErpRouteConfigured(subsidiary_id)
         quote = Quote(
             quote_id=generate_id("qot"),
@@ -107,7 +107,7 @@ class QuoteService:
             currency=currency,
             valid_from=valid_from,
             valid_until=valid_until,
-            routed_to_connection_id=connection_id,
+            routed_to_erp_instance_id=erp_instance_id,
             lines=list(lines),
             status=QuoteStatus.ISSUED,
         )

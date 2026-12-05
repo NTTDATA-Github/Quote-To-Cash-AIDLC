@@ -43,7 +43,7 @@ class OrderService:
         self,
         *,
         tenant_id: TenantId,
-        connection_id: str,
+        erp_instance_id: str,
         erp_order_id: str,
         client_reference: str,
         lines: list[ObservedLine] | tuple[ObservedLine, ...],
@@ -55,7 +55,7 @@ class OrderService:
         Returns None when the company on the quotation is not a known subsidiary, or when
         the document has no product line we can follow.
         """
-        order_id = OrderId(f"ord_{connection_id}_{erp_order_id}")
+        order_id = OrderId(f"ord_{erp_instance_id}_{erp_order_id}")
         try:
             self._repository.get(str(order_id))
         except AggregateNotFound:
@@ -92,7 +92,7 @@ class OrderService:
             tenant_id=tenant_id,
             client_reference=client_reference or erp_order_id,
             lines=order_lines,
-            connection_id=connection_id,
+            erp_instance_id=erp_instance_id,
             erp_order_id=erp_order_id,
             subsidiary_id=subsidiary_id,
         )
@@ -114,7 +114,7 @@ class OrderService:
         subsidiary_id: str,
         end_customer_name: str,
         ship_to: str,
-        routed_to_connection_id: str,
+        routed_to_erp_instance_id: str,
     ) -> OrderId:
         """Place a new order on the reseller's behalf, priced by an already-issued quote.
         Emits OrderSubmitted and leaves routing/delivery to the order-processing and
@@ -129,7 +129,7 @@ class OrderService:
             subsidiary_id=subsidiary_id,
             end_customer_name=end_customer_name,
             ship_to=ship_to,
-            routed_to_connection_id=routed_to_connection_id,
+            routed_to_erp_instance_id=routed_to_erp_instance_id,
         )
         self._repository.save(order)
         return order_id

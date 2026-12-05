@@ -1,6 +1,6 @@
 """DeliveryHandler — the `order-delivery` consumer.
 
-Consumes `OrderReadyForDelivery`, resolves the target connection, reads the order
+Consumes `OrderReadyForDelivery`, resolves the target erp_instance, reads the order
 payload, submits via the ERP adapter, and drives the order aggregate:
 - success  -> send_to_erp(erp_order_id)
 - terminal -> reject
@@ -12,14 +12,14 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Protocol
 
-from src.shared.types import ConnectionId, OrderId
+from src.shared.types import ErpInstanceId, OrderId
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from src.shared.eventsourcing import StoredEvent
 
-    from .ports import ConnectionResolver, ErpAdapter, OrderCommandPort, OrderReader
+    from .ports import ErpAdapter, ErpInstanceResolver, OrderCommandPort, OrderReader
 
 log = logging.getLogger(__name__)
 
@@ -44,13 +44,13 @@ class DeliveryHandler:
     def __init__(
         self,
         *,
-        connections: ConnectionResolver,
+        erp_instances: ErpInstanceResolver,
         orders_read: OrderReader,
         orders_cmd: OrderCommandPort,
         adapter_for: Callable[[str], ErpAdapter],
         failures: DeliveryFailureSink | None = None,
     ) -> None:
-        self._connections = connections
+        self._erp_instances = erp_instances
         self._orders_read = orders_read
         self._orders_cmd = orders_cmd
         self._adapter_for = adapter_for
@@ -65,11 +65,11 @@ class DeliveryHandler:
         if event.event_type != "OrderReadyForDelivery":
             return
         order_id = OrderId(str(event.payload["order_id"]))
-        connection_id = ConnectionId(str(event.payload["owning_connection_id"]))
+        erp_instance_id = ErpInstanceId(str(event.payload["owning_erp_instance_id"]))
 
-        target = self._connections.resolve(connection_id)
+        target = self._erp_instances.resolve(erp_instance_id)
         if target is None:
-            self._reject(order_id, "connection_unavailable", "target ERP connection unavailable")
+            self._reject(order_id, "erp_instance_unavailable", "target ERP instance unavailable")
             return
 
         payload = self._orders_read.read_payload(order_id)

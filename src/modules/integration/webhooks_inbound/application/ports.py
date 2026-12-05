@@ -7,11 +7,11 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from src.modules.integration.erp.domain.status_mapping import CanonicalStatus
     from src.modules.sales.ordering.application.adapters import StatusApplyResult
-    from src.shared.types import ConnectionId, OrderId
+    from src.shared.types import ErpInstanceId, OrderId
 
 
 class SecretResolver(Protocol):
-    def secret_for(self, connection_id: ConnectionId) -> str | None: ...
+    def secret_for(self, erp_instance_id: ErpInstanceId) -> str | None: ...
 
 
 class DedupStore(Protocol):
@@ -22,13 +22,13 @@ class DedupStore(Protocol):
 class EventInbox(Protocol):
     """Append-only raw body. Callers do not parse it."""
 
-    def append(self, connection_id: ConnectionId, body: bytes) -> None: ...
+    def append(self, erp_instance_id: ErpInstanceId, body: bytes) -> None: ...
 
 
 class OrderLocator(Protocol):
-    """Reverse routing: (connection, erp_order_id) -> our order id, or None."""
+    """Reverse routing: (erp_instance, erp_order_id) -> our order id, or None."""
 
-    def find_order(self, connection_id: ConnectionId, erp_order_id: str) -> OrderId | None: ...
+    def find_order(self, erp_instance_id: ErpInstanceId, erp_order_id: str) -> OrderId | None: ...
 
 
 class OrderStatusPort(Protocol):

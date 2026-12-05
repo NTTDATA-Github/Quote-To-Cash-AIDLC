@@ -36,7 +36,7 @@ class _Record:
     client_reference: str
     state: OrderState
     lines: list[OrderLineView] = field(default_factory=list)
-    owning_connection_id: str | None = None
+    owning_erp_instance_id: str | None = None
     erp_order_id: str | None = None
     timeline: list[TimelineEntry] = field(default_factory=list)
     parties: Parties = field(default_factory=Parties)
@@ -76,9 +76,9 @@ class OrderProjectionStore:
         if not record.timeline or record.timeline[-1].status != label:
             record.timeline.append(TimelineEntry(status=label, occurred_at=occurred_at))
 
-    def set_owning_connection(self, order_id: str, connection_id: str) -> None:
+    def set_owning_erp_instance(self, order_id: str, erp_instance_id: str) -> None:
         if (record := self._records.get(order_id)) is not None:
-            record.owning_connection_id = connection_id
+            record.owning_erp_instance_id = erp_instance_id
 
     def set_erp_order_id(self, order_id: str, erp_order_id: str) -> None:
         if (record := self._records.get(order_id)) is not None:
@@ -175,7 +175,7 @@ class OrderProjectionStore:
             tenant_id=record.tenant_id,
             client_reference=record.client_reference,
             status=status_label(record.state),
-            owning_connection_id=record.owning_connection_id,
+            owning_erp_instance_id=record.owning_erp_instance_id,
             erp_order_id=record.erp_order_id,
             lines=list(record.lines),
             timeline=list(record.timeline),

@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-# Where a field's value goes when the connection is saved.
-#   LABEL      -> instance_label          BASE_URL   -> base_url
+# Where a field's value goes when the erp_instance is saved.
+#   LABEL      -> label          BASE_URL   -> base_url
 #   CREDENTIAL -> credentials[key]        SECRET     -> the stored secret (never returned)
 TARGET_LABEL = "LABEL"
 TARGET_BASE_URL = "BASE_URL"
@@ -42,7 +42,7 @@ ERP_CATALOG: tuple[ErpSpec, ...] = (
         auth_type="BASIC",
         fields=(
             FieldSpec(
-                key="instance_label",
+                key="label",
                 label="Name",
                 hint="What your team calls this system",
                 target=TARGET_LABEL,
@@ -82,12 +82,12 @@ ERP_CATALOG: tuple[ErpSpec, ...] = (
         # (see erp_auth/strategies.py's module docstring). NONE here is honest, not a
         # placeholder: NetSuiteAdapter signs every request itself from `credentials`/
         # `secret` below, bypassing auth_type entirely, the same as delivery does.
-        # "Test connection" (the generic probe) can't verify a NetSuite connection for the
+        # "Test erp_instance" (the generic probe) can't verify a NetSuite erp_instance for the
         # same reason; use Submit order or Discover orders to prove it's reachable instead.
         auth_type="NONE",
         fields=(
             FieldSpec(
-                key="instance_label",
+                key="label",
                 label="Name",
                 hint="What your team calls this system",
                 target=TARGET_LABEL,

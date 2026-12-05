@@ -3,7 +3,7 @@ export type Role = "neutral" | "progress" | "success" | "warning" | "danger";
 // design/README.md "Status badge roles" — the exact, closed vocabulary this app uses.
 // Order/fulfillment/delivery/invoice statuses come from the backend as raw
 // SCREAMING_SNAKE_CASE; callers pass them through lib/statusLabel.ts first, so this table
-// is keyed on the resulting Title Case text. Connection/binding statuses (ConnectionStatus,
+// is keyed on the resulting Title Case text. ErpInstance/binding statuses (ErpInstanceStatus,
 // BindingStatus) come through as raw enum values with no translation — both forms are
 // mapped here.
 const ROLE_BY_STATUS: Record<string, Role> = {

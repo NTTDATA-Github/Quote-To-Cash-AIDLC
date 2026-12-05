@@ -4,7 +4,7 @@ Stands in for a real NetSuite account so the `NetSuiteAdapter`
 (`src/modules/integration/erp/infrastructure/netsuite_adapter.py`) can be run and tested
 end-to-end — the real OAuth 1.0a signing, the real HTTP shaping, SuiteQL reads and record
 transforms — without a live account. Switching the platform to a real NetSuite is then a
-config-only change (`ErpConnection.base_url` + the secret), because the adapter never knows
+config-only change (`ErpInstance.base_url` + the secret), because the adapter never knows
 it was talking to this mock. Nothing in `src/` imports this; it's a manual/testing aid, same
 convention as `scripts/dev_webhook_receiver.py`. Stdlib only, on purpose.
 
@@ -722,7 +722,7 @@ def main() -> None:
         webhook_secret=args.webhook_secret,
     )
     # 0.0.0.0 so Container Apps ingress can reach the process. 127.0.0.1 is only
-    # reachable inside the container, which makes Azure return 503 connection refused.
+    # reachable inside the container, which makes Azure return 503 erp_instance refused.
     server = ThreadingHTTPServer(("0.0.0.0", args.port), handler)
     print(f"NetSuite SuiteTalk REST service listening on http://0.0.0.0:{args.port}", flush=True)
     print(f"Swagger UI http://127.0.0.1:{args.port}/docs", flush=True)

@@ -11,13 +11,13 @@ from src.modules.integration.erp.domain.status_mapping import CanonicalStatus
 from src.modules.integration.erp.infrastructure.stub_adapter import StubErpAdapter
 from src.modules.integration.webhooks_inbound.infrastructure.memory import InMemoryOrderLocator
 from src.modules.sales.ordering.application.adapters import StatusApplyResult
-from src.shared.types import ConnectionId, OrderId
+from src.shared.types import ErpInstanceId, OrderId
 
-_CONN = ConnectionId("conn_1")
+_CONN = ErpInstanceId("conn_1")
 
 
-class FakeConnections:
-    def resolve(self, connection_id: ConnectionId) -> ErpTarget | None:
+class FakeErpInstances:
+    def resolve(self, erp_instance_id: ErpInstanceId) -> ErpTarget | None:
         return ErpTarget(
             erp_type="ODOO",
             base_url="http://odoo",
@@ -37,7 +37,7 @@ class RecordingStatus:
 
 def test_reconcile_applies_status_for_known_orders() -> None:
     adapter = StubErpAdapter()
-    target = FakeConnections().resolve(_CONN)
+    target = FakeErpInstances().resolve(_CONN)
     assert target is not None
     erp_order_id = adapter.submit(target, {}).erp_order_id  # status seeded as "sale"
     assert erp_order_id is not None
@@ -47,7 +47,7 @@ def test_reconcile_applies_status_for_known_orders() -> None:
     status = RecordingStatus()
 
     sweeper = ReconcileSweeper(
-        connections=FakeConnections(),
+        erp_instances=FakeErpInstances(),
         adapter_for=lambda _t: adapter,
         locator=locator,
         order_status=status,
@@ -60,7 +60,7 @@ def test_reconcile_applies_status_for_known_orders() -> None:
 
 def test_reconcile_passes_erp_shipments_to_the_sync() -> None:
     adapter = StubErpAdapter()
-    target = FakeConnections().resolve(_CONN)
+    target = FakeErpInstances().resolve(_CONN)
     assert target is not None
     erp_order_id = adapter.submit(target, {}).erp_order_id
     assert erp_order_id is not None
@@ -76,7 +76,7 @@ def test_reconcile_passes_erp_shipments_to_the_sync() -> None:
     seen: list[tuple[str, list[ErpShipment]]] = []
 
     sweeper = ReconcileSweeper(
-        connections=FakeConnections(),
+        erp_instances=FakeErpInstances(),
         adapter_for=lambda _t: adapter,
         locator=locator,
         order_status=RecordingStatus(),
@@ -89,7 +89,7 @@ def test_reconcile_passes_erp_shipments_to_the_sync() -> None:
 
 def test_reconcile_passes_erp_invoices_to_the_sync() -> None:
     adapter = StubErpAdapter()
-    target = FakeConnections().resolve(_CONN)
+    target = FakeErpInstances().resolve(_CONN)
     assert target is not None
     erp_order_id = adapter.submit(target, {}).erp_order_id
     assert erp_order_id is not None
@@ -105,7 +105,7 @@ def test_reconcile_passes_erp_invoices_to_the_sync() -> None:
     seen: list[tuple[str, list[ErpInvoice]]] = []
 
     sweeper = ReconcileSweeper(
-        connections=FakeConnections(),
+        erp_instances=FakeErpInstances(),
         adapter_for=lambda _t: adapter,
         locator=locator,
         order_status=RecordingStatus(),

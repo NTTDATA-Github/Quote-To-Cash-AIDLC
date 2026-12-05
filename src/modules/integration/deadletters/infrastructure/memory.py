@@ -82,7 +82,7 @@ class InMemoryDeadLetterQueue:
             "projections",
             "InvoiceIssued",
             "ord_oneoff_1",
-            "connection reset by peer",
+            "erp_instance reset by peer",
             "Transient network blip while updating the projection store",
             4,
             55,

@@ -11,10 +11,10 @@ from src.modules.integration.erp.infrastructure.stub_adapter import StubErpAdapt
 from src.shared.eventsourcing import StoredEvent
 
 if TYPE_CHECKING:
-    from src.shared.types import ConnectionId, OrderId
+    from src.shared.types import ErpInstanceId, OrderId
 
 
-def _ready_event(order_id: str = "ord_1", connection_id: str = "conn_1") -> StoredEvent:
+def _ready_event(order_id: str = "ord_1", erp_instance_id: str = "conn_1") -> StoredEvent:
     return StoredEvent(
         stream_id=order_id,
         aggregate_type="Order",
@@ -22,12 +22,12 @@ def _ready_event(order_id: str = "ord_1", connection_id: str = "conn_1") -> Stor
         event_type="OrderReadyForDelivery",
         event_id="e1",
         occurred_at=datetime.now(UTC),
-        payload={"order_id": order_id, "owning_connection_id": connection_id},
+        payload={"order_id": order_id, "owning_erp_instance_id": erp_instance_id},
     )
 
 
-class FakeConnections:
-    def resolve(self, connection_id: ConnectionId) -> ErpTarget | None:
+class FakeErpInstances:
+    def resolve(self, erp_instance_id: ErpInstanceId) -> ErpTarget | None:
         return ErpTarget(
             erp_type="ODOO",
             base_url="http://odoo",
@@ -57,7 +57,7 @@ class RecordingCommands:
 
 def _handler(adapter: Any, cmds: RecordingCommands) -> DeliveryHandler:
     return DeliveryHandler(
-        connections=FakeConnections(),
+        erp_instances=FakeErpInstances(),
         orders_read=FakeOrders(),
         orders_cmd=cmds,
         adapter_for=lambda _erp_type: adapter,
@@ -113,7 +113,7 @@ def test_missing_payload_retries_without_rejecting() -> None:
 
     cmds = RecordingCommands()
     handler = DeliveryHandler(
-        connections=FakeConnections(),
+        erp_instances=FakeErpInstances(),
         orders_read=NotYetProjected(),
         orders_cmd=cmds,
         adapter_for=lambda _erp_type: StubErpAdapter(),
@@ -138,7 +138,7 @@ def _handler_with_sink(
     adapter: Any, cmds: RecordingCommands, sink: RecordingSink
 ) -> DeliveryHandler:
     return DeliveryHandler(
-        connections=FakeConnections(),
+        erp_instances=FakeErpInstances(),
         orders_read=FakeOrders(),
         orders_cmd=cmds,
         adapter_for=lambda _erp_type: adapter,

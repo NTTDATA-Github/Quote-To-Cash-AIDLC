@@ -20,15 +20,15 @@ from src.modules.integration.webhooks_inbound.infrastructure.postgres import (  
     PostgresDedupStore,
     PostgresOrderLocator,
 )
-from src.modules.reference.connections.domain.models import (  # noqa: E402
-    ConnectionStatus,
-    ErpConnection,
+from src.modules.reference.erp_instances.domain.models import (  # noqa: E402
+    ErpInstance,
+    ErpInstanceStatus,
 )
-from src.modules.reference.connections.infrastructure.postgres import (  # noqa: E402
-    PostgresConnectionRepository,
+from src.modules.reference.erp_instances.infrastructure.postgres import (  # noqa: E402
+    PostgresErpInstanceRepository,
 )
 from src.modules.reference.tenancy.domain.errors import BindingConflict  # noqa: E402
-from src.modules.reference.tenancy.domain.models import TenantConnectionBinding  # noqa: E402
+from src.modules.reference.tenancy.domain.models import TenantErpInstanceBinding  # noqa: E402
 from src.modules.reference.tenancy.infrastructure.postgres import (  # noqa: E402
     PostgresBindingRepository,
 )
@@ -38,7 +38,7 @@ from src.modules.sales.ordering.projections.postgres_store import (  # noqa: E40
 )
 from src.modules.sales.ordering.projections.read_models import OrderLineView  # noqa: E402
 from src.shared.persistence.engine import get_session_factory  # noqa: E402
-from src.shared.types import BindingId, ConnectionId, OrderId, TenantId  # noqa: E402
+from src.shared.types import BindingId, ErpInstanceId, OrderId, TenantId  # noqa: E402
 
 try:
     _factory = get_session_factory()
@@ -54,9 +54,9 @@ def _id(prefix: str) -> str:
 
 # Every row this file creates gets tracked here and deleted in `_cleanup` below. Rows
 # left behind aren't just clutter: a worker's reconcile scheduler and delivery consumer
-# iterate ALL active connections, so a stray one with a fake secret_ref makes the worker
+# iterate ALL active erp_instances, so a stray one with a fake secret_ref makes the worker
 # raise on every poll. (Learned the hard way — see aidlc-docs/audit.md.)
-_created_connection_ids: list[str] = []
+_created_erp_instance_ids: list[str] = []
 _created_order_ids: list[str] = []
 _created_dedup_keys: list[str] = []
 
@@ -73,14 +73,14 @@ def _cleanup():
             session.execute(
                 text("DELETE FROM orders WHERE order_id = ANY(:ids)"), {"ids": _created_order_ids}
             )
-        if _created_connection_ids:
+        if _created_erp_instance_ids:
             session.execute(
-                text("DELETE FROM tenant_connection_bindings WHERE connection_id = ANY(:ids)"),
-                {"ids": _created_connection_ids},
+                text("DELETE FROM tenant_erp_instance_bindings WHERE erp_instance_id = ANY(:ids)"),
+                {"ids": _created_erp_instance_ids},
             )
             session.execute(
-                text("DELETE FROM erp_connections WHERE connection_id = ANY(:ids)"),
-                {"ids": _created_connection_ids},
+                text("DELETE FROM erp_instances WHERE erp_instance_id = ANY(:ids)"),
+                {"ids": _created_erp_instance_ids},
             )
         if _created_dedup_keys:
             session.execute(
@@ -89,59 +89,59 @@ def _cleanup():
             )
 
 
-def _make_connection() -> ErpConnection:
-    """items.owning_connection_id and tenant_connection_bindings.connection_id are both
-    FKs to erp_connections (migration 0001) — tests that reference a connection must
+def _make_erp_instance() -> ErpInstance:
+    """items.owning_erp_instance_id and tenant_erp_instance_bindings.erp_instance_id are both
+    FKs to erp_instances (migration 0001) — tests that reference a erp_instance must
     create a real one first, not just mint a random id."""
-    conn = ErpConnection(
-        connection_id=ConnectionId(_id("conn")),
+    conn = ErpInstance(
+        erp_instance_id=ErpInstanceId(_id("conn")),
         erp_type="ODOO",
-        instance_label="Test Odoo",
+        label="Test Odoo",
         base_url="http://odoo:8069",
         credentials={"database": "odoo", "username": "admin"},
         secret_ref="arn:secret:test",
     )
-    PostgresConnectionRepository(_factory).add(conn)
-    _created_connection_ids.append(str(conn.connection_id))
+    PostgresErpInstanceRepository(_factory).add(conn)
+    _created_erp_instance_ids.append(str(conn.erp_instance_id))
     return conn
 
 
-def test_connection_repository_roundtrip() -> None:
-    repo = PostgresConnectionRepository(_factory)
-    conn = _make_connection()
-    assert repo.get(conn.connection_id) == conn
+def test_erp_instance_repository_roundtrip() -> None:
+    repo = PostgresErpInstanceRepository(_factory)
+    conn = _make_erp_instance()
+    assert repo.get(conn.erp_instance_id) == conn
     assert conn in repo.list_active()
 
 
-def test_connection_repository_update_persists_status_and_label() -> None:
-    repo = PostgresConnectionRepository(_factory)
-    conn = _make_connection()
-    conn.status = ConnectionStatus.PAUSED
-    conn.instance_label = "Renamed Odoo"
+def test_erp_instance_repository_update_persists_status_and_label() -> None:
+    repo = PostgresErpInstanceRepository(_factory)
+    conn = _make_erp_instance()
+    conn.status = ErpInstanceStatus.PAUSED
+    conn.label = "Renamed Odoo"
     repo.update(conn)
-    reloaded = repo.get(conn.connection_id)
+    reloaded = repo.get(conn.erp_instance_id)
     assert reloaded is not None
-    assert reloaded.status is ConnectionStatus.PAUSED
-    assert reloaded.instance_label == "Renamed Odoo"
+    assert reloaded.status is ErpInstanceStatus.PAUSED
+    assert reloaded.label == "Renamed Odoo"
 
 
 def test_binding_repository_enforces_uniqueness_at_db() -> None:
     repo = PostgresBindingRepository(_factory)
     tenant = TenantId(_id("tnt"))
-    connection = _make_connection().connection_id
-    binding = TenantConnectionBinding(
+    erp_instance = _make_erp_instance().erp_instance_id
+    binding = TenantErpInstanceBinding(
         binding_id=BindingId(_id("bind")),
         tenant_id=tenant,
-        connection_id=connection,
+        erp_instance_id=erp_instance,
         erp_customer_id="cust_1",
     )
     repo.add(binding)
-    assert repo.find_by_tenant_and_connection(tenant, connection) == binding
+    assert repo.find_by_tenant_and_erp_instance(tenant, erp_instance) == binding
 
-    dup = TenantConnectionBinding(
+    dup = TenantErpInstanceBinding(
         binding_id=BindingId(_id("bind")),
         tenant_id=tenant,
-        connection_id=connection,
+        erp_instance_id=erp_instance,
         erp_customer_id="cust_2",
     )
     with pytest.raises(BindingConflict):
@@ -152,11 +152,11 @@ def test_order_projection_store_reseller_view_excludes_erp_identity() -> None:
     store = PostgresOrderProjectionStore(_factory)
     order_id = _id("ord")
     tenant = _id("tnt")
-    connection = _id("conn")
+    erp_instance = _id("conn")
     _created_order_ids.append(order_id)
 
     store.create(order_id, tenant, "PO-1", [OrderLineView("sku-1", 2.0, "EA")])
-    store.set_owning_connection(order_id, connection)
+    store.set_owning_erp_instance(order_id, erp_instance)
     store.set_erp_order_id(order_id, "S00099")
     store.set_state(order_id, OrderState.CONFIRMED, "2026-09-27T00:00:00+00:00")
 
@@ -172,7 +172,7 @@ def test_order_projection_store_reseller_view_excludes_erp_identity() -> None:
     operator = store.get_operator_view(order_id)
     assert operator is not None
     assert operator.erp_order_id == "S00099"
-    assert operator.owning_connection_id == connection
+    assert operator.owning_erp_instance_id == erp_instance
     assert len(operator.timeline) == 1
 
     assert store.get_reseller_view(TenantId(_id("other-tenant")), order_id) is None  # fail-closed
@@ -189,11 +189,11 @@ def test_webhook_dedup_and_locator_see_the_projection_store() -> None:
 
     store = PostgresOrderProjectionStore(_factory)
     order_id = _id("ord")
-    connection = ConnectionId(_id("conn"))
+    erp_instance = ErpInstanceId(_id("conn"))
     _created_order_ids.append(order_id)
     store.create(order_id, _id("tnt"), "PO-2", [])
-    store.set_owning_connection(order_id, str(connection))
+    store.set_owning_erp_instance(order_id, str(erp_instance))
     store.set_erp_order_id(order_id, "S00100")
 
-    assert locator.find_order(connection, "S00100") == OrderId(order_id)
-    assert locator.find_order(connection, "no-such-order") is None
+    assert locator.find_order(erp_instance, "S00100") == OrderId(order_id)
+    assert locator.find_order(erp_instance, "no-such-order") is None

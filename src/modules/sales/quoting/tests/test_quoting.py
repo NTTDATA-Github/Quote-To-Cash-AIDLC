@@ -127,11 +127,11 @@ def test_issue_quote_refuses_when_office_has_no_erp_route() -> None:
 def test_quote_stamps_the_offices_current_erp_route() -> None:
     svc = _service()
     quote = _issue(svc, valid_from=date(2026, 1, 1), valid_until=date(2026, 12, 31))
-    assert quote.routed_to_connection_id == "conn_odoo_us"
+    assert quote.routed_to_erp_instance_id == "conn_odoo_us"
 
     svc.set_erp_route(quote.subsidiary_id, "conn_odoo_eu")
     assert svc.get_erp_route(quote.subsidiary_id) == "conn_odoo_eu"
-    assert quote.routed_to_connection_id == "conn_odoo_us"
+    assert quote.routed_to_erp_instance_id == "conn_odoo_us"
 
 
 def test_one_odoo_belongs_to_one_subsidiary() -> None:

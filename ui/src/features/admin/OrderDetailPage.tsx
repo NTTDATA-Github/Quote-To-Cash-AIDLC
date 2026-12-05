@@ -4,18 +4,18 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { OrderDetailBody } from "../../components/OrderDetailBody";
 import { PageHeader } from "../../components/PageHeader";
 import { StatusBadge } from "../../components/StatusBadge";
-import { useCancelOrder, useConnections, useOperatorOrder, useResellers, useSubsidiaries } from "../../hooks/useAdmin";
+import { useCancelOrder, useErpInstances, useOperatorOrder, useResellers, useSubsidiaries } from "../../hooks/useAdmin";
 import { safeErrorMessage } from "../../lib/errorMessage";
 import { statusLabel } from "../../lib/statusLabel";
 
-/** One order, with ERP identity (owning connection, ERP order id) and the operator actions. */
+/** One order, with ERP identity (owning ERP instance, ERP order id) and the operator actions. */
 export function OrderDetailPage() {
   const { orderId = "" } = useParams();
   const navigate = useNavigate();
   const { data: order, isLoading, error } = useOperatorOrder(orderId);
   const { data: subsidiaries } = useSubsidiaries();
   const { data: resellers } = useResellers();
-  const { data: connections } = useConnections();
+  const { data: erpInstances } = useErpInstances();
   const cancelOrder = useCancelOrder();
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
@@ -39,7 +39,7 @@ export function OrderDetailPage() {
 
   const subsidiaryName = (subsidiaries ?? []).find((s) => s.subsidiaryId === order.parties.subsidiaryId)?.name;
   const resellerName = (resellers ?? []).find((r) => r.tenantId === order.tenantId)?.name ?? order.tenantId;
-  const connectionLabel = (connections ?? []).find((c) => c.connectionId === order.owningConnectionId)?.instanceLabel;
+  const label = (erpInstances ?? []).find((c) => c.erpInstanceId === order.owningErpInstanceId)?.label;
 
   return (
     <>
@@ -76,7 +76,7 @@ export function OrderDetailPage() {
           </div>
         </form>
       )}
-      <OrderDetailBody order={order} subsidiaryName={subsidiaryName} connectionLabel={connectionLabel} />
+      <OrderDetailBody order={order} subsidiaryName={subsidiaryName} label={label} />
     </>
   );
 }

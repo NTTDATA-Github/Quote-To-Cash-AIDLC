@@ -53,7 +53,7 @@ orders_table = Table(
     Column("tenant_id", String, nullable=False),
     Column("client_reference", String, nullable=False),
     Column("state", String, nullable=False),
-    Column("owning_connection_id", String),
+    Column("owning_erp_instance_id", String),
     Column("erp_order_id", String),
     Column("lines", JSONB, nullable=False),
     # Increment 5 party columns (reseller-safe — no ERP identity):
@@ -199,8 +199,8 @@ class PostgresOrderProjectionStore:
         finally:
             session.close()
 
-    def set_owning_connection(self, order_id: str, connection_id: str) -> None:
-        self._set(order_id, owning_connection_id=connection_id)
+    def set_owning_erp_instance(self, order_id: str, erp_instance_id: str) -> None:
+        self._set(order_id, owning_erp_instance_id=erp_instance_id)
 
     def set_erp_order_id(self, order_id: str, erp_order_id: str) -> None:
         self._set(order_id, erp_order_id=erp_order_id)
@@ -399,7 +399,7 @@ class PostgresOrderProjectionStore:
             tenant_id=row.tenant_id,
             client_reference=row.client_reference,
             status=status_label(OrderState(row.state)),
-            owning_connection_id=row.owning_connection_id,
+            owning_erp_instance_id=row.owning_erp_instance_id,
             erp_order_id=row.erp_order_id,
             lines=lines,
             timeline=self._timeline(session, row.order_id),

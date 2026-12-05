@@ -20,8 +20,8 @@ from src.modules.integration.conflicts.domain.categories import LABELS, Conflict
         ("erp_rejected", "Order already exists", ConflictCategory.DUPLICATE_ORDER),
         ("erp_unavailable", "timeout", ConflictCategory.ERP_UNREACHABLE),
         (
-            "connection_unavailable",
-            "target ERP connection unavailable",
+            "erp_instance_unavailable",
+            "target ERP instance unavailable",
             ConflictCategory.ERP_UNREACHABLE,
         ),
         ("erp_rejected", "something nobody has seen before", ConflictCategory.OTHER),
@@ -33,9 +33,9 @@ def test_each_message_lands_in_its_category(
     assert classify(reason_code, reason) is expected
 
 
-def test_a_connection_on_hold_is_a_hold_not_an_unreachable_erp() -> None:
+def test_a_erp_instance_on_hold_is_a_hold_not_an_unreachable_erp() -> None:
     assert (
-        classify("erp_rejected", "Customer's connection on hold")
+        classify("erp_rejected", "Customer's erp_instance on hold")
         is ConflictCategory.CUSTOMER_ON_HOLD
     )
 

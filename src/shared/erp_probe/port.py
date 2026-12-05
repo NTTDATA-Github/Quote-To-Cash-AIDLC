@@ -1,6 +1,6 @@
 """The `ErpProbe` port — a small HTTP client that fetches sample records from an ERP.
 
-Kept behind a Protocol so callers (`MappingService`, `ConnectionService`) depend on the
+Kept behind a Protocol so callers (`MappingService`, `ErpInstanceService`) depend on the
 shape, not a concrete client, and tests inject a deterministic stub (`StubErpProbe`).
 """
 

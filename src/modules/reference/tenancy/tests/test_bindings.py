@@ -13,7 +13,7 @@ from src.modules.reference.tenancy.domain.events import (
 from src.modules.reference.tenancy.domain.models import BindingStatus
 from src.modules.reference.tenancy.infrastructure.memory import InMemoryBindingRepository
 from src.shared.messaging.facts import CollectingFactPublisher
-from src.shared.types import BindingId, ConnectionId, TenantId
+from src.shared.types import BindingId, ErpInstanceId, TenantId
 
 
 def _service() -> BindingService:
@@ -23,7 +23,7 @@ def _service() -> BindingService:
 def test_create_then_verify_binding() -> None:
     svc = _service()
     b = svc.create_binding(
-        tenant_id=TenantId("tnt_a"), connection_id=ConnectionId("conn_1"), erp_customer_id="C-1"
+        tenant_id=TenantId("tnt_a"), erp_instance_id=ErpInstanceId("inst_1"), erp_customer_id="C-1"
     )
     assert b.binding_id.startswith("bind_")
     assert not b.is_verified
@@ -35,7 +35,7 @@ def test_create_verify_remove_each_publish_a_fact() -> None:
     svc = _service()
     facts: CollectingFactPublisher = svc._facts  # type: ignore[attr-defined]
     b = svc.create_binding(
-        tenant_id=TenantId("tnt_a"), connection_id=ConnectionId("conn_1"), erp_customer_id="C-1"
+        tenant_id=TenantId("tnt_a"), erp_instance_id=ErpInstanceId("inst_1"), erp_customer_id="C-1"
     )
     svc.verify_binding(b.binding_id)
     svc.remove_binding(b.binding_id)
@@ -47,25 +47,29 @@ def test_create_verify_remove_each_publish_a_fact() -> None:
         assert fact.tenant_id == "tnt_a"
 
 
-def test_reseller_cannot_bind_same_connection_twice() -> None:
+def test_reseller_cannot_bind_same_erp_instance_twice() -> None:
     svc = _service()
     svc.create_binding(
-        tenant_id=TenantId("tnt_a"), connection_id=ConnectionId("conn_1"), erp_customer_id="C-1"
+        tenant_id=TenantId("tnt_a"), erp_instance_id=ErpInstanceId("inst_1"), erp_customer_id="C-1"
     )
     with pytest.raises(BindingConflict):
         svc.create_binding(
-            tenant_id=TenantId("tnt_a"), connection_id=ConnectionId("conn_1"), erp_customer_id="C-2"
+            tenant_id=TenantId("tnt_a"),
+            erp_instance_id=ErpInstanceId("inst_1"),
+            erp_customer_id="C-2",
         )
 
 
 def test_erp_customer_cannot_map_to_two_tenants() -> None:
     svc = _service()
     svc.create_binding(
-        tenant_id=TenantId("tnt_a"), connection_id=ConnectionId("conn_1"), erp_customer_id="C-1"
+        tenant_id=TenantId("tnt_a"), erp_instance_id=ErpInstanceId("inst_1"), erp_customer_id="C-1"
     )
     with pytest.raises(BindingConflict):
         svc.create_binding(
-            tenant_id=TenantId("tnt_b"), connection_id=ConnectionId("conn_1"), erp_customer_id="C-1"
+            tenant_id=TenantId("tnt_b"),
+            erp_instance_id=ErpInstanceId("inst_1"),
+            erp_customer_id="C-1",
         )
 
 
@@ -77,7 +81,7 @@ def test_verify_missing_binding_raises() -> None:
 def test_attribution_only_through_verified_binding() -> None:
     svc = _service()
     b = svc.create_binding(
-        tenant_id=TenantId("tnt_a"), connection_id=ConnectionId("conn_1"), erp_customer_id="C-1"
+        tenant_id=TenantId("tnt_a"), erp_instance_id=ErpInstanceId("inst_1"), erp_customer_id="C-1"
     )
     assert resolve_tenant_for_customer(b) is None  # not verified yet -> not attributable
     svc.verify_binding(b.binding_id)
@@ -89,12 +93,12 @@ def test_re_linking_after_a_removal_creates_a_new_row_and_keeps_the_old_one() ->
     repo = InMemoryBindingRepository()
     svc = BindingService(repo, CollectingFactPublisher())
     first = svc.create_binding(
-        tenant_id=TenantId("tnt_a"), connection_id=ConnectionId("conn_1"), erp_customer_id="C-1"
+        tenant_id=TenantId("tnt_a"), erp_instance_id=ErpInstanceId("inst_1"), erp_customer_id="C-1"
     )
     svc.remove_binding(first.binding_id)
 
     again = svc.create_binding(
-        tenant_id=TenantId("tnt_a"), connection_id=ConnectionId("conn_1"), erp_customer_id="C-2"
+        tenant_id=TenantId("tnt_a"), erp_instance_id=ErpInstanceId("inst_1"), erp_customer_id="C-2"
     )
 
     assert again.binding_id != first.binding_id  # a new record, not an overwrite of history
@@ -109,12 +113,12 @@ def test_re_linking_after_a_removal_creates_a_new_row_and_keeps_the_old_one() ->
 def test_removed_link_does_not_block_its_customer_from_another_reseller() -> None:
     svc = _service()
     old = svc.create_binding(
-        tenant_id=TenantId("tnt_a"), connection_id=ConnectionId("conn_1"), erp_customer_id="C-1"
+        tenant_id=TenantId("tnt_a"), erp_instance_id=ErpInstanceId("inst_1"), erp_customer_id="C-1"
     )
     svc.remove_binding(old.binding_id)
 
     new = svc.create_binding(
-        tenant_id=TenantId("tnt_b"), connection_id=ConnectionId("conn_1"), erp_customer_id="C-1"
+        tenant_id=TenantId("tnt_b"), erp_instance_id=ErpInstanceId("inst_1"), erp_customer_id="C-1"
     )
 
     assert new.tenant_id == TenantId("tnt_b")
@@ -124,9 +128,11 @@ def test_removed_link_does_not_block_its_customer_from_another_reseller() -> Non
 def test_active_link_still_blocks_a_second_one_for_the_same_pair() -> None:
     svc = _service()
     svc.create_binding(
-        tenant_id=TenantId("tnt_a"), connection_id=ConnectionId("conn_1"), erp_customer_id="C-1"
+        tenant_id=TenantId("tnt_a"), erp_instance_id=ErpInstanceId("inst_1"), erp_customer_id="C-1"
     )
     with pytest.raises(BindingConflict):
         svc.create_binding(
-            tenant_id=TenantId("tnt_a"), connection_id=ConnectionId("conn_1"), erp_customer_id="C-9"
+            tenant_id=TenantId("tnt_a"),
+            erp_instance_id=ErpInstanceId("inst_1"),
+            erp_customer_id="C-9",
         )

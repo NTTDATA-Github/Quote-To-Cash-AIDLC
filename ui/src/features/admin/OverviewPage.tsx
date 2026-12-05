@@ -19,7 +19,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { StatusBadge, statusRole, type Role } from "../../components/StatusBadge";
 import {
   useBindings,
-  useConnections,
+  useErpInstances,
   useNotifications,
   useOperatorOrders,
   useOrderConflicts,
@@ -76,7 +76,7 @@ const PIPELINE: { name: string; labels: string[]; tone: Exclude<Role, "warning">
 
 export function OverviewPage() {
   const { data: orders = [], isLoading } = useOperatorOrders();
-  const { data: connections = [] } = useConnections();
+  const { data: erpInstances = [] } = useErpInstances();
   const { data: bindings = [] } = useBindings();
   const { data: subsidiaries = [] } = useSubsidiaries();
   const { data: resellerNames = [] } = useResellers();
@@ -89,7 +89,7 @@ export function OverviewPage() {
   // What the Conflict Queue calls "open" — the same two statuses, so this tile's count
   // always matches what you see after clicking through to it.
   const openConflicts = conflicts.filter((c) => c.status === "OPEN" || c.status === "IN_REVIEW");
-  const activeConnections = connections.filter((c) => c.status.toUpperCase() === "ACTIVE").length;
+  const activeErpInstances = erpInstances.filter((c) => c.status.toUpperCase() === "ACTIVE").length;
   const resellerCount = new Set(bindings.map((b) => b.tenantId)).size;
   const resellerNameById = new Map(resellerNames.map((r) => [r.tenantId, r.name]));
   const resellerName = (tenantId: string) => resellerNameById.get(tenantId) ?? tenantId;
@@ -142,7 +142,7 @@ export function OverviewPage() {
             <ShoppingCart size={15} strokeWidth={2} /> <b>{orders.length}</b> orders
           </span>
           <span className="hero__fact">
-            <Plug size={15} strokeWidth={2} /> <b>{activeConnections}</b> active ERP connections
+            <Plug size={15} strokeWidth={2} /> <b>{activeErpInstances}</b> active ERP instances
           </span>
           <span className="hero__fact">
             <Users size={15} strokeWidth={2} /> <b>{resellerCount}</b> resellers

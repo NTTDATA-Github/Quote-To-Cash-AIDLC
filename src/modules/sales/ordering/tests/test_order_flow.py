@@ -9,7 +9,7 @@ from src.modules.sales.ordering.application.order_service import OrderService
 from src.modules.sales.ordering.domain.aggregate import Order
 from src.modules.sales.ordering.domain.models import OrderLine, OrderState
 from src.shared.eventsourcing import EventSourcedRepository, InMemoryEventStore
-from src.shared.types import ConnectionId, TenantId
+from src.shared.types import ErpInstanceId, TenantId
 
 
 def test_observe_erp_order_links_it_without_creating_one() -> None:
@@ -20,7 +20,7 @@ def test_observe_erp_order_links_it_without_creating_one() -> None:
 
     order_id = service.observe_erp_order(
         tenant_id=TenantId("tnt_a"),
-        connection_id="conn_1",
+        erp_instance_id="conn_1",
         erp_order_id="S00042",
         client_reference="PO-9",
         lines=[line],
@@ -28,7 +28,7 @@ def test_observe_erp_order_links_it_without_creating_one() -> None:
     )
     again = service.observe_erp_order(
         tenant_id=TenantId("tnt_a"),
-        connection_id="conn_1",
+        erp_instance_id="conn_1",
         erp_order_id="S00042",
         client_reference="PO-9",
         lines=[line],
@@ -39,7 +39,7 @@ def test_observe_erp_order_links_it_without_creating_one() -> None:
     order = repo.get(order_id)
     assert order.state is OrderState.SENT_TO_ERP
     assert order.erp_order_id == "S00042"
-    assert order.owning_connection_id == ConnectionId("conn_1")
+    assert order.owning_erp_instance_id == ErpInstanceId("conn_1")
     assert order.subsidiary_id == "sub_demo"
     assert order.lines[0].product_key == "DEMO-BOX"
     assert order.lines[0].quantity == Decimal("2")
@@ -54,7 +54,7 @@ def test_observe_erp_order_refuses_without_a_subsidiary() -> None:
 
     adopted = service.observe_erp_order(
         tenant_id=TenantId("tnt_a"),
-        connection_id="conn_1",
+        erp_instance_id="conn_1",
         erp_order_id="S00042",
         client_reference="PO-9",
         lines=[line],
@@ -80,7 +80,7 @@ def test_submit_order_starts_a_new_lifecycle_distinct_from_observe() -> None:
         subsidiary_id="sub_demo",
         end_customer_name="Downstream Co",
         ship_to="1 Main St",
-        routed_to_connection_id="conn_1",
+        routed_to_erp_instance_id="conn_1",
     )
 
     order = repo.get(order_id)

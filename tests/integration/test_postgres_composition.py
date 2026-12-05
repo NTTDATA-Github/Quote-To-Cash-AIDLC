@@ -6,7 +6,7 @@ root as the memory profile. Self-skips like `test_postgres_adapters.py` when Pos
 deps aren't reachable.
 
 Scope: routing (`order_processor`) only, not delivery. `DeliveryHandler` resolves a
-connection's secret via the Key Vault store,
+erp_instance's secret via the Key Vault store,
 which isn't up in this check — that needs Azure and belongs to the full E2E
 verification), not this composition-wiring check.
 """
@@ -23,14 +23,14 @@ pytest.importorskip("sqlalchemy")
 from sqlalchemy import text  # noqa: E402
 from src.composition import build_container  # noqa: E402
 from src.modules.integration.erp.application.ports import ErpPartnerOrderLine  # noqa: E402
-from src.modules.reference.connections.domain.models import ErpConnection  # noqa: E402
+from src.modules.reference.erp_instances.domain.models import ErpInstance  # noqa: E402
 from src.modules.reference.tenancy.domain.models import (  # noqa: E402
     BindingStatus,
-    TenantConnectionBinding,
+    TenantErpInstanceBinding,
 )
 from src.shared.persistence.engine import get_session_factory  # noqa: E402
 from src.shared.persistence.event_store import PostgresEventStore  # noqa: E402
-from src.shared.types import BindingId, ConnectionId, TenantId  # noqa: E402
+from src.shared.types import BindingId, ErpInstanceId, TenantId  # noqa: E402
 
 if TYPE_CHECKING:
     from src.shared.config import Settings
@@ -62,12 +62,12 @@ def test_postgres_profile_places_and_routes_an_order() -> None:
     container.drain()  # no-op; must not raise
 
     tenant = TenantId(_id("tnt"))
-    connection = ConnectionId(_id("conn"))
-    container.connections.add(
-        ErpConnection(
-            connection_id=connection,
+    erp_instance = ErpInstanceId(_id("conn"))
+    container.erp_instances.add(
+        ErpInstance(
+            erp_instance_id=erp_instance,
             erp_type="ODOO",
-            instance_label="Test Odoo",
+            label="Test Odoo",
             base_url="http://odoo:8069",
             credentials={"database": "odoo", "username": "admin"},
             secret_ref="env:ODOO_SECRET_UNUSED",
@@ -75,10 +75,10 @@ def test_postgres_profile_places_and_routes_an_order() -> None:
     )
     sku = _id("ANVIL")
     container.bindings.add(
-        TenantConnectionBinding(
+        TenantErpInstanceBinding(
             binding_id=BindingId(_id("bind")),
             tenant_id=tenant,
-            connection_id=connection,
+            erp_instance_id=erp_instance,
             erp_customer_id="CUST-1",
             status=BindingStatus.VERIFIED,
         )
@@ -86,7 +86,7 @@ def test_postgres_profile_places_and_routes_an_order() -> None:
 
     order_id = container.order_service.observe_erp_order(
         tenant_id=tenant,
-        connection_id=str(connection),
+        erp_instance_id=str(erp_instance),
         erp_order_id="S00042",
         client_reference="S00042",
         lines=[ErpPartnerOrderLine(product_key=sku, quantity="2", unit_price="19.99")],
@@ -103,12 +103,12 @@ def test_postgres_profile_places_and_routes_an_order() -> None:
         assert operator is not None
         assert operator.status == "SENT_TO_ERP"
         assert operator.erp_order_id == "S00042"
-        assert operator.owning_connection_id == str(connection)
+        assert operator.owning_erp_instance_id == str(erp_instance)
     finally:
-        # This order/connection has no consumer of its own; leaving rows behind would
-        # make item C's worker (which iterates ALL active connections, and the relay
+        # This order/erp_instance has no consumer of its own; leaving rows behind would
+        # make item C's worker (which iterates ALL active erp_instances, and the relay
         # picks up ALL unpublished outbox rows) trip over test data on its next run —
-        # a stray connection with a fake secret_ref crashes every reconcile/delivery
+        # a stray erp_instance with a fake secret_ref crashes every reconcile/delivery
         # attempt. Learned this the hard way; see aidlc-docs/audit.md.
         with _factory() as session, session.begin():
             session.execute(text("DELETE FROM outbox WHERE stream_id = :oid"), {"oid": order_id})
@@ -118,12 +118,12 @@ def test_postgres_profile_places_and_routes_an_order() -> None:
             )
             session.execute(text("DELETE FROM orders WHERE order_id = :oid"), {"oid": order_id})
             session.execute(
-                text("DELETE FROM tenant_connection_bindings WHERE connection_id = :cid"),
-                {"cid": str(connection)},
+                text("DELETE FROM tenant_erp_instance_bindings WHERE erp_instance_id = :cid"),
+                {"cid": str(erp_instance)},
             )
             session.execute(
-                text("DELETE FROM erp_connections WHERE connection_id = :cid"),
-                {"cid": str(connection)},
+                text("DELETE FROM erp_instances WHERE erp_instance_id = :cid"),
+                {"cid": str(erp_instance)},
             )
 
 
@@ -133,7 +133,7 @@ def test_postgres_profile_observes_the_same_erp_order_once() -> None:
     line = ErpPartnerOrderLine(product_key="ANVIL", quantity="1", unit_price="19.99")
     order_id = container.order_service.observe_erp_order(
         tenant_id=tenant,
-        connection_id="conn_1",
+        erp_instance_id="conn_1",
         erp_order_id="S00042",
         client_reference="S00042",
         lines=[line],
@@ -142,7 +142,7 @@ def test_postgres_profile_observes_the_same_erp_order_once() -> None:
     try:
         again = container.order_service.observe_erp_order(
             tenant_id=tenant,
-            connection_id="conn_1",
+            erp_instance_id="conn_1",
             erp_order_id="S00042",
             client_reference="S00042",
             lines=[line],

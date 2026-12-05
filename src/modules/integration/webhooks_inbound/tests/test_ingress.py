@@ -14,16 +14,16 @@ from src.modules.integration.webhooks_inbound.infrastructure.memory import (
     InMemoryOrderLocator,
 )
 from src.modules.sales.ordering.application.adapters import StatusApplyResult
-from src.shared.types import ConnectionId, OrderId
+from src.shared.types import ErpInstanceId, OrderId
 
 _SECRET = "whsec_test"
-_CONN = ConnectionId("conn_1")
+_CONN = ErpInstanceId("conn_1")
 _BODY = b'{"erp_order_id":"S001","state":"sale"}'
 
 
 class FakeSecrets:
-    def secret_for(self, connection_id: ConnectionId) -> str | None:
-        return _SECRET if connection_id == _CONN else None
+    def secret_for(self, erp_instance_id: ErpInstanceId) -> str | None:
+        return _SECRET if erp_instance_id == _CONN else None
 
 
 class RecordingStatus:
@@ -68,7 +68,7 @@ def _webhook(
     native_status: str = "sale", event_ref: str = "evt_1", signature: str | None = None
 ) -> InboundWebhook:
     return InboundWebhook(
-        connection_id=_CONN,
+        erp_instance_id=_CONN,
         erp_type="ODOO",
         erp_order_id="S001",
         native_fields={"state": native_status},
@@ -83,8 +83,8 @@ def test_refresh_pulls_shipments_once_the_order_is_known() -> None:
     locator.record(_CONN, "S001", OrderId("ord_1"))
     seen: list[tuple[str, str, str]] = []
 
-    def refresh(connection_id: ConnectionId, erp_order_id: str, order_id: str) -> None:
-        seen.append((str(connection_id), erp_order_id, order_id))
+    def refresh(erp_instance_id: ErpInstanceId, erp_order_id: str, order_id: str) -> None:
+        seen.append((str(erp_instance_id), erp_order_id, order_id))
 
     service = InboundWebhookService(
         secrets=FakeSecrets(),
@@ -111,7 +111,7 @@ def test_authenticated_body_is_stored_raw_before_it_is_understood() -> None:
     inbox = InMemoryEventInbox()
     weird = b"\xff\xfe not json at all"
     webhook = InboundWebhook(
-        connection_id=_CONN,
+        erp_instance_id=_CONN,
         erp_type="ODOO",
         erp_order_id="",
         native_fields={},
@@ -168,7 +168,7 @@ def test_shared_secret_mode_accepted_with_correct_secret() -> None:
     locator.record(_CONN, "S001", OrderId("ord_1"))
     status = RecordingStatus()
     webhook = InboundWebhook(
-        connection_id=_CONN,
+        erp_instance_id=_CONN,
         erp_type="ODOO",
         erp_order_id="S001",
         native_fields={"state": "sale"},
@@ -186,7 +186,7 @@ def test_shared_secret_mode_rejects_wrong_secret() -> None:
     locator = InMemoryOrderLocator()
     locator.record(_CONN, "S001", OrderId("ord_1"))
     webhook = InboundWebhook(
-        connection_id=_CONN,
+        erp_instance_id=_CONN,
         erp_type="ODOO",
         erp_order_id="S001",
         native_fields={"state": "sale"},
@@ -205,7 +205,7 @@ def test_shared_secret_mode_does_not_accept_a_valid_hmac_signature() -> None:
     locator = InMemoryOrderLocator()
     locator.record(_CONN, "S001", OrderId("ord_1"))
     webhook = InboundWebhook(
-        connection_id=_CONN,
+        erp_instance_id=_CONN,
         erp_type="ODOO",
         erp_order_id="S001",
         native_fields={"state": "sale"},

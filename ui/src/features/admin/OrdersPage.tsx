@@ -10,7 +10,7 @@ import { InfoTag } from "../../components/InfoTag";
 import { KanbanBoard } from "../../components/KanbanBoard";
 import { OrderDetailBody } from "../../components/OrderDetailBody";
 import { PageHeader } from "../../components/PageHeader";
-import { useConnections, useOperatorOrders, useResellers, useSubsidiaries } from "../../hooks/useAdmin";
+import { useErpInstances, useOperatorOrders, useResellers, useSubsidiaries } from "../../hooks/useAdmin";
 import type { OperatorOrder } from "../../api/queries/admin";
 import { safeErrorMessage } from "../../lib/errorMessage";
 import { statusLabel } from "../../lib/statusLabel";
@@ -33,7 +33,7 @@ export function OrdersPage() {
   const { data: orders, isLoading, error } = useOperatorOrders();
   const { data: subsidiaries } = useSubsidiaries();
   const { data: resellers } = useResellers();
-  const { data: connections } = useConnections();
+  const { data: erpInstances } = useErpInstances();
   const [search, setSearch] = useState("");
   const [params, setParams] = useSearchParams();
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
@@ -42,7 +42,7 @@ export function OrdersPage() {
   const view: View = params.get("view") === "table" ? "table" : "kanban";
   const nameById = new Map((subsidiaries ?? []).map((s) => [s.subsidiaryId, s.name]));
   const resellerNameById = new Map((resellers ?? []).map((r) => [r.tenantId, r.name]));
-  const connectionLabelById = new Map((connections ?? []).map((c) => [c.connectionId, c.instanceLabel]));
+  const labelById = new Map((erpInstances ?? []).map((c) => [c.erpInstanceId, c.label]));
 
   function subsidiaryName(order: OperatorOrder): string {
     const id = order.parties.subsidiaryId;
@@ -95,10 +95,10 @@ export function OrdersPage() {
     { key: "ref", header: "Reference", render: (o) => o.clientReference, sortValue: (o) => o.clientReference },
     { key: "subsidiary", header: "Subsidiary", render: (o) => subsidiaryName(o) || "—", sortValue: (o) => subsidiaryName(o) },
     {
-      key: "connection",
-      header: "Connection",
-      render: (o) => (o.owningConnectionId ? connectionLabelById.get(o.owningConnectionId) ?? o.owningConnectionId : "—"),
-      sortValue: (o) => (o.owningConnectionId ? connectionLabelById.get(o.owningConnectionId) ?? o.owningConnectionId : ""),
+      key: "erpInstance",
+      header: "ERP instance",
+      render: (o) => (o.owningErpInstanceId ? labelById.get(o.owningErpInstanceId) ?? o.owningErpInstanceId : "—"),
+      sortValue: (o) => (o.owningErpInstanceId ? labelById.get(o.owningErpInstanceId) ?? o.owningErpInstanceId : ""),
     },
     {
       key: "erpOrderId",
@@ -206,7 +206,7 @@ export function OrdersPage() {
           <OrderDetailBody
             order={openOrder}
             subsidiaryName={subsidiaryName(openOrder)}
-            connectionLabel={connectionLabelById.get(openOrder.owningConnectionId ?? "")}
+            label={labelById.get(openOrder.owningErpInstanceId ?? "")}
           />
         )}
       </Drawer>

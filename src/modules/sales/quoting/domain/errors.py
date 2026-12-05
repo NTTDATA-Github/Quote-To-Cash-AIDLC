@@ -33,7 +33,7 @@ class PriceNotQuoted(Exception):
 
 
 class NoErpRouteConfigured(Exception):
-    """The issuing subsidiary has no active ERP connection to route to — a quote
+    """The issuing subsidiary has no active ERP erp_instance to route to — a quote
     can't be issued until an operator sets one (Increment 7: routing is decided at
     quote-issue time, not derived from items at order time)."""
 

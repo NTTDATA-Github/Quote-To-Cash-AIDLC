@@ -7,14 +7,14 @@ lives in that process, so run this once per API start.
   small industrial-distributor catalog, and one confirmed sales order with a PO
   reference. Skip with ODOO_PARTNER_ID=<partner id> when Odoo isn't running (keeps only
   the one Acme Retail reseller below; the other resellers need real Odoo partners).
-- Through the operator GraphQL API: registers the Odoo and NetSuite connections, binds
-  each reseller to the connection(s) it buys through, routes a subsidiary to each
-  connection, and issues + places one quote-backed order per new reseller so the console
+- Through the operator GraphQL API: registers the Odoo and NetSuite erp_instances, binds
+  each reseller to the erp_instance(s) it buys through, routes a subsidiary to each
+  erp_instance, and issues + places one quote-backed order per new reseller so the console
   shows more than a single customer and a single order.
 - Through the reseller GraphQL API: registers the local reseller webhook endpoint and writes
   its signing secret to .local/reseller-secret for scripts/dev_webhook_receiver.py.
 
-Connection secrets go through the env secret store, so the API must start with
+ErpInstance secrets go through the env secret store, so the API must start with
 ODOO_WEBHOOK_SECRET and NETSUITE_WEBHOOK_SECRET set (scripts/local.sh does this).
 
 Usage:
@@ -37,10 +37,10 @@ KEYCLOAK_CLIENT_ID = os.environ.get("KEYCLOAK_CLIENT_ID", "o2c-portal")
 SEED_USER = os.environ.get("SEED_USER", "operator1")
 SEED_PASSWORD = os.environ.get("SEED_PASSWORD", "operator1")
 RESELLER_SECRET_FILE = Path(".local/reseller-secret")
-# The NetSuite connection id is random each seed, but mock_netsuite.py's webhook push needs
+# The NetSuite erp_instance id is random each seed, but mock_netsuite.py's webhook push needs
 # it at startup - local.sh reads this file and passes it as --webhook-url, after this runs
 # and before the mock starts (see local.sh's up()).
-NETSUITE_CONNECTION_ID_FILE = Path(".local/netsuite-connection-id")
+NETSUITE_ERP_INSTANCE_ID_FILE = Path(".local/netsuite-erp_instance-id")
 
 ODOO_URL = os.environ.get("ODOO_URL", "http://localhost:8069")
 ODOO_DB = "odoo"
@@ -256,24 +256,24 @@ def _operator(query: str, variables: dict[str, Any]) -> dict[str, Any]:
     return _gql("/graphql/operator", query, variables)
 
 
-_REGISTER_CONNECTION = """
+_REGISTER_ERP_INSTANCE = """
 mutation($erpType: String!, $label: String!, $baseUrl: String!, $credentials: JSON!,
          $secret: String!, $webhookSecretRef: String!) {
-  registerConnection(erpType: $erpType, instanceLabel: $label, baseUrl: $baseUrl,
+  registerErpInstance(erpType: $erpType, label: $label, baseUrl: $baseUrl,
     credentials: $credentials,
     auth: { authType: "NONE", params: {}, secret: $secret },
-    webhookSecretRef: $webhookSecretRef) { connectionId }
+    webhookSecretRef: $webhookSecretRef) { erpInstanceId }
 }
 """
 _CREATE_BINDING = """
-mutation($connectionId: String!, $erpCustomerId: String!, $name: String!) {
-  createBinding(tenantId: "tnt_acme", connectionId: $connectionId,
+mutation($erpInstanceId: String!, $erpCustomerId: String!, $name: String!) {
+  createBinding(tenantId: "tnt_acme", erpInstanceId: $erpInstanceId,
     erpCustomerId: $erpCustomerId, name: $name) { bindingId }
 }
 """
 _CREATE_BINDING_FOR = """
-mutation($tenantId: String!, $connectionId: String!, $erpCustomerId: String!, $name: String!) {
-  createBinding(tenantId: $tenantId, connectionId: $connectionId,
+mutation($tenantId: String!, $erpInstanceId: String!, $erpCustomerId: String!, $name: String!) {
+  createBinding(tenantId: $tenantId, erpInstanceId: $erpInstanceId,
     erpCustomerId: $erpCustomerId, name: $name) { bindingId }
 }
 """
@@ -286,8 +286,8 @@ mutation($name: String!) {
 }
 """
 _SET_ERP_ROUTE = """
-mutation($subsidiaryId: String!, $connectionId: String!, $erpCompanyId: String!) {
-  setErpRoute(subsidiaryId: $subsidiaryId, connectionId: $connectionId,
+mutation($subsidiaryId: String!, $erpInstanceId: String!, $erpCompanyId: String!) {
+  setErpRoute(subsidiaryId: $subsidiaryId, erpInstanceId: $erpInstanceId,
     erpCompanyId: $erpCompanyId) { subsidiaryId }
 }
 """
@@ -317,12 +317,12 @@ mutation($quoteId: String!, $clientReference: String!, $lines: [OrderLineRequest
 
 
 def _seed_operator(partner_ids: dict[str, str]) -> tuple[str, str]:
-    """Registers both connections, binds + routes Acme Retail to each, and returns
-    (odoo_connection_id, odoo_subsidiary_id) so the new resellers below can reuse them."""
+    """Registers both erp_instances, binds + routes Acme Retail to each, and returns
+    (odoo_erp_instance_id, odoo_subsidiary_id) so the new resellers below can reuse them."""
     _operator(_RENAME_RESELLER, {"name": RESELLER_NAME})
 
     odoo = _operator(
-        _REGISTER_CONNECTION,
+        _REGISTER_ERP_INSTANCE,
         {
             "erpType": "ODOO",
             "label": "Odoo",
@@ -331,22 +331,22 @@ def _seed_operator(partner_ids: dict[str, str]) -> tuple[str, str]:
             "secret": ODOO_PASSWORD,
             "webhookSecretRef": ODOO_WEBHOOK_SECRET_REF,
         },
-    )["registerConnection"]
-    odoo_id = odoo["connectionId"]
+    )["registerErpInstance"]
+    odoo_id = odoo["erpInstanceId"]
     binding = _operator(
         _CREATE_BINDING,
-        {"connectionId": odoo_id, "erpCustomerId": partner_ids["tnt_acme"], "name": RESELLER_NAME},
+        {"erpInstanceId": odoo_id, "erpCustomerId": partner_ids["tnt_acme"], "name": RESELLER_NAME},
     )["createBinding"]
     _operator(_VERIFY_BINDING, {"bindingId": binding["bindingId"]})
     subsidiary = _operator(_CREATE_SUBSIDIARY, {"name": ODOO_SUBSIDIARY_NAME})["createSubsidiary"]
     odoo_subsidiary_id = subsidiary["subsidiaryId"]
     _operator(
         _SET_ERP_ROUTE,
-        {"subsidiaryId": odoo_subsidiary_id, "connectionId": odoo_id, "erpCompanyId": "1"},
+        {"subsidiaryId": odoo_subsidiary_id, "erpInstanceId": odoo_id, "erpCompanyId": "1"},
     )
 
     netsuite = _operator(
-        _REGISTER_CONNECTION,
+        _REGISTER_ERP_INSTANCE,
         {
             "erpType": "NETSUITE",
             "label": "NetSuite",
@@ -355,12 +355,12 @@ def _seed_operator(partner_ids: dict[str, str]) -> tuple[str, str]:
             "secret": NETSUITE_TBA_SECRET,
             "webhookSecretRef": NETSUITE_WEBHOOK_SECRET_REF,
         },
-    )["registerConnection"]
-    netsuite_id = netsuite["connectionId"]
+    )["registerErpInstance"]
+    netsuite_id = netsuite["erpInstanceId"]
     binding = _operator(
         _CREATE_BINDING,
         {
-            "connectionId": netsuite_id,
+            "erpInstanceId": netsuite_id,
             "erpCustomerId": NETSUITE_CUSTOMER_ID,
             "name": RESELLER_NAME,
         },
@@ -373,18 +373,18 @@ def _seed_operator(partner_ids: dict[str, str]) -> tuple[str, str]:
         _SET_ERP_ROUTE,
         {
             "subsidiaryId": subsidiary["subsidiaryId"],
-            "connectionId": netsuite_id,
+            "erpInstanceId": netsuite_id,
             "erpCompanyId": "NS1",
         },
     )
 
     print(
-        f"connections: Odoo {odoo_id} (partner {partner_ids['tnt_acme']}), NetSuite {netsuite_id}"
+        f"erp_instances: Odoo {odoo_id} (partner {partner_ids['tnt_acme']}), NetSuite {netsuite_id}"
     )
     odoo_secret = os.environ.get("ODOO_WEBHOOK_SECRET", "odoo-webhook-demo")
     print(f"odoo webhook: {API_URL}/erp/webhook/{odoo_id}/{odoo_secret}")
-    NETSUITE_CONNECTION_ID_FILE.parent.mkdir(parents=True, exist_ok=True)
-    NETSUITE_CONNECTION_ID_FILE.write_text(netsuite_id, encoding="utf-8")
+    NETSUITE_ERP_INSTANCE_ID_FILE.parent.mkdir(parents=True, exist_ok=True)
+    NETSUITE_ERP_INSTANCE_ID_FILE.write_text(netsuite_id, encoding="utf-8")
     print(f"netsuite webhook: {API_URL}/erp/webhook/{netsuite_id}")
     return odoo_id, odoo_subsidiary_id
 
@@ -401,7 +401,7 @@ def _seed_reseller() -> None:
 
 
 def _seed_new_resellers(partner_ids: dict[str, str], odoo_id: str, odoo_subsidiary_id: str) -> None:
-    """Binds each of NEW_RESELLERS to the Odoo connection and places one quote-backed
+    """Binds each of NEW_RESELLERS to the Odoo erp_instance and places one quote-backed
     order for it, so Resellers/Orders/Overview show more than Acme Retail alone."""
     product_names = {code: name for code, name, _price, _qty in PRODUCTS}
     product_prices = {code: price for code, name, price, _qty in PRODUCTS}
@@ -411,7 +411,7 @@ def _seed_new_resellers(partner_ids: dict[str, str], odoo_id: str, odoo_subsidia
             _CREATE_BINDING_FOR,
             {
                 "tenantId": tenant_id,
-                "connectionId": odoo_id,
+                "erpInstanceId": odoo_id,
                 "erpCustomerId": partner_ids[tenant_id],
                 "name": reseller["name"],
             },

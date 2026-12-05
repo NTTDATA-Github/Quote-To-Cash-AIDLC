@@ -1,6 +1,6 @@
 """WebhookEndpointService — register/pause/resume reseller webhook endpoints.
 
-Generates the signing secret itself (unlike `ErpConnection.secret_ref`, which is always
+Generates the signing secret itself (unlike `ErpInstance.secret_ref`, which is always
 provisioned externally) and returns it once, in the same call, for the UI to show-and-copy.
 """
 

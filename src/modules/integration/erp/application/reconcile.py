@@ -1,6 +1,6 @@
 """ReconcileSweeper — fallback for missed/dropped inbound webhooks.
 
-Runs on a schedule (EventBridge Scheduler). For each known ERP order on a connection it
+Runs on a schedule (EventBridge Scheduler). For each known ERP order on a erp_instance it
 polls the current native status and applies any resulting canonical transition. Webhooks
 are the fast path; this guarantees eventual correctness.
 """
@@ -22,26 +22,26 @@ if TYPE_CHECKING:
         OrderLocator,
         OrderStatusPort,
     )
-    from src.shared.types import ConnectionId
+    from src.shared.types import ErpInstanceId
 
-    from .ports import ConnectionResolver, ErpAdapter, ValueDivergenceSink
+    from .ports import ErpAdapter, ErpInstanceResolver, ValueDivergenceSink
 
 
 class ReconcileSweeper:
     def __init__(
         self,
         *,
-        connections: ConnectionResolver,
+        erp_instances: ErpInstanceResolver,
         adapter_for: Callable[[str], ErpAdapter],
         locator: OrderLocator,
         order_status: OrderStatusPort,
         sync_shipments: Callable[[str, list[Any]], None] | None = None,
         sync_invoices: Callable[[str, list[Any]], None] | None = None,
-        discover: Callable[[ConnectionId], list[str]] | None = None,
+        discover: Callable[[ErpInstanceId], list[str]] | None = None,
         divergences: DivergenceSink | None = None,
         value_divergences: ValueDivergenceSink | None = None,
     ) -> None:
-        self._connections = connections
+        self._erp_instances = erp_instances
         self._adapter_for = adapter_for
         self._locator = locator
         self._order_status = order_status
@@ -51,15 +51,15 @@ class ReconcileSweeper:
         self._divergences = divergences
         self._value_divergences = value_divergences
 
-    def run(self, connection_id: ConnectionId, erp_order_ids: list[str]) -> int:
+    def run(self, erp_instance_id: ErpInstanceId, erp_order_ids: list[str]) -> int:
         """Poll each ERP order; apply any canonical transition. Returns #transitions applied.
 
         `discover`, when set, adopts sales orders that already exist in the ERP and adds
         their ids to this sweep.
         """
         if self._discover is not None:
-            erp_order_ids = list(dict.fromkeys([*self._discover(connection_id), *erp_order_ids]))
-        target = self._connections.resolve(connection_id)
+            erp_order_ids = list(dict.fromkeys([*self._discover(erp_instance_id), *erp_order_ids]))
+        target = self._erp_instances.resolve(erp_instance_id)
         if target is None:
             return 0
         adapter = self._adapter_for(target.erp_type)
@@ -68,7 +68,7 @@ class ReconcileSweeper:
             native_fields = adapter.fetch_status(target, erp_order_id)
             if native_fields is None:
                 continue
-            order_id = self._locator.find_order(connection_id, erp_order_id)
+            order_id = self._locator.find_order(erp_instance_id, erp_order_id)
             if order_id is None:
                 continue
             status = map_native_status(target.erp_type, native_fields)

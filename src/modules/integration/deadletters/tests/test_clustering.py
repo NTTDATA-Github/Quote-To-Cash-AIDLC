@@ -64,7 +64,7 @@ def test_the_rule_clusterer_never_produces_a_purge_verdict() -> None:
     many_different_reasons = [
         _dl(str(i), reason=reason)
         for i, reason in enumerate(
-            ["Request timed out", "KeyError: x", "Connection reset by peer", "Unknown error", None]
+            ["Request timed out", "KeyError: x", "ErpInstance reset by peer", "Unknown error", None]
         )
     ]
     clusters = cluster_by_rule(many_different_reasons)

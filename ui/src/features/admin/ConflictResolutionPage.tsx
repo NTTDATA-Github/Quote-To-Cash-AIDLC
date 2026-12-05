@@ -32,14 +32,14 @@ const OPEN_STATES = new Set(["OPEN", "IN_REVIEW"]);
 
 // Reason codes that can be re-driven to the ERP — gates the Retry action. erp_rejected is
 // here because a rejection can be retried after the underlying data is fixed.
-const DELIVERY_REASON_CODES = new Set(["erp_rejected", "erp_unavailable", "connection_unavailable", "order_not_found"]);
+const DELIVERY_REASON_CODES = new Set(["erp_rejected", "erp_unavailable", "erpInstance_unavailable", "order_not_found"]);
 
 // Transport/delivery failures (the "Delivery failures" type filter). Everything else needs a
 // which-side-wins decision.
-const DELIVERY_FAILURE_REASON_CODES = new Set(["erp_unavailable", "connection_unavailable", "order_not_found"]);
+const DELIVERY_FAILURE_REASON_CODES = new Set(["erp_unavailable", "erpInstance_unavailable", "order_not_found"]);
 
 // Delivery failures the platform retries on its own — shown as "Retrying" rather than "Open".
-const AUTO_RETRY_REASON_CODES = new Set(["erp_unavailable", "connection_unavailable"]);
+const AUTO_RETRY_REASON_CODES = new Set(["erp_unavailable", "erpInstance_unavailable"]);
 
 // Plain-language cause names + one-line meanings, used as the "Problem" label and in the
 // detail drawer.

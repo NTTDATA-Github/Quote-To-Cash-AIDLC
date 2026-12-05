@@ -44,8 +44,8 @@ resource "azurerm_container_app" "mock_netsuite" {
           "--token-secret", var.netsuite_token_secret,
           "--webhook-secret", var.netsuite_webhook_secret,
         ],
-        var.netsuite_connection_id != "" ? [
-          "--webhook-url", "https://${var.api_fqdn}/erp/webhook/${var.netsuite_connection_id}"
+        var.netsuite_erp_instance_id != "" ? [
+          "--webhook-url", "https://${var.api_fqdn}/erp/webhook/${var.netsuite_erp_instance_id}"
         ] : []
       )
     }

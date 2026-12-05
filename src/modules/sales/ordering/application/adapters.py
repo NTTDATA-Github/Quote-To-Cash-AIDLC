@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from src.shared.canonical_status import CanonicalStatus
 from src.shared.money import money_to_payload, tax_rate_to_payload
-from src.shared.types import ConnectionId, OrderId, TenantId
+from src.shared.types import ErpInstanceId, OrderId, TenantId
 
 from ..domain.errors import OrderInvalidTransition
 from ..domain.models import OrderState
@@ -28,12 +28,12 @@ if TYPE_CHECKING:
 
 
 class CustomerDirectory(Protocol):
-    """Resolves the reseller's ERP customer id for a connection (from the binding) so the
+    """Resolves the reseller's ERP customer id for a erp_instance (from the binding) so the
     order can be sent to the ERP as that customer (FR-A1). Operator-only data — never put
     on a reseller view."""
 
     def erp_customer_id_for(
-        self, tenant_id: TenantId, connection_id: ConnectionId
+        self, tenant_id: TenantId, erp_instance_id: ErpInstanceId
     ) -> str | None: ...
 
 
@@ -71,9 +71,9 @@ class OrderReaderAdapter:
         if view is None:
             return None
         erp_customer_id: str | None = None
-        if self._customers is not None and view.owning_connection_id:
+        if self._customers is not None and view.owning_erp_instance_id:
             erp_customer_id = self._customers.erp_customer_id_for(
-                TenantId(view.tenant_id), ConnectionId(view.owning_connection_id)
+                TenantId(view.tenant_id), ErpInstanceId(view.owning_erp_instance_id)
             )
         return {
             # Idempotency key for the ERP submit is the platform order id, not the

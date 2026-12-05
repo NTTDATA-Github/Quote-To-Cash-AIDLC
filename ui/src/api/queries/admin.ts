@@ -1,7 +1,7 @@
-export interface Connection {
-  connectionId: string;
+export interface ErpInstance {
+  erpInstanceId: string;
   erpType: string;
-  instanceLabel: string;
+  label: string;
   baseUrl: string;
   credentials: Record<string, string>;
   authType: string;
@@ -9,7 +9,7 @@ export interface Connection {
   secretRef: string;
   hasWebhookSecret: boolean;
   // Derived from the adapter registry (ADR-0021), never stored — whether this erp_type
-  // has working delivery code, not just a connection row.
+  // has working delivery code, not just an ERP instance row.
   hasAdapter: boolean;
   // ADR-0022: NEEDS_MAPPING | MAPPING_IN_PROGRESS | AWAITING_ADAPTER | ADAPTER_READY — what
   // hasAdapter alone can't say, e.g. whether a mapping has already been approved and is
@@ -20,7 +20,7 @@ export interface Connection {
 export interface Binding {
   bindingId: string;
   tenantId: string;
-  connectionId: string;
+  erpInstanceId: string;
   erpCustomerId: string;
   status: string;
 }
@@ -65,7 +65,7 @@ export interface OperatorOrder {
   tenantId: string;
   clientReference: string;
   status: string;
-  owningConnectionId: string | null;
+  owningErpInstanceId: string | null;
   erpOrderId: string | null;
   lines: OperatorOrderLine[];
   timeline: { status: string; occurredAt: string }[];
@@ -76,7 +76,7 @@ export interface OperatorOrder {
   parties: { endCustomerName: string; shipTo: string; subsidiaryId: string; quoteId: string };
 }
 
-// One field the add/edit connection form asks for. `target` says where the value goes:
+// One field the add/edit ERP instance form asks for. `target` says where the value goes:
 // LABEL, BASE_URL, CREDENTIAL (a non-secret parameter) or SECRET (stored, never returned).
 export interface ErpField {
   key: string;
@@ -100,15 +100,15 @@ export const ERP_TYPES_QUERY = /* GraphQL */ `
   }
 `;
 
-export const CONNECTIONS_QUERY = /* GraphQL */ `
-  query Connections {
-    connections { connectionId erpType instanceLabel baseUrl credentials authType status secretRef hasWebhookSecret hasAdapter mappingStatus }
+export const ERP_INSTANCES_QUERY = /* GraphQL */ `
+  query ErpInstances {
+    erpInstances { erpInstanceId erpType label baseUrl credentials authType status secretRef hasWebhookSecret hasAdapter mappingStatus }
   }
 `;
 
 export const BINDINGS_QUERY = /* GraphQL */ `
   query Bindings {
-    bindings { bindingId tenantId connectionId erpCustomerId status }
+    bindings { bindingId tenantId erpInstanceId erpCustomerId status }
   }
 `;
 
@@ -126,7 +126,7 @@ export const RESELLERS_QUERY = /* GraphQL */ `
 
 export const ERP_ROUTE_QUERY = /* GraphQL */ `
   query ErpRoute($subsidiaryId: String!) {
-    erpRoute(subsidiaryId: $subsidiaryId) { connectionId erpCompanyId }
+    erpRoute(subsidiaryId: $subsidiaryId) { erpInstanceId erpCompanyId }
   }
 `;
 
@@ -135,7 +135,7 @@ const OPERATOR_ORDER_FIELDS = /* GraphQL */ `
   tenantId
   clientReference
   status
-  owningConnectionId
+  owningErpInstanceId
   erpOrderId
   fulfillmentStatus
   deliveryStatus
@@ -158,45 +158,45 @@ export const OPERATOR_ORDERS_QUERY = /* GraphQL */ `
   query OperatorOrders { orders { ${OPERATOR_ORDER_FIELDS} } }
 `;
 
-export const REGISTER_CONNECTION_MUTATION = /* GraphQL */ `
-  mutation RegisterConnection(
+export const REGISTER_ERP_INSTANCE_MUTATION = /* GraphQL */ `
+  mutation RegisterErpInstance(
     $erpType: String!
-    $instanceLabel: String!
+    $label: String!
     $baseUrl: String!
     $credentials: JSON!
     $auth: AuthConfigInput!
     $webhookSecretRef: String
   ) {
-    registerConnection(
+    registerErpInstance(
       erpType: $erpType
-      instanceLabel: $instanceLabel
+      label: $label
       baseUrl: $baseUrl
       credentials: $credentials
       auth: $auth
       webhookSecretRef: $webhookSecretRef
     ) {
-      connectionId
+      erpInstanceId
       hasAdapter
       mappingStatus
     }
   }
 `;
 
-export const UPDATE_CONNECTION_MUTATION = /* GraphQL */ `
-  mutation UpdateConnection(
-    $connectionId: String!
-    $instanceLabel: String!
+export const UPDATE_ERP_INSTANCE_MUTATION = /* GraphQL */ `
+  mutation UpdateErpInstance(
+    $erpInstanceId: String!
+    $label: String!
     $baseUrl: String!
     $credentials: JSON!
     $secret: String
   ) {
-    updateConnection(
-      connectionId: $connectionId
-      instanceLabel: $instanceLabel
+    updateErpInstance(
+      erpInstanceId: $erpInstanceId
+      label: $label
       baseUrl: $baseUrl
       credentials: $credentials
       secret: $secret
-    ) { connectionId instanceLabel baseUrl status }
+    ) { erpInstanceId label baseUrl status }
   }
 `;
 
@@ -361,8 +361,8 @@ export const CANCEL_ORDER_MUTATION = /* GraphQL */ `
 `;
 
 export const CREATE_BINDING_MUTATION = /* GraphQL */ `
-  mutation CreateBinding($tenantId: String!, $connectionId: String!, $erpCustomerId: String!, $name: String!) {
-    createBinding(tenantId: $tenantId, connectionId: $connectionId, erpCustomerId: $erpCustomerId, name: $name) {
+  mutation CreateBinding($tenantId: String!, $erpInstanceId: String!, $erpCustomerId: String!, $name: String!) {
+    createBinding(tenantId: $tenantId, erpInstanceId: $erpInstanceId, erpCustomerId: $erpCustomerId, name: $name) {
       bindingId
     }
   }
@@ -381,8 +381,8 @@ export const RENAME_RESELLER_MUTATION = /* GraphQL */ `
 `;
 
 export const SET_ERP_ROUTE_MUTATION = /* GraphQL */ `
-  mutation SetErpRoute($subsidiaryId: String!, $connectionId: String!, $erpCompanyId: String!) {
-    setErpRoute(subsidiaryId: $subsidiaryId, connectionId: $connectionId, erpCompanyId: $erpCompanyId) {
+  mutation SetErpRoute($subsidiaryId: String!, $erpInstanceId: String!, $erpCompanyId: String!) {
+    setErpRoute(subsidiaryId: $subsidiaryId, erpInstanceId: $erpInstanceId, erpCompanyId: $erpCompanyId) {
       subsidiaryId
     }
   }
@@ -453,32 +453,32 @@ export const SUBMIT_ORDER_MUTATION = /* GraphQL */ `
   }
 `;
 
-export const PAUSE_CONNECTION_MUTATION = /* GraphQL */ `
-  mutation PauseConnection($connectionId: String!) {
-    pauseConnection(connectionId: $connectionId) { connectionId status }
+export const PAUSE_ERP_INSTANCE_MUTATION = /* GraphQL */ `
+  mutation PauseErpInstance($erpInstanceId: String!) {
+    pauseErpInstance(erpInstanceId: $erpInstanceId) { erpInstanceId status }
   }
 `;
 
-export const RESUME_CONNECTION_MUTATION = /* GraphQL */ `
-  mutation ResumeConnection($connectionId: String!) {
-    resumeConnection(connectionId: $connectionId) { connectionId status }
+export const RESUME_ERP_INSTANCE_MUTATION = /* GraphQL */ `
+  mutation ResumeErpInstance($erpInstanceId: String!) {
+    resumeErpInstance(erpInstanceId: $erpInstanceId) { erpInstanceId status }
   }
 `;
 
 // Pulls in any order placed directly in the ERP (not pushed out from here) and applies
 // its current status — the on-demand stand-in for the scheduled reconcile sweep.
 export const DISCOVER_ORDERS_MUTATION = /* GraphQL */ `
-  mutation DiscoverOrders($connectionId: String!) {
-    discoverOrders(connectionId: $connectionId)
+  mutation DiscoverOrders($erpInstanceId: String!) {
+    discoverOrders(erpInstanceId: $erpInstanceId)
   }
 `;
 
-// Reachability + auth check against an existing connection's stored base URL/credentials
-// (ADR-0021). Unlike probeErpSamples it works for any connection, adapter or not — it's a
+// Reachability + auth check against an existing ERP instance's stored base URL/credentials
+// (ADR-0021). Unlike probeErpSamples it works for any ERP instance, adapter or not — it's a
 // plain "can we reach it", not part of the mapping-onboarding flow.
 export const TEST_ERP_ENDPOINT_MUTATION = /* GraphQL */ `
-  mutation TestErpEndpoint($connectionId: String!, $path: String!) {
-    testErpEndpoint(connectionId: $connectionId, path: $path) { label text error }
+  mutation TestErpEndpoint($erpInstanceId: String!, $path: String!) {
+    testErpEndpoint(erpInstanceId: $erpInstanceId, path: $path) { label text error }
   }
 `;
 

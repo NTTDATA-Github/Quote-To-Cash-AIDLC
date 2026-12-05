@@ -1,5 +1,5 @@
 """Postgres-backed binding repository — the `BindingRepository` port on
-`tenant_connection_bindings`.
+`tenant_erp_instance_bindings`.
 
 The two `UNIQUE` constraints from migration 0001 are the real source of truth for the
 uniqueness invariants; `BindingService` pre-checks in the app layer, but concurrent
@@ -15,10 +15,10 @@ from sqlalchemy import Column, MetaData, String, Table, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 
-from src.shared.types import BindingId, ConnectionId, TenantId
+from src.shared.types import BindingId, ErpInstanceId, TenantId
 
 from ..domain.errors import BindingConflict
-from ..domain.models import BindingStatus, Reseller, TenantConnectionBinding
+from ..domain.models import BindingStatus, Reseller, TenantErpInstanceBinding
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Row
@@ -26,12 +26,12 @@ if TYPE_CHECKING:
 
 _metadata = MetaData()
 
-tenant_connection_bindings_table = Table(
-    "tenant_connection_bindings",
+tenant_erp_instance_bindings_table = Table(
+    "tenant_erp_instance_bindings",
     _metadata,
     Column("binding_id", String, primary_key=True),
     Column("tenant_id", String, nullable=False),
-    Column("connection_id", String, nullable=False),
+    Column("erp_instance_id", String, nullable=False),
     Column("erp_customer_id", String, nullable=False),
     Column("status", String, nullable=False),
 )
@@ -44,11 +44,11 @@ resellers_table = Table(
 )
 
 
-def _to_model(row: Row) -> TenantConnectionBinding:
-    return TenantConnectionBinding(
+def _to_model(row: Row) -> TenantErpInstanceBinding:
+    return TenantErpInstanceBinding(
         binding_id=BindingId(row.binding_id),
         tenant_id=TenantId(row.tenant_id),
-        connection_id=ConnectionId(row.connection_id),
+        erp_instance_id=ErpInstanceId(row.erp_instance_id),
         erp_customer_id=row.erp_customer_id,
         status=BindingStatus(row.status),
     )
@@ -58,14 +58,14 @@ class PostgresBindingRepository:
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
 
-    def add(self, binding: TenantConnectionBinding) -> None:
+    def add(self, binding: TenantErpInstanceBinding) -> None:
         session = self._session_factory()
         try:
             session.execute(
-                tenant_connection_bindings_table.insert().values(
+                tenant_erp_instance_bindings_table.insert().values(
                     binding_id=str(binding.binding_id),
                     tenant_id=str(binding.tenant_id),
-                    connection_id=str(binding.connection_id),
+                    erp_instance_id=str(binding.erp_instance_id),
                     erp_customer_id=binding.erp_customer_id,
                     status=binding.status.value,
                 )
@@ -74,8 +74,8 @@ class PostgresBindingRepository:
         except IntegrityError as exc:
             session.rollback()
             if getattr(exc.orig, "pgcode", None) == "23505":  # unique_violation only — FK
-                raise BindingConflict(  # violations (e.g. unknown connection_id) are a real error
-                    f"binding for tenant/connection or connection/customer "
+                raise BindingConflict(  # violations (e.g. unknown erp_instance_id) are a real error
+                    f"binding for tenant/erp_instance or erp_instance/customer "
                     f"already exists: {exc.orig}"
                 ) from exc
             raise
@@ -85,24 +85,24 @@ class PostgresBindingRepository:
         finally:
             session.close()
 
-    def get(self, binding_id: BindingId) -> TenantConnectionBinding | None:
+    def get(self, binding_id: BindingId) -> TenantErpInstanceBinding | None:
         session = self._session_factory()
         try:
             row = session.execute(
-                select(tenant_connection_bindings_table).where(
-                    tenant_connection_bindings_table.c.binding_id == str(binding_id)
+                select(tenant_erp_instance_bindings_table).where(
+                    tenant_erp_instance_bindings_table.c.binding_id == str(binding_id)
                 )
             ).first()
         finally:
             session.close()
         return _to_model(row) if row is not None else None
 
-    def update(self, binding: TenantConnectionBinding) -> None:
+    def update(self, binding: TenantErpInstanceBinding) -> None:
         session = self._session_factory()
         try:
             session.execute(
-                tenant_connection_bindings_table.update()
-                .where(tenant_connection_bindings_table.c.binding_id == str(binding.binding_id))
+                tenant_erp_instance_bindings_table.update()
+                .where(tenant_erp_instance_bindings_table.c.binding_id == str(binding.binding_id))
                 .values(status=binding.status.value)
             )
             session.commit()
@@ -112,42 +112,42 @@ class PostgresBindingRepository:
         finally:
             session.close()
 
-    def find_by_tenant_and_connection(
-        self, tenant_id: TenantId, connection_id: ConnectionId
-    ) -> TenantConnectionBinding | None:
+    def find_by_tenant_and_erp_instance(
+        self, tenant_id: TenantId, erp_instance_id: ErpInstanceId
+    ) -> TenantErpInstanceBinding | None:
         session = self._session_factory()
         try:
             row = session.execute(
-                select(tenant_connection_bindings_table).where(
-                    tenant_connection_bindings_table.c.tenant_id == str(tenant_id),
-                    tenant_connection_bindings_table.c.connection_id == str(connection_id),
-                    tenant_connection_bindings_table.c.status != BindingStatus.REMOVED.value,
+                select(tenant_erp_instance_bindings_table).where(
+                    tenant_erp_instance_bindings_table.c.tenant_id == str(tenant_id),
+                    tenant_erp_instance_bindings_table.c.erp_instance_id == str(erp_instance_id),
+                    tenant_erp_instance_bindings_table.c.status != BindingStatus.REMOVED.value,
                 )
             ).first()
         finally:
             session.close()
         return _to_model(row) if row is not None else None
 
-    def find_by_connection_and_customer(
-        self, connection_id: ConnectionId, erp_customer_id: str
-    ) -> TenantConnectionBinding | None:
+    def find_by_erp_instance_and_customer(
+        self, erp_instance_id: ErpInstanceId, erp_customer_id: str
+    ) -> TenantErpInstanceBinding | None:
         session = self._session_factory()
         try:
             row = session.execute(
-                select(tenant_connection_bindings_table).where(
-                    tenant_connection_bindings_table.c.connection_id == str(connection_id),
-                    tenant_connection_bindings_table.c.erp_customer_id == erp_customer_id,
-                    tenant_connection_bindings_table.c.status != BindingStatus.REMOVED.value,
+                select(tenant_erp_instance_bindings_table).where(
+                    tenant_erp_instance_bindings_table.c.erp_instance_id == str(erp_instance_id),
+                    tenant_erp_instance_bindings_table.c.erp_customer_id == erp_customer_id,
+                    tenant_erp_instance_bindings_table.c.status != BindingStatus.REMOVED.value,
                 )
             ).first()
         finally:
             session.close()
         return _to_model(row) if row is not None else None
 
-    def list_all(self) -> list[TenantConnectionBinding]:
+    def list_all(self) -> list[TenantErpInstanceBinding]:
         session = self._session_factory()
         try:
-            rows = session.execute(select(tenant_connection_bindings_table)).all()
+            rows = session.execute(select(tenant_erp_instance_bindings_table)).all()
         finally:
             session.close()
         return [_to_model(row) for row in rows]

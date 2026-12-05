@@ -115,7 +115,7 @@ class StubSampleRequestSuggester:
     real suggester is Bedrock-backed and actually knows the ERP's real API shape."""
 
     def suggest(
-        self, erp_type: str, instance_label: str, base_url: str, canonical_fields_csv: str
+        self, erp_type: str, label: str, base_url: str, canonical_fields_csv: str
     ) -> list[SuggestedSampleRequest]:
         text = canonical_fields_csv.lower()
         kinds = [k for k in _RECORD_KEYWORDS if k in text]

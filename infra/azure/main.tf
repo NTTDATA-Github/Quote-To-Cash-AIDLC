@@ -185,7 +185,7 @@ module "mocks" {
   mcp_image                    = var.mcp_image != "" ? var.mcp_image : "${module.registry.login_server}/o2c/mcp:bootstrap"
   mcp_auth_token               = var.mcp_auth_token
   api_fqdn                     = module.compute.api_fqdn
-  netsuite_connection_id       = var.netsuite_connection_id
+  netsuite_erp_instance_id       = var.netsuite_erp_instance_id
   netsuite_webhook_secret      = var.netsuite_webhook_secret
 }
 

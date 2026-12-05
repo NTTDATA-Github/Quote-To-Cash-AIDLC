@@ -34,7 +34,7 @@ function compare(a: string | number | null | undefined, b: string | number | nul
 }
 
 /** design/design-system/components/DataTable.md — .erp-table from bundle.css. Generic
- * over the row type so every list screen (orders, connections, bindings, items) shares
+ * over the row type so every list screen (orders, ERP instances, bindings, items) shares
  * one table implementation instead of hand-rolling markup per screen. */
 export function DataTable<T>({
   columns,

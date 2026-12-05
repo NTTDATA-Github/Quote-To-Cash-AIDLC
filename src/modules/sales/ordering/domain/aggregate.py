@@ -11,7 +11,7 @@ from decimal import Decimal
 from typing import Any
 
 from src.shared.eventsourcing import Aggregate
-from src.shared.types import ConnectionId, OrderId, TenantId
+from src.shared.types import ErpInstanceId, OrderId, TenantId
 
 from .errors import OrderInvalidTransition
 from .events import (
@@ -59,7 +59,7 @@ class Order(Aggregate):
         self.lines: list[OrderLine] = []
         self.product_keys: list[str] = []
         self.state: OrderState | None = None
-        self.owning_connection_id: ConnectionId | None = None
+        self.owning_erp_instance_id: ErpInstanceId | None = None
         self.erp_order_id: str | None = None
         self.retry_attempt: int = 0
         # Orthogonal to `state` (ADR-0014), all keyed by line_id (FR-A3):
@@ -84,7 +84,7 @@ class Order(Aggregate):
         subsidiary_id: str = "",
         end_customer_name: str = "",
         ship_to: str = "",
-        routed_to_connection_id: str = "",
+        routed_to_erp_instance_id: str = "",
     ) -> Order:
         if not lines:
             raise ValueError("order must have at least one line")
@@ -110,7 +110,7 @@ class Order(Aggregate):
                 subsidiary_id=subsidiary_id,
                 end_customer_name=end_customer_name,
                 ship_to=ship_to,
-                routed_to_connection_id=routed_to_connection_id,
+                routed_to_erp_instance_id=routed_to_erp_instance_id,
             )
         )
         return order
@@ -123,7 +123,7 @@ class Order(Aggregate):
         tenant_id: TenantId,
         client_reference: str,
         lines: list[OrderLine],
-        connection_id: str,
+        erp_instance_id: str,
         erp_order_id: str,
         subsidiary_id: str = "",
     ) -> Order:
@@ -146,7 +146,7 @@ class Order(Aggregate):
                 client_reference=client_reference,
                 lines=[line.to_dict() for line in lines],
                 product_keys=[line.product_key for line in lines],
-                routed_to_connection_id=connection_id,
+                routed_to_erp_instance_id=erp_instance_id,
                 erp_order_id=erp_order_id,
                 subsidiary_id=subsidiary_id,
             )
@@ -154,7 +154,7 @@ class Order(Aggregate):
         return order
 
     def validate(self) -> None:
-        """Marks the tenant's binding to `owning_connection_id` (already known from
+        """Marks the tenant's binding to `owning_erp_instance_id` (already known from
         submission, Increment 7) as confirmed verified."""
         self._require(OrderState.SUBMITTED, "validate")
         self.emit(OrderValidated(order_id=self.id))
@@ -163,10 +163,10 @@ class Order(Aggregate):
         """Routed and ready to send to the ERP (was `mark_ready_for_delivery`; the state
         is `ACCEPTED` now, FR-A6). Still emits the historical `OrderReadyForDelivery`."""
         self._require(OrderState.VALIDATED, "accept")
-        assert self.owning_connection_id is not None
+        assert self.owning_erp_instance_id is not None
         self.emit(
             OrderReadyForDelivery(
-                order_id=self.id, owning_connection_id=str(self.owning_connection_id)
+                order_id=self.id, owning_erp_instance_id=str(self.owning_erp_instance_id)
             )
         )
 
@@ -204,10 +204,10 @@ class Order(Aggregate):
         conflict then closes on its own when the retry succeeds."""
         if self.state not in (OrderState.REJECTED, OrderState.RETRYING):
             raise OrderInvalidTransition(f"cannot retry delivery in state {self.state}")
-        assert self.owning_connection_id is not None
+        assert self.owning_erp_instance_id is not None
         self.emit(
             OrderReadyForDelivery(
-                order_id=self.id, owning_connection_id=str(self.owning_connection_id)
+                order_id=self.id, owning_erp_instance_id=str(self.owning_erp_instance_id)
             )
         )
 
@@ -372,9 +372,9 @@ class Order(Aggregate):
         self.ship_to = e.ship_to
         self.lines = [OrderLine.from_dict(line) for line in e.lines]
         self.product_keys = list(e.product_keys)
-        # Increment 7: the connection is already decided (by the quote), not derived by
+        # Increment 7: the erp_instance is already decided (by the quote), not derived by
         # routing later — set it here, at submission, not in OrderValidated.
-        self.owning_connection_id = ConnectionId(e.routed_to_connection_id)
+        self.owning_erp_instance_id = ErpInstanceId(e.routed_to_erp_instance_id)
         self.state = OrderState.SUBMITTED
 
     def _apply_OrderObserved(self, e: OrderObserved) -> None:
@@ -382,7 +382,7 @@ class Order(Aggregate):
         self.client_reference = e.client_reference
         self.lines = [OrderLine.from_dict(line) for line in e.lines]
         self.product_keys = list(e.product_keys)
-        self.owning_connection_id = ConnectionId(e.routed_to_connection_id)
+        self.owning_erp_instance_id = ErpInstanceId(e.routed_to_erp_instance_id)
         self.erp_order_id = e.erp_order_id
         self.subsidiary_id = e.subsidiary_id
         self.state = OrderState.SENT_TO_ERP
@@ -449,8 +449,8 @@ class Order(Aggregate):
             "lines": [line.to_dict() for line in self.lines],
             "product_keys": list(self.product_keys),
             "state": self.state.value if self.state else None,
-            "owning_connection_id": str(self.owning_connection_id)
-            if self.owning_connection_id
+            "owning_erp_instance_id": str(self.owning_erp_instance_id)
+            if self.owning_erp_instance_id
             else None,
             "erp_order_id": self.erp_order_id,
             "retry_attempt": self.retry_attempt,
@@ -470,8 +470,10 @@ class Order(Aggregate):
         self.lines = [OrderLine.from_dict(line) for line in state["lines"]]
         self.product_keys = list(state["product_keys"])
         self.state = self._restore_state(state["state"])
-        self.owning_connection_id = (
-            ConnectionId(state["owning_connection_id"]) if state["owning_connection_id"] else None
+        self.owning_erp_instance_id = (
+            ErpInstanceId(state["owning_erp_instance_id"])
+            if state["owning_erp_instance_id"]
+            else None
         )
         self.erp_order_id = state["erp_order_id"]
         self.retry_attempt = state["retry_attempt"]

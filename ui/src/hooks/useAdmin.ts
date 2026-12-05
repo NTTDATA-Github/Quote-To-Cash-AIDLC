@@ -4,7 +4,7 @@ import { graphqlRequest } from "../api/client";
 import { safeErrorMessage } from "../lib/errorMessage";
 import {
   BINDINGS_QUERY,
-  CONNECTIONS_QUERY,
+  ERP_INSTANCES_QUERY,
   CREATE_BINDING_MUTATION,
   CREATE_SUBSIDIARY_MUTATION,
   ERP_ROUTE_QUERY,
@@ -14,7 +14,7 @@ import {
   NOTIFICATIONS_QUERY,
   OPERATOR_ORDERS_QUERY,
   OPERATOR_ORDER_QUERY,
-  PAUSE_CONNECTION_MUTATION,
+  PAUSE_ERP_INSTANCE_MUTATION,
   DISCOVER_ORDERS_MUTATION,
   CANCEL_ORDER_MUTATION,
   CONFLICT_EXPLANATION_QUERY,
@@ -32,16 +32,16 @@ import {
   WEBHOOK_ENDPOINTS_QUERY,
   type WebhookEndpoint,
   ERP_TYPES_QUERY,
-  REGISTER_CONNECTION_MUTATION,
+  REGISTER_ERP_INSTANCE_MUTATION,
   REGISTER_RESELLER_WEBHOOK_MUTATION,
   REMOVE_BINDING_MUTATION,
-  RESUME_CONNECTION_MUTATION,
+  RESUME_ERP_INSTANCE_MUTATION,
   SET_ERP_ROUTE_MUTATION,
   TEST_ERP_ENDPOINT_MUTATION,
-  UPDATE_CONNECTION_MUTATION,
+  UPDATE_ERP_INSTANCE_MUTATION,
   VERIFY_BINDING_MUTATION,
   type Binding,
-  type Connection,
+  type ErpInstance,
   type ErpType,
   type Subsidiary,
   type Reseller,
@@ -95,11 +95,11 @@ export function useNotifications() {
   });
 }
 
-export function useConnections() {
+export function useErpInstances() {
   const { idToken, isAuthenticated } = useAuth();
   return useQuery({
-    queryKey: ["connections"],
-    queryFn: () => graphqlRequest<{ connections: Connection[] }>("operator", CONNECTIONS_QUERY, {}, idToken).then((d) => d.connections),
+    queryKey: ["erpInstances"],
+    queryFn: () => graphqlRequest<{ erpInstances: ErpInstance[] }>("operator", ERP_INSTANCES_QUERY, {}, idToken).then((d) => d.erpInstances),
     enabled: isAuthenticated,
   });
 }
@@ -118,7 +118,7 @@ export function useErpRoute(subsidiaryId: string) {
   return useQuery({
     queryKey: ["erpRoute", subsidiaryId],
     queryFn: () =>
-      graphqlRequest<{ erpRoute: { connectionId: string; erpCompanyId: string } | null }, { subsidiaryId: string }>(
+      graphqlRequest<{ erpRoute: { erpInstanceId: string; erpCompanyId: string } | null }, { subsidiaryId: string }>(
         "operator",
         ERP_ROUTE_QUERY,
         { subsidiaryId },
@@ -322,32 +322,32 @@ export function useOperatorOrders() {
   });
 }
 
-export function useRegisterConnection() {
+export function useRegisterErpInstance() {
   const { idToken } = useAuth();
   const queryClient = useQueryClient();
   const { notify } = useToast();
   return useMutation({
     mutationFn: (input: {
       erpType: string;
-      instanceLabel: string;
+      label: string;
       baseUrl: string;
       credentials: Record<string, string>;
       auth: AuthConfigInput;
       webhookSecretRef?: string;
     }) =>
       graphqlRequest<
-        { registerConnection: { connectionId: string; hasAdapter: boolean; mappingStatus: string } },
+        { registerErpInstance: { erpInstanceId: string; hasAdapter: boolean; mappingStatus: string } },
         typeof input
       >(
         "operator",
-        REGISTER_CONNECTION_MUTATION,
+        REGISTER_ERP_INSTANCE_MUTATION,
         input,
         idToken,
-      ).then((d) => d.registerConnection),
+      ).then((d) => d.registerErpInstance),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["connections"] });
-      queryClient.invalidateQueries({ queryKey: ["mappableConnections"] });
-      notify("Connection registered.");
+      queryClient.invalidateQueries({ queryKey: ["erpInstances"] });
+      queryClient.invalidateQueries({ queryKey: ["mappableErpInstances"] });
+      notify("ErpInstance registered.");
     },
     onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
@@ -363,21 +363,21 @@ export function useErpTypes() {
   });
 }
 
-export function useUpdateConnection() {
+export function useUpdateErpInstance() {
   const { idToken } = useAuth();
   const queryClient = useQueryClient();
   const { notify } = useToast();
   return useMutation({
     mutationFn: (input: {
-      connectionId: string;
-      instanceLabel: string;
+      erpInstanceId: string;
+      label: string;
       baseUrl: string;
       credentials: Record<string, string>;
       secret: string | null;
-    }) => graphqlRequest("operator", UPDATE_CONNECTION_MUTATION, input, idToken),
+    }) => graphqlRequest("operator", UPDATE_ERP_INSTANCE_MUTATION, input, idToken),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["connections"] });
-      notify("Connection saved.");
+      queryClient.invalidateQueries({ queryKey: ["erpInstances"] });
+      notify("ErpInstance saved.");
     },
     onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
@@ -413,29 +413,29 @@ export function useRegisterResellerWebhook() {
   });
 }
 
-export function usePauseConnection() {
+export function usePauseErpInstance() {
   const { idToken } = useAuth();
   const queryClient = useQueryClient();
   const { notify } = useToast();
   return useMutation({
-    mutationFn: (input: { connectionId: string }) => graphqlRequest("operator", PAUSE_CONNECTION_MUTATION, input, idToken),
+    mutationFn: (input: { erpInstanceId: string }) => graphqlRequest("operator", PAUSE_ERP_INSTANCE_MUTATION, input, idToken),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["connections"] });
-      notify("Connection paused — new orders will not be routed to it.");
+      queryClient.invalidateQueries({ queryKey: ["erpInstances"] });
+      notify("ErpInstance paused — new orders will not be routed to it.");
     },
     onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
 }
 
-export function useResumeConnection() {
+export function useResumeErpInstance() {
   const { idToken } = useAuth();
   const queryClient = useQueryClient();
   const { notify } = useToast();
   return useMutation({
-    mutationFn: (input: { connectionId: string }) => graphqlRequest("operator", RESUME_CONNECTION_MUTATION, input, idToken),
+    mutationFn: (input: { erpInstanceId: string }) => graphqlRequest("operator", RESUME_ERP_INSTANCE_MUTATION, input, idToken),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["connections"] });
-      notify("Connection resumed.");
+      queryClient.invalidateQueries({ queryKey: ["erpInstances"] });
+      notify("ErpInstance resumed.");
     },
     onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
@@ -446,7 +446,7 @@ export function useDiscoverOrders() {
   const queryClient = useQueryClient();
   const { notify } = useToast();
   return useMutation({
-    mutationFn: (input: { connectionId: string }) =>
+    mutationFn: (input: { erpInstanceId: string }) =>
       graphqlRequest<{ discoverOrders: number }, typeof input>("operator", DISCOVER_ORDERS_MUTATION, input, idToken).then(
         (d) => d.discoverOrders,
       ),
@@ -462,7 +462,7 @@ export function useTestErpEndpoint() {
   const { idToken } = useAuth();
   const { notify } = useToast();
   return useMutation({
-    mutationFn: (input: { connectionId: string; path: string }) =>
+    mutationFn: (input: { erpInstanceId: string; path: string }) =>
       graphqlRequest<{ testErpEndpoint: ProbeSample }, typeof input>(
         "operator",
         TEST_ERP_ENDPOINT_MUTATION,
@@ -478,12 +478,12 @@ export function useCreateBinding() {
   const queryClient = useQueryClient();
   const { notify } = useToast();
   return useMutation({
-    mutationFn: (input: { tenantId: string; connectionId: string; erpCustomerId: string; name: string }) =>
+    mutationFn: (input: { tenantId: string; erpInstanceId: string; erpCustomerId: string; name: string }) =>
       graphqlRequest("operator", CREATE_BINDING_MUTATION, input, idToken),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["bindings"] });
       queryClient.invalidateQueries({ queryKey: ["resellers"] });
-      notify("Reseller linked to connection.");
+      notify("Reseller linked to ERP instance.");
     },
     onError: (err) => notify(safeErrorMessage(err, "Something went wrong. Please try again."), "danger"),
   });
@@ -522,7 +522,7 @@ export function useSetErpRoute() {
   const queryClient = useQueryClient();
   const { notify } = useToast();
   return useMutation({
-    mutationFn: (input: { subsidiaryId: string; connectionId: string; erpCompanyId: string }) =>
+    mutationFn: (input: { subsidiaryId: string; erpInstanceId: string; erpCompanyId: string }) =>
       graphqlRequest("operator", SET_ERP_ROUTE_MUTATION, input, idToken),
     onSuccess: (_data, input) => {
       queryClient.invalidateQueries({ queryKey: ["erpRoute", input.subsidiaryId] });

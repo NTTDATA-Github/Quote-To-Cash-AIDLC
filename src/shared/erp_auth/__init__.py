@@ -1,5 +1,5 @@
 """Declarative outbound-auth strategies, shared by anything that dials an operator-
-supplied ERP URL on the app's behalf (today: onboarding probes; later: real connections
+supplied ERP URL on the app's behalf (today: onboarding probes; later: real erp_instances
 too, once a probed source is promoted). See `strategies.py` for what's deliberately NOT
 here (OAuth1 signing, OAuth2 authorization-code) and why.
 """

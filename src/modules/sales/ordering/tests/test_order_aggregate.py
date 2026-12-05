@@ -17,7 +17,7 @@ from src.modules.sales.ordering.domain.models import (
 )
 from src.shared.eventsourcing import EventSourcedRepository, InMemoryEventStore
 from src.shared.money import Money, TaxRate
-from src.shared.types import ConnectionId, OrderId, TenantId
+from src.shared.types import ErpInstanceId, OrderId, TenantId
 
 
 def _line(product_key: str, qty, line_id: str, kind: str = KIND_PHYSICAL) -> OrderLine:
@@ -40,7 +40,7 @@ def _order() -> Order:
         subsidiary_id="oc_1",
         end_customer_name="Acme Downstream",
         ship_to="1 Main St",
-        routed_to_connection_id="conn_1",
+        routed_to_erp_instance_id="conn_1",
     )
 
 
@@ -80,7 +80,7 @@ def test_happy_path_lifecycle() -> None:
     order.confirm()
     order.close()  # CONFIRMED -> CLOSED directly; no FULFILLED lifecycle step anymore
     assert order.state is OrderState.CLOSED
-    assert order.owning_connection_id == ConnectionId("conn_1")
+    assert order.owning_erp_instance_id == ErpInstanceId("conn_1")
     assert order.erp_order_id == "S00001"
 
 
@@ -122,7 +122,7 @@ def test_event_sourced_round_trip_via_repository() -> None:
 
     reloaded = repo.get("ord_1")
     assert reloaded.state is OrderState.ACCEPTED  # formerly READY_FOR_DELIVERY
-    assert reloaded.owning_connection_id == ConnectionId("conn_1")
+    assert reloaded.owning_erp_instance_id == ErpInstanceId("conn_1")
     assert reloaded.client_reference == "PO-1"
     assert reloaded.version == order.version
 
@@ -138,7 +138,7 @@ def test_legacy_ready_for_delivery_snapshot_restores_as_accepted() -> None:
             "lines": [],
             "product_keys": [],
             "state": "READY_FOR_DELIVERY",
-            "owning_connection_id": "conn_1",
+            "owning_erp_instance_id": "conn_1",
             "erp_order_id": None,
             "retry_attempt": 0,
         }
@@ -208,7 +208,7 @@ def _confirmed_order_with_two_lines(anvil_kind: str = KIND_PHYSICAL) -> Order:
             _line("ANVIL", Decimal(10), "l_anvil", anvil_kind),
             _line("SPRING", Decimal(5), "l_spring"),
         ],
-        routed_to_connection_id="conn_1",
+        routed_to_erp_instance_id="conn_1",
     )
     order.validate()
     order.accept()

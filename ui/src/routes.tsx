@@ -6,7 +6,7 @@ import { Button } from "./components/Button";
 import { LoginPage } from "./features/auth/LoginPage";
 import { OverviewPage } from "./features/admin/OverviewPage";
 import { NotificationsPage } from "./features/admin/NotificationsPage";
-import { ConnectionsPage } from "./features/admin/ConnectionsPage";
+import { ErpInstancesPage } from "./features/admin/ErpInstancesPage";
 import { TenantsPage } from "./features/admin/TenantsPage";
 import { SubsidiariesPage } from "./features/admin/SubsidiariesPage";
 import { OrdersPage as OperatorOrdersPage } from "./features/admin/OrdersPage";
@@ -109,10 +109,10 @@ export const router = createBrowserRouter([
         ),
       },
       {
-        path: "admin/connections",
+        path: "admin/instances",
         element: (
-          <RequireRole path="admin/connections">
-            <ConnectionsPage />
+          <RequireRole path="admin/instances">
+            <ErpInstancesPage />
           </RequireRole>
         ),
       },

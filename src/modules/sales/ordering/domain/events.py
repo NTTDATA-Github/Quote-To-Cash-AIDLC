@@ -27,10 +27,10 @@ class OrderSubmitted(DomainEvent):
     subsidiary_id: str = ""
     end_customer_name: str = ""
     ship_to: str = ""
-    # Increment 7: the quote already decided which ERP connection this order goes to
+    # Increment 7: the quote already decided which ERP erp_instance this order goes to
     # (stamped at quote-issue time, from the issuing subsidiary's route) — no
     # longer derived from line-item ownership at order time.
-    routed_to_connection_id: str = ""
+    routed_to_erp_instance_id: str = ""
 
 
 @register_event
@@ -48,7 +48,7 @@ class OrderObserved(DomainEvent):
     client_reference: str
     lines: list[dict[str, Any]]
     product_keys: list[str]
-    routed_to_connection_id: str
+    routed_to_erp_instance_id: str
     erp_order_id: str
     subsidiary_id: str = ""
 
@@ -56,7 +56,7 @@ class OrderObserved(DomainEvent):
 @register_event
 @dataclass(frozen=True, kw_only=True)
 class OrderValidated(DomainEvent):
-    """`owning_connection_id` is already known from `OrderSubmitted` (Increment 7) — this
+    """`owning_erp_instance_id` is already known from `OrderSubmitted` (Increment 7) — this
     event just marks that the tenant's binding to it was confirmed verified."""
 
     order_id: str
@@ -69,12 +69,12 @@ class OrderReadyForDelivery(DomainEvent):
     was renamed `READY_FOR_DELIVERY` -> `ACCEPTED` — renaming a persisted event type would
     mean rewriting stored history. It means "routed, ready to send to the ERP".
 
-    Carries `owning_connection_id` directly (even though it's already on `OrderSubmitted`
+    Carries `owning_erp_instance_id` directly (even though it's already on `OrderSubmitted`
     too) because `DeliveryHandler` only ever consumes this one event type — it has no
-    other way to learn which connection to deliver to without a second lookup."""
+    other way to learn which erp_instance to deliver to without a second lookup."""
 
     order_id: str
-    owning_connection_id: str
+    owning_erp_instance_id: str
 
 
 @register_event

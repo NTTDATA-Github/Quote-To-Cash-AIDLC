@@ -46,29 +46,29 @@ class GraphQLClient:
 
 
 def register_netsuite_erp(client: GraphQLClient) -> dict[str, Any]:
-    """1. Register NetSuite ERP connection."""
+    """1. Register NetSuite ERP erp_instance."""
     print("\n=== 1. REGISTERING NETSUITE ERP ===")
 
     mutation = """
-    mutation RegisterConnection(
+    mutation RegisterErpInstance(
         $erpType: String!
-        $instanceLabel: String!
+        $label: String!
         $baseUrl: String!
         $credentials: JSON!
         $auth: AuthConfigInput!
         $webhookSecretRef: String
     ) {
-        registerConnection(
+        registerErpInstance(
             erpType: $erpType
-            instanceLabel: $instanceLabel
+            label: $label
             baseUrl: $baseUrl
             credentials: $credentials
             auth: $auth
             webhookSecretRef: $webhookSecretRef
         ) {
-            connectionId
+            erpInstanceId
             erpType
-            instanceLabel
+            label
             baseUrl
             status
         }
@@ -77,16 +77,16 @@ def register_netsuite_erp(client: GraphQLClient) -> dict[str, Any]:
 
     variables = {
         "erpType": "netsuite",
-        "instanceLabel": "NetSuite Staging",
+        "label": "NetSuite Staging",
         "baseUrl": "https://o2c-staging-mock-netsuite.calmgrass-bdb2a764.eastus.azurecontainerapps.io",
         "credentials": {
             "account_id": "TSTDRV123",
         },
         "auth": {
-            # authType only gates the generic onboarding probe for connections with no
-            # adapter yet (src/modules/reference/connections/application/service.py);
+            # authType only gates the generic onboarding probe for erp_instances with no
+            # adapter yet (src/modules/reference/erp_instances/application/service.py);
             # NetSuite has a real adapter, and "oauth_1_0a" isn't a member of AuthType
-            # (NONE/API_KEY_HEADER/BASIC/BEARER_TOKEN), so registerConnection rejects it.
+            # (NONE/API_KEY_HEADER/BASIC/BEARER_TOKEN), so registerErpInstance rejects it.
             "authType": "NONE",
             "params": {
                 "consumer_key": "ck_demo",
@@ -103,14 +103,14 @@ def register_netsuite_erp(client: GraphQLClient) -> dict[str, Any]:
     if "errors" in result:
         raise Exception(f"Registration failed: {result['errors']}")
 
-    connection = result["data"]["registerConnection"]
+    erp_instance = result["data"]["registerErpInstance"]
     print("✅ NetSuite registered:")
-    print(f"   Connection ID: {connection['connectionId']}")
-    print(f"   Type: {connection['erpType']}")
-    print(f"   Label: {connection['instanceLabel']}")
-    print(f"   Status: {connection['status']}")
+    print(f"   ErpInstance ID: {erp_instance['erpInstanceId']}")
+    print(f"   Type: {erp_instance['erpType']}")
+    print(f"   Label: {erp_instance['label']}")
+    print(f"   Status: {erp_instance['status']}")
 
-    return connection
+    return erp_instance
 
 
 def create_subsidiary(client: GraphQLClient) -> dict[str, Any]:
@@ -147,15 +147,17 @@ def create_subsidiary(client: GraphQLClient) -> dict[str, Any]:
     return subsidiary
 
 
-def set_erp_route(client: GraphQLClient, subsidiary_id: str, connection_id: str) -> dict[str, Any]:
+def set_erp_route(
+    client: GraphQLClient, subsidiary_id: str, erp_instance_id: str
+) -> dict[str, Any]:
     """3. Connect subsidiary to ERP."""
     print("\n=== 3. ROUTING DISTRIBUTOR TO NETSUITE ===")
 
     mutation = """
-    mutation SetErpRoute($subsidiaryId: String!, $connectionId: String!, $erpCompanyId: String!) {
+    mutation SetErpRoute($subsidiaryId: String!, $erpInstanceId: String!, $erpCompanyId: String!) {
         setErpRoute(
             subsidiaryId: $subsidiaryId
-            connectionId: $connectionId
+            erpInstanceId: $erpInstanceId
             erpCompanyId: $erpCompanyId
         ) {
             subsidiaryId
@@ -166,7 +168,7 @@ def set_erp_route(client: GraphQLClient, subsidiary_id: str, connection_id: str)
 
     variables = {
         "subsidiaryId": subsidiary_id,
-        "connectionId": connection_id,
+        "erpInstanceId": erp_instance_id,
         "erpCompanyId": "NS1",  # NetSuite company ID
     }
 
@@ -180,7 +182,7 @@ def set_erp_route(client: GraphQLClient, subsidiary_id: str, connection_id: str)
     route_query = """
     query ErpRoute($subsidiaryId: String!) {
         erpRoute(subsidiaryId: $subsidiaryId) {
-            connectionId
+            erpInstanceId
             erpCompanyId
         }
     }
@@ -190,14 +192,14 @@ def set_erp_route(client: GraphQLClient, subsidiary_id: str, connection_id: str)
 
     print("✅ Distributor routed to ERP:")
     print(f"   Subsidiary: {subsidiary['subsidiaryId']}")
-    print(f"   ERP Connection: {route.get('connectionId')}")
+    print(f"   ERP ErpInstance: {route.get('erpInstanceId')}")
     print(f"   ERP Company ID: {route.get('erpCompanyId')}")
 
     return subsidiary
 
 
 def create_reseller_binding(
-    client: GraphQLClient, connection_id: str, tenant_id: str
+    client: GraphQLClient, erp_instance_id: str, tenant_id: str
 ) -> dict[str, Any]:
     """4. Create binding (reseller linked to ERP)."""
     print("\n=== 4. CREATING RESELLER BINDING ===")
@@ -205,19 +207,19 @@ def create_reseller_binding(
     mutation = """
     mutation CreateBinding(
         $tenantId: String!
-        $connectionId: String!
+        $erpInstanceId: String!
         $erpCustomerId: String!
         $name: String!
     ) {
         createBinding(
             tenantId: $tenantId
-            connectionId: $connectionId
+            erpInstanceId: $erpInstanceId
             erpCustomerId: $erpCustomerId
             name: $name
         ) {
             bindingId
             tenantId
-            connectionId
+            erpInstanceId
             erpCustomerId
             status
         }
@@ -226,7 +228,7 @@ def create_reseller_binding(
 
     variables = {
         "tenantId": tenant_id,
-        "connectionId": connection_id,
+        "erpInstanceId": erp_instance_id,
         "erpCustomerId": "101",  # NetSuite customer ID
         "name": "Tech Solutions Inc.",
     }
@@ -331,18 +333,18 @@ def main():
 
     try:
         # 1. Register NetSuite ERP
-        connection = register_netsuite_erp(client)
-        connection_id = connection["connectionId"]
+        erp_instance = register_netsuite_erp(client)
+        erp_instance_id = erp_instance["erpInstanceId"]
 
         # 2. Create Distributor (Subsidiary)
         subsidiary = create_subsidiary(client)
         subsidiary_id = subsidiary["subsidiaryId"]
 
         # 3. Route Distributor to ERP
-        set_erp_route(client, subsidiary_id, connection_id)
+        set_erp_route(client, subsidiary_id, erp_instance_id)
 
         # 4. Create Reseller Binding
-        binding = create_reseller_binding(client, connection_id, args.tenant_id)
+        binding = create_reseller_binding(client, erp_instance_id, args.tenant_id)
 
         # 5. Register Webhook for Reseller
         webhook = register_webhook_endpoint(client, args.tenant_id)
@@ -352,7 +354,7 @@ def main():
         print("✅ COMPLETE FLOW SETUP SUCCESSFUL!")
         print("=" * 60)
         print("\nSetup Summary:")
-        print(f"  ERP Connection: {connection_id}")
+        print(f"  ERP ErpInstance: {erp_instance_id}")
         print(f"  Distributor: {subsidiary_id}")
         print(f"  Reseller Binding: {binding['bindingId']}")
         print(f"  Webhook Endpoint: {webhook['endpoint']['endpointId']}")

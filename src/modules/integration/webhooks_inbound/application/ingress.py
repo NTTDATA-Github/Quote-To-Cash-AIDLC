@@ -14,7 +14,7 @@ from ..domain.signature import verify_shared_secret, verify_signature
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from src.shared.types import ConnectionId
+    from src.shared.types import ErpInstanceId
 
     from .ports import (
         DedupStore,
@@ -42,7 +42,7 @@ class WebhookAuthMode(str, Enum):
 
 @dataclass(frozen=True)
 class InboundWebhook:
-    connection_id: ConnectionId
+    erp_instance_id: ErpInstanceId
     erp_type: str
     erp_order_id: str
     native_fields: dict[str, str]  # whatever this ERP calls its status fields — the
@@ -63,7 +63,7 @@ class InboundWebhookService:
         inbox: EventInbox,
         locator: OrderLocator,
         order_status: OrderStatusPort,
-        refresh: Callable[[ConnectionId, str, str], None] | None = None,
+        refresh: Callable[[ErpInstanceId, str, str], None] | None = None,
         divergences: DivergenceSink | None = None,
     ) -> None:
         self._secrets = secrets
@@ -78,7 +78,7 @@ class InboundWebhookService:
 
     def handle(self, webhook: InboundWebhook) -> IngressOutcome:
         # 1. authenticate
-        secret = self._secrets.secret_for(webhook.connection_id)
+        secret = self._secrets.secret_for(webhook.erp_instance_id)
         if webhook.auth_mode is WebhookAuthMode.SHARED_SECRET:
             authenticated = secret is not None and verify_shared_secret(secret, webhook.signature)
         else:
@@ -89,15 +89,15 @@ class InboundWebhookService:
             return IngressOutcome.UNAUTHORIZED
 
         # The body is stored before it is parsed, mapped, or matched to an order.
-        self._inbox.append(webhook.connection_id, webhook.raw_body)
+        self._inbox.append(webhook.erp_instance_id, webhook.raw_body)
 
         # 2. dedupe
-        dedup_key = f"{webhook.connection_id}:{webhook.event_ref}"
+        dedup_key = f"{webhook.erp_instance_id}:{webhook.event_ref}"
         if self._dedup.seen(dedup_key):
             return IngressOutcome.DUPLICATE
 
         # 3. attribute before publication (reverse routing)
-        order_id = self._locator.find_order(webhook.connection_id, webhook.erp_order_id)
+        order_id = self._locator.find_order(webhook.erp_instance_id, webhook.erp_order_id)
         if order_id is None:
             # Not an order we created (or not yet recorded): drop, do NOT mark seen so a
             # later redelivery can attribute once the order exists.
@@ -110,7 +110,7 @@ class InboundWebhookService:
             if result is StatusApplyResult.REJECTED and self._divergences is not None:
                 self._divergences.status_rejected(order_id, status.value)
         if self._refresh is not None:
-            self._refresh(webhook.connection_id, webhook.erp_order_id, str(order_id))
+            self._refresh(webhook.erp_instance_id, webhook.erp_order_id, str(order_id))
         self._dedup.mark(dedup_key)
         if status is None:
             return IngressOutcome.NO_TRANSITION

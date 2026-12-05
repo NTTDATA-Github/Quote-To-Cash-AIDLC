@@ -39,7 +39,7 @@ class Settings:
     # A mismatch doesn't break delivery, just makes that one optimization fire a
     # delivery early or late relative to when Service Bus itself actually gives up.
     azure_servicebus_max_delivery_count: int
-    # SAS connection string — takes priority over managed identity when set (see
+    # SAS erp_instance string — takes priority over managed identity when set (see
     # messaging/azure.py). ADR-0023: avoids needing roleAssignments/write for the
     # "Azure Service Bus Data Sender/Receiver" RBAC roles.
     azure_servicebus_connection_string: str | None

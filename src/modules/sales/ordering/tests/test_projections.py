@@ -9,7 +9,7 @@ from src.modules.sales.ordering.projections.store import OrderProjectionStore
 from src.shared.eventsourcing import EventSourcedRepository, InMemoryEventStore
 from src.shared.messaging import InMemoryMessageBus
 from src.shared.money import Money
-from src.shared.types import ConnectionId, OrderId, TenantId
+from src.shared.types import ErpInstanceId, OrderId, TenantId
 
 
 def _line(
@@ -40,7 +40,7 @@ def _observe(repo, bus, projections, **line_kwargs):
         tenant_id=TenantId("tnt_a"),
         client_reference="S00001",
         lines=[_line("ANVIL", 2, "l_a", **line_kwargs)],
-        connection_id="conn_1",
+        erp_instance_id="conn_1",
         erp_order_id="S00001",
     )
     repo.save(order)
@@ -57,7 +57,7 @@ def test_reseller_view_hides_erp_identity() -> None:
     assert view.client_reference == "S00001"
     assert view.status == "SENT_TO_ERP"
     assert [line.product_key for line in view.lines] == ["ANVIL"]
-    assert not hasattr(view, "owning_connection_id")
+    assert not hasattr(view, "owning_erp_instance_id")
     assert not hasattr(view, "erp_order_id")
 
 
@@ -79,7 +79,7 @@ def test_line_kind_projects() -> None:
         tenant_id=TenantId("tnt_a"),
         client_reference="S00001",
         lines=[_line("LIC", 1, "l_a", price="5.00", kind="LICENSE")],
-        connection_id="conn_1",
+        erp_instance_id="conn_1",
         erp_order_id="S00001",
     )
     repo.save(order)
@@ -107,7 +107,7 @@ def test_operator_view_exposes_erp_identity_and_timeline() -> None:
         tenant_id=TenantId("tnt_a"),
         client_reference="PO-1",
         lines=[_line("ANVIL", 1, "l_a")],
-        routed_to_connection_id="conn_1",
+        routed_to_erp_instance_id="conn_1",
     )
     order.validate()
     order.accept()
@@ -117,7 +117,7 @@ def test_operator_view_exposes_erp_identity_and_timeline() -> None:
 
     operator = projections.get_operator_view("ord_1")
     assert operator is not None
-    assert operator.owning_connection_id == "conn_1"
+    assert operator.owning_erp_instance_id == "conn_1"
     assert operator.erp_order_id == "S00001"
     assert operator.status == "SENT_TO_ERP"
     assert operator.timeline[-1].status == "SENT_TO_ERP"
@@ -132,8 +132,10 @@ def test_projector_feeds_reverse_routing_locator() -> None:
     recorded: list[tuple[str, str, str]] = []
 
     class Locator:
-        def record(self, connection_id: ConnectionId, erp_order_id: str, order_id: OrderId) -> None:
-            recorded.append((str(connection_id), erp_order_id, str(order_id)))
+        def record(
+            self, erp_instance_id: ErpInstanceId, erp_order_id: str, order_id: OrderId
+        ) -> None:
+            recorded.append((str(erp_instance_id), erp_order_id, str(order_id)))
 
     bus.subscribe("projections", OrderProjector(projections, locator=Locator()).handle)
 
@@ -142,7 +144,7 @@ def test_projector_feeds_reverse_routing_locator() -> None:
         tenant_id=TenantId("t"),
         client_reference="r",
         lines=[_line("ANVIL", 1, "l_a")],
-        routed_to_connection_id="conn_1",
+        routed_to_erp_instance_id="conn_1",
     )
     order.validate()
     order.accept()

@@ -32,8 +32,8 @@ def main() -> None:
     with engine.begin() as c:
         c.execute(
             text(
-                "UPDATE erp_connections SET instance_label = 'Odoo' "
-                "WHERE connection_id = 'conn_odoo_local'"
+                "UPDATE erp_instances SET label = 'Odoo' "
+                "WHERE erp_instance_id = 'conn_odoo_local'"
             )
         )
     lines.append("odoo label updated -> 'Odoo'")

@@ -2,7 +2,7 @@
 INTEGRATION, ORDER_OPS); may expose ERP identity.
 
 Admin mutations here are thin wrappers around already-built application services
-(`ConnectionService`, `BindingService`, `QuoteService`, fulfillment services) — this
+(`ErpInstanceService`, `BindingService`, `QuoteService`, fulfillment services) — this
 schema holds no new business logic.
 """
 
@@ -51,8 +51,8 @@ from src.modules.integration.mapping.domain.canonical_order_schema import (
 )
 from src.modules.integration.mapping.domain.errors import (
     CanonicalSchemaNotFound,
-    ConnectionNotFound,
     EmptyCanonicalSchema,
+    ErpInstanceNotFound,
     ErpTypeNotEligible,
     MappingJobNotFound,
     MappingNotReady,
@@ -60,10 +60,10 @@ from src.modules.integration.mapping.domain.errors import (
     ProbeFailed,
 )
 from src.modules.integration.webhooks_outbound.application.service import WebhookEndpointService
-from src.modules.reference.connections.application.service import ConnectionService
-from src.modules.reference.connections.domain.erp_catalog import ERP_CATALOG
-from src.modules.reference.connections.domain.errors import (
-    ConnectionNotFound as ConnectionNotFoundRef,
+from src.modules.reference.erp_instances.application.service import ErpInstanceService
+from src.modules.reference.erp_instances.domain.erp_catalog import ERP_CATALOG
+from src.modules.reference.erp_instances.domain.errors import (
+    ErpInstanceNotFound as ErpInstanceNotFoundRef,
 )
 from src.modules.reference.tenancy.application.service import BindingService
 from src.modules.sales.ordering.domain.errors import OrderInvalidTransition
@@ -77,7 +77,7 @@ from src.modules.sales.quoting.domain.models import EndCustomer, QuoteLine
 from src.shared.erp_auth import AuthType
 from src.shared.erp_probe import SampleRequestSpec
 from src.shared.money import Money, TaxRate
-from src.shared.types import BindingId, ConnectionId, OrderId, TenantId, WebhookEndpointId
+from src.shared.types import BindingId, ErpInstanceId, OrderId, TenantId, WebhookEndpointId
 
 from .types import (
     AdapterRunType,
@@ -86,11 +86,11 @@ from .types import (
     CanonicalSchemaType,
     ConflictExplanationType,
     ConflictFieldType,
-    ConnectionType,
     DeadLetterActionOutcomeType,
     DeadLetterClusterType,
     DeadLetterType,
     ErpFieldType,
+    ErpInstanceType,
     ErpRouteType,
     ErpTypeType,
     HealthPointType,
@@ -136,8 +136,8 @@ if TYPE_CHECKING:
         WebhookEndpoint,
         WebhookEndpointRepository,
     )
-    from src.modules.reference.connections.domain.models import ErpConnection
-    from src.modules.reference.tenancy.domain.models import Reseller, TenantConnectionBinding
+    from src.modules.reference.erp_instances.domain.models import ErpInstance
+    from src.modules.reference.tenancy.domain.models import Reseller, TenantErpInstanceBinding
     from src.modules.sales.ordering.projections.read_models import OperatorOrderView
     from src.modules.sales.quoting.domain.models import Quote, Subsidiary
     from src.shared.erp_probe import ProbeSample
@@ -160,7 +160,7 @@ def _order_to_gql(view: OperatorOrderView) -> OperatorOrder:
         tenant_id=view.tenant_id,
         client_reference=view.client_reference,
         status=view.status,
-        owning_connection_id=view.owning_connection_id,
+        owning_erp_instance_id=view.owning_erp_instance_id,
         erp_order_id=view.erp_order_id,
         lines=[
             OperatorOrderLineType(
@@ -195,23 +195,23 @@ def _order_to_gql(view: OperatorOrderView) -> OperatorOrder:
     )
 
 
-def _connection_to_gql(
-    connection: ErpConnection,
+def _erp_instance_to_gql(
+    erp_instance: ErpInstance,
     has_adapter: Callable[[str], bool],
-    mapping_status: Callable[[ErpConnection], str],
-) -> ConnectionType:
-    return ConnectionType(
-        connection_id=str(connection.connection_id),
-        erp_type=connection.erp_type,
-        instance_label=connection.instance_label,
-        base_url=connection.base_url,
-        credentials=dict(connection.credentials),
-        auth_type=connection.auth_type,
-        status=connection.status.value,
-        secret_ref=connection.secret_ref,
-        has_webhook_secret=connection.webhook_secret_ref is not None,
-        has_adapter=has_adapter(connection.erp_type),
-        mapping_status=mapping_status(connection),
+    mapping_status: Callable[[ErpInstance], str],
+) -> ErpInstanceType:
+    return ErpInstanceType(
+        erp_instance_id=str(erp_instance.erp_instance_id),
+        erp_type=erp_instance.erp_type,
+        label=erp_instance.label,
+        base_url=erp_instance.base_url,
+        credentials=dict(erp_instance.credentials),
+        auth_type=erp_instance.auth_type,
+        status=erp_instance.status.value,
+        secret_ref=erp_instance.secret_ref,
+        has_webhook_secret=erp_instance.webhook_secret_ref is not None,
+        has_adapter=has_adapter(erp_instance.erp_type),
+        mapping_status=mapping_status(erp_instance),
     )
 
 
@@ -225,7 +225,7 @@ def _quote_to_gql(quote: Quote) -> QuoteType:
         currency=quote.currency,
         valid_from=quote.valid_from.isoformat(),
         valid_until=quote.valid_until.isoformat(),
-        routed_to_connection_id=quote.routed_to_connection_id,
+        routed_to_erp_instance_id=quote.routed_to_erp_instance_id,
         status=quote.status.value,
         lines=[
             QuoteLineType(
@@ -245,11 +245,11 @@ def _quote_to_gql(quote: Quote) -> QuoteType:
     )
 
 
-def _binding_to_gql(binding: TenantConnectionBinding) -> BindingType:
+def _binding_to_gql(binding: TenantErpInstanceBinding) -> BindingType:
     return BindingType(
         binding_id=str(binding.binding_id),
         tenant_id=str(binding.tenant_id),
-        connection_id=str(binding.connection_id),
+        erp_instance_id=str(binding.erp_instance_id),
         erp_customer_id=binding.erp_customer_id,
         status=binding.status.value,
     )
@@ -647,13 +647,14 @@ class Query:
         return _investigation_to_gql(investigation)
 
     @strawberry.field
-    def connections(self, info: Info[GraphQLContext, None]) -> list[ConnectionType]:
+    def erp_instances(self, info: Info[GraphQLContext, None]) -> list[ErpInstanceType]:
         ctx = info.context
         ctx.require_role(*BACK_OFFICE_ROLES)
-        connections = ctx.container.connections.list_all()
-        mapping_status = ctx.container.mapping_service.connection_mapping_status
+        erp_instances = ctx.container.erp_instances.list_all()
+        mapping_status = ctx.container.mapping_service.erp_instance_mapping_status
         return [
-            _connection_to_gql(c, ctx.container.has_adapter, mapping_status) for c in connections
+            _erp_instance_to_gql(c, ctx.container.has_adapter, mapping_status)
+            for c in erp_instances
         ]
 
     @strawberry.field
@@ -683,11 +684,11 @@ class Query:
     ) -> ErpRouteType | None:
         ctx = info.context
         ctx.require_role(*BACK_OFFICE_ROLES)
-        connection_id = ctx.container.quote_service.get_erp_route(subsidiary_id)
-        if connection_id is None:
+        erp_instance_id = ctx.container.quote_service.get_erp_route(subsidiary_id)
+        if erp_instance_id is None:
             return None
         return ErpRouteType(
-            connection_id=connection_id,
+            erp_instance_id=erp_instance_id,
             erp_company_id=ctx.container.quote_service.get_erp_company_id(subsidiary_id),
         )
 
@@ -730,7 +731,7 @@ class Query:
 
     @strawberry.field
     def erp_types(self, info: Info[GraphQLContext, None]) -> list[ErpTypeType]:
-        """The ERP types the add-connection form can build, with their fields in plain
+        """The ERP types the add-erp_instance form can build, with their fields in plain
         language. Lives in code (domain/erp_catalog.py), not the database."""
         info.context.require_role(*BACK_OFFICE_ROLES)
         return [
@@ -749,16 +750,16 @@ class Query:
         ]
 
     @strawberry.field
-    def mappable_connections(self, info: Info[GraphQLContext, None]) -> list[ConnectionType]:
-        """What the Mapping page's connection picker offers (ADR-0021/0022): connections
+    def mappable_erp_instances(self, info: Info[GraphQLContext, None]) -> list[ErpInstanceType]:
+        """What the Mapping page's erp_instance picker offers (ADR-0021/0022): erp_instances
         whose `erp_type` has no adapter yet and no mapping job already in flight or
         approved for it."""
         ctx = info.context
         ctx.require_role(*BACK_OFFICE_ROLES)
-        mapping_status = ctx.container.mapping_service.connection_mapping_status
+        mapping_status = ctx.container.mapping_service.erp_instance_mapping_status
         return [
-            _connection_to_gql(c, ctx.container.has_adapter, mapping_status)
-            for c in ctx.container.mapping_service.eligible_connections()
+            _erp_instance_to_gql(c, ctx.container.has_adapter, mapping_status)
+            for c in ctx.container.mapping_service.eligible_erp_instances()
         ]
 
     @strawberry.field
@@ -797,26 +798,26 @@ class Query:
 @strawberry.type
 class Mutation:
     @strawberry.mutation
-    def register_connection(
+    def register_erp_instance(
         self,
         info: Info[GraphQLContext, None],
         erp_type: str,
-        instance_label: str,
+        label: str,
         base_url: str,
         credentials: JSON,
         auth: AuthConfigInput,
         webhook_secret_ref: str | None = None,
-    ) -> ConnectionType:
+    ) -> ErpInstanceType:
         """`credentials` is the generic, adapter-interpreted bag (ADR-0012) — e.g. Odoo's
         `database`/`username`. `auth` is read only by the onboarding probe for a
-        connection with no adapter yet (ADR-0021): `auth.params` merge into the same
+        erp_instance with no adapter yet (ADR-0021): `auth.params` merge into the same
         `credentials` bag, `auth.authType` is stored alongside it, and `auth.secret` is
         the raw credential (password/API key/token) — generated into Key Vault
         here, never hand-pasted as a `secretRef`."""
         ctx = info.context
         ctx.require_role("INTEGRATION")
-        service = ConnectionService(
-            ctx.container.connections,
+        service = ErpInstanceService(
+            ctx.container.erp_instances,
             ctx.container.facts,
             ctx.container.secrets,
             ctx.container.erp_probe,
@@ -824,9 +825,9 @@ class Mutation:
         merged_credentials = {str(k): str(v) for k, v in dict(credentials).items()}
         merged_credentials.update({str(k): str(v) for k, v in dict(auth.params).items()})
         try:
-            connection = service.register(
+            erp_instance = service.register(
                 erp_type=erp_type,
-                instance_label=instance_label,
+                label=label,
                 base_url=base_url,
                 credentials=merged_credentials,
                 secret=auth.secret,
@@ -835,12 +836,12 @@ class Mutation:
             )
         except ValueError as e:
             raise Exception(str(e)) from e
-        mapping_status = ctx.container.mapping_service.connection_mapping_status
-        return _connection_to_gql(connection, ctx.container.has_adapter, mapping_status)
+        mapping_status = ctx.container.mapping_service.erp_instance_mapping_status
+        return _erp_instance_to_gql(erp_instance, ctx.container.has_adapter, mapping_status)
 
     @strawberry.mutation
-    def discover_orders(self, info: Info[GraphQLContext, None], connection_id: str) -> int:
-        """Pulls sales orders that already exist in this connection's ERP but that the
+    def discover_orders(self, info: Info[GraphQLContext, None], erp_instance_id: str) -> int:
+        """Pulls sales orders that already exist in this erp_instance's ERP but that the
         platform hasn't seen yet — e.g. one entered directly in NetSuite/Odoo rather than
         pushed out from here — and applies their current status. In production this also
         runs on a schedule (the worker's reconcile role); this profile has no such
@@ -851,11 +852,11 @@ class Mutation:
         ctx.require_role("INTEGRATION")
         sweeper = ctx.container.reconcile_sweeper
         if sweeper is None:
-            raise Exception("Order discovery isn't available for this connection.")
+            raise Exception("Order discovery isn't available for this erp_instance.")
         try:
-            applied = sweeper.run(ConnectionId(connection_id), [])
+            applied = sweeper.run(ErpInstanceId(erp_instance_id), [])
         except Exception as e:
-            logger.exception("order discovery failed for connection=%s", connection_id)
+            logger.exception("order discovery failed for erp_instance=%s", erp_instance_id)
             raise Exception("Could not check the ERP for new orders. Please try again.") from e
         # memory profile: a newly-adopted order's projection/locator update is queued on the
         # in-process bus, not applied inline — drain so it's visible to this same request's
@@ -868,7 +869,7 @@ class Mutation:
         self,
         info: Info[GraphQLContext, None],
         tenant_id: str,
-        connection_id: str,
+        erp_instance_id: str,
         erp_customer_id: str,
         name: str,
     ) -> BindingType:
@@ -877,7 +878,7 @@ class Mutation:
         service = BindingService(ctx.container.bindings, ctx.container.facts)
         binding = service.create_binding(
             tenant_id=TenantId(tenant_id),
-            connection_id=ConnectionId(connection_id),
+            erp_instance_id=ErpInstanceId(erp_instance_id),
             erp_customer_id=erp_customer_id,
         )
         ctx.container.resellers.upsert(TenantId(tenant_id), name)
@@ -1087,107 +1088,107 @@ class Mutation:
         return _binding_to_gql(binding)
 
     @strawberry.mutation
-    def update_connection(
+    def update_erp_instance(
         self,
         info: Info[GraphQLContext, None],
-        connection_id: str,
-        instance_label: str,
+        erp_instance_id: str,
+        label: str,
         base_url: str,
         credentials: JSON,
         secret: str | None = None,
-    ) -> ConnectionType:
-        """Edits a saved connection. A blank or missing `secret` keeps the stored one."""
+    ) -> ErpInstanceType:
+        """Edits a saved erp_instance. A blank or missing `secret` keeps the stored one."""
         ctx = info.context
         ctx.require_role("INTEGRATION")
-        service = ConnectionService(
-            ctx.container.connections,
+        service = ErpInstanceService(
+            ctx.container.erp_instances,
             ctx.container.facts,
             ctx.container.secrets,
             ctx.container.erp_probe,
         )
         try:
-            connection = service.update(
-                ConnectionId(connection_id),
-                instance_label=instance_label,
+            erp_instance = service.update(
+                ErpInstanceId(erp_instance_id),
+                label=label,
                 base_url=base_url,
                 credentials={str(k): str(v) for k, v in dict(credentials).items()},
                 secret=secret or None,
             )
         except ValueError as e:
             raise Exception(str(e)) from e
-        mapping_status = ctx.container.mapping_service.connection_mapping_status
-        return _connection_to_gql(connection, ctx.container.has_adapter, mapping_status)
+        mapping_status = ctx.container.mapping_service.erp_instance_mapping_status
+        return _erp_instance_to_gql(erp_instance, ctx.container.has_adapter, mapping_status)
 
     @strawberry.mutation
-    def pause_connection(
-        self, info: Info[GraphQLContext, None], connection_id: str
-    ) -> ConnectionType:
+    def pause_erp_instance(
+        self, info: Info[GraphQLContext, None], erp_instance_id: str
+    ) -> ErpInstanceType:
         ctx = info.context
         ctx.require_role("INTEGRATION")
-        service = ConnectionService(
-            ctx.container.connections,
+        service = ErpInstanceService(
+            ctx.container.erp_instances,
             ctx.container.facts,
             ctx.container.secrets,
             ctx.container.erp_probe,
         )
-        connection = service.pause(ConnectionId(connection_id))
-        mapping_status = ctx.container.mapping_service.connection_mapping_status
-        return _connection_to_gql(connection, ctx.container.has_adapter, mapping_status)
+        erp_instance = service.pause(ErpInstanceId(erp_instance_id))
+        mapping_status = ctx.container.mapping_service.erp_instance_mapping_status
+        return _erp_instance_to_gql(erp_instance, ctx.container.has_adapter, mapping_status)
 
     @strawberry.mutation
-    def resume_connection(
-        self, info: Info[GraphQLContext, None], connection_id: str
-    ) -> ConnectionType:
+    def resume_erp_instance(
+        self, info: Info[GraphQLContext, None], erp_instance_id: str
+    ) -> ErpInstanceType:
         ctx = info.context
         ctx.require_role("INTEGRATION")
-        service = ConnectionService(
-            ctx.container.connections,
+        service = ErpInstanceService(
+            ctx.container.erp_instances,
             ctx.container.facts,
             ctx.container.secrets,
             ctx.container.erp_probe,
         )
-        connection = service.resume(ConnectionId(connection_id))
-        mapping_status = ctx.container.mapping_service.connection_mapping_status
-        return _connection_to_gql(connection, ctx.container.has_adapter, mapping_status)
+        erp_instance = service.resume(ErpInstanceId(erp_instance_id))
+        mapping_status = ctx.container.mapping_service.erp_instance_mapping_status
+        return _erp_instance_to_gql(erp_instance, ctx.container.has_adapter, mapping_status)
 
     @strawberry.mutation
-    def rename_connection(
-        self, info: Info[GraphQLContext, None], connection_id: str, instance_label: str
-    ) -> ConnectionType:
+    def rename_erp_instance(
+        self, info: Info[GraphQLContext, None], erp_instance_id: str, label: str
+    ) -> ErpInstanceType:
         ctx = info.context
         ctx.require_role("INTEGRATION")
-        service = ConnectionService(
-            ctx.container.connections,
+        service = ErpInstanceService(
+            ctx.container.erp_instances,
             ctx.container.facts,
             ctx.container.secrets,
             ctx.container.erp_probe,
         )
         try:
-            connection = service.rename(ConnectionId(connection_id), instance_label)
+            erp_instance = service.rename(ErpInstanceId(erp_instance_id), label)
         except ValueError as e:
             raise Exception(str(e)) from e
-        mapping_status = ctx.container.mapping_service.connection_mapping_status
-        return _connection_to_gql(connection, ctx.container.has_adapter, mapping_status)
+        mapping_status = ctx.container.mapping_service.erp_instance_mapping_status
+        return _erp_instance_to_gql(erp_instance, ctx.container.has_adapter, mapping_status)
 
     @strawberry.mutation
     def test_erp_endpoint(
-        self, info: Info[GraphQLContext, None], connection_id: str, path: str = ""
+        self, info: Info[GraphQLContext, None], erp_instance_id: str, path: str = ""
     ) -> ProbeSampleType:
-        """Reachability + auth check for an existing connection (ADR-0021): fires one
+        """Reachability + auth check for an existing erp_instance (ADR-0021): fires one
         request at `path` against its stored base URL and credentials, returning what came
-        back (or the ERP's error). Works for any connection, adapter or not — distinct from
+        back (or the ERP's error). Works for any erp_instance, adapter or not — distinct from
         `probeErpSamples`, which gates on mapping eligibility and serves onboarding only."""
         ctx = info.context
         ctx.require_role("INTEGRATION")
-        service = ConnectionService(
-            ctx.container.connections,
+        service = ErpInstanceService(
+            ctx.container.erp_instances,
             ctx.container.facts,
             ctx.container.secrets,
             ctx.container.erp_probe,
         )
         try:
-            sample = service.test_endpoint(ConnectionId(connection_id), path=path)
-        except ConnectionNotFoundRef as e:
+            sample = service.test_endpoint(ErpInstanceId(erp_instance_id), path=path)
+        except ErpInstanceNotFoundRef as e:
             raise Exception(str(e)) from e
         return _probe_sample_to_gql(sample)
 
@@ -1215,14 +1216,14 @@ class Mutation:
         self,
         info: Info[GraphQLContext, None],
         subsidiary_id: str,
-        connection_id: str,
+        erp_instance_id: str,
         erp_company_id: str,
     ) -> SubsidiaryType:
-        """Which ERP connection this subsidiary uses, and which company id on that
-        connection is this subsidiary. The company id is read off the quotation."""
+        """Which ERP erp_instance this subsidiary uses, and which company id on that
+        erp_instance is this subsidiary. The company id is read off the quotation."""
         ctx = info.context
         ctx.require_role("INTEGRATION")
-        ctx.container.quote_service.set_erp_route(subsidiary_id, connection_id, erp_company_id)
+        ctx.container.quote_service.set_erp_route(subsidiary_id, erp_instance_id, erp_company_id)
         company = ctx.container.quote_service.get_subsidiary(subsidiary_id)
         assert company is not None
         return _company_to_gql(company)
@@ -1357,21 +1358,21 @@ class Mutation:
     def submit_mapping(
         self,
         info: Info[GraphQLContext, None],
-        connection_id: str,
+        erp_instance_id: str,
         sample_files: list[SampleFileInput],
         schema_name: str | None = None,
         canonical_fields_csv: str | None = None,
     ) -> MappingJobType:
         """Submit an ERP's sample export(s) for a draft mapping against a canonical field
-        list (a registered `schemaName` OR an inline `canonicalFieldsCsv`). `connectionId`
-        must be one of `mappableConnections` (ADR-0021/0022) — the manual-upload fallback
+        list (a registered `schemaName` OR an inline `canonicalFieldsCsv`). `erpInstanceId`
+        must be one of `mappableErpInstances` (ADR-0021/0022) — the manual-upload fallback
         for whatever auth the live probe can't handle. Returns the enqueued job; poll
         `mappingJob(jobId)` for the result."""
         ctx = info.context
         ctx.require_role("INTEGRATION")
         try:
             job = ctx.container.mapping_service.submit_job(
-                connection_id=connection_id,
+                erp_instance_id=erp_instance_id,
                 sample_files={f.filename: f.content for f in sample_files},
                 schema_name=schema_name,
                 canonical_fields_csv=canonical_fields_csv,
@@ -1380,7 +1381,7 @@ class Mutation:
             CanonicalSchemaNotFound,
             EmptyCanonicalSchema,
             NoCanonicalFields,
-            ConnectionNotFound,
+            ErpInstanceNotFound,
             ErpTypeNotEligible,
             ValueError,
         ) as e:
@@ -1395,20 +1396,20 @@ class Mutation:
     def probe_erp_samples(
         self,
         info: Info[GraphQLContext, None],
-        connection_id: str,
+        erp_instance_id: str,
         requests: list[SampleRequestInput],
     ) -> list[ProbeSampleType]:
-        """Test an already-registered connection before committing to a mapping job
-        (ADR-0021): fires each sample request using that connection's stored auth, and
+        """Test an already-registered erp_instance before committing to a mapping job
+        (ADR-0021): fires each sample request using that erp_instance's stored auth, and
         returns what came back (or the error), with no job created yet."""
         ctx = info.context
         ctx.require_role("INTEGRATION")
         try:
             results = ctx.container.mapping_service.probe_samples(
-                connection_id=connection_id,
+                erp_instance_id=erp_instance_id,
                 requests=_sample_requests_from_input(requests),
             )
-        except (ConnectionNotFound, ErpTypeNotEligible, ValueError) as e:
+        except (ErpInstanceNotFound, ErpTypeNotEligible, ValueError) as e:
             raise Exception(str(e)) from e
         return [_probe_sample_to_gql(s) for s in results]
 
@@ -1416,12 +1417,12 @@ class Mutation:
     def suggest_sample_requests(
         self,
         info: Info[GraphQLContext, None],
-        connection_id: str,
+        erp_instance_id: str,
         schema_name: str | None = None,
         canonical_fields_csv: str | None = None,
     ) -> list[SuggestedRequestType]:
         """An LLM's best guess at which record kinds (and REST paths) to pull live from
-        this connection's ERP, grounded in whichever canonical fields were picked above —
+        this erp_instance's ERP, grounded in whichever canonical fields were picked above —
         a starting point for "Sample requests", never fired itself. Every suggestion is
         still just a label/method/path the operator sees and can edit before anything
         actually calls out (`probeErpSamples`/`submitMappingFromProbe`)."""
@@ -1429,7 +1430,7 @@ class Mutation:
         ctx.require_role("INTEGRATION")
         try:
             suggestions = ctx.container.sample_request_suggestion.suggest(
-                connection_id=connection_id,
+                erp_instance_id=erp_instance_id,
                 schema_name=schema_name,
                 canonical_fields_csv=canonical_fields_csv,
             )
@@ -1437,7 +1438,7 @@ class Mutation:
             CanonicalSchemaNotFound,
             EmptyCanonicalSchema,
             NoCanonicalFields,
-            ConnectionNotFound,
+            ErpInstanceNotFound,
             ErpTypeNotEligible,
             ValueError,
         ) as e:
@@ -1448,19 +1449,19 @@ class Mutation:
     def submit_mapping_from_probe(
         self,
         info: Info[GraphQLContext, None],
-        connection_id: str,
+        erp_instance_id: str,
         requests: list[SampleRequestInput],
         schema_name: str | None = None,
         canonical_fields_csv: str | None = None,
     ) -> MappingJobType:
-        """Probes the connection live, then submits the fetched samples as a mapping job —
+        """Probes the erp_instance live, then submits the fetched samples as a mapping job —
         same downstream review/approve flow as `submitMapping`. Raises if any sample
         request failed, since a partial sample set would silently bias the proposal."""
         ctx = info.context
         ctx.require_role("INTEGRATION")
         try:
             job = ctx.container.mapping_service.submit_job_from_probe(
-                connection_id=connection_id,
+                erp_instance_id=erp_instance_id,
                 requests=_sample_requests_from_input(requests),
                 schema_name=schema_name,
                 canonical_fields_csv=canonical_fields_csv,
@@ -1469,7 +1470,7 @@ class Mutation:
             CanonicalSchemaNotFound,
             EmptyCanonicalSchema,
             NoCanonicalFields,
-            ConnectionNotFound,
+            ErpInstanceNotFound,
             ErpTypeNotEligible,
             ProbeFailed,
             ValueError,

@@ -1,7 +1,7 @@
 """Dev-only mock SAP S/4HANA — a minimal OData stand-in for the Sales Order API
 (`API_SALES_ORDER_SRV`). NOT shipped.
 
-Lets a SAP connection be registered with a real, reachable `base_url` so the existing
+Lets a SAP erp_instance be registered with a real, reachable `base_url` so the existing
 generic onboarding pipeline (`GenericErpProbe` + Basic auth + the LLM's own path-guessing
 in `LlmSampleRequestSuggester`) actually runs live for SAP, the same way it does for any
 other ERP — no SAP-specific code in `MappingService`. Field names on the returned records

@@ -1,4 +1,4 @@
-"""Tenancy domain model: the tenant↔connection binding."""
+"""Tenancy domain model: the tenant↔erp_instance binding."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from src.shared.types import BindingId, ConnectionId, TenantId
+    from src.shared.types import BindingId, ErpInstanceId, TenantId
 
 
 class BindingStatus(str, Enum):
@@ -17,15 +17,15 @@ class BindingStatus(str, Enum):
 
 
 @dataclass
-class TenantConnectionBinding:
-    """Maps a reseller to their customer record inside one ERP connection.
+class TenantErpInstanceBinding:
+    """Maps a reseller to their customer record inside one ERP erp_instance.
 
     `erp_customer_id` is operator-only (never exposed to resellers, FR-19).
     """
 
     binding_id: BindingId
     tenant_id: TenantId
-    connection_id: ConnectionId
+    erp_instance_id: ErpInstanceId
     erp_customer_id: str
     status: BindingStatus = BindingStatus.TO_VERIFY
 

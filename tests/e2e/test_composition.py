@@ -6,31 +6,31 @@ import os
 
 from src.composition import build_container
 from src.modules.integration.erp.application.ports import ErpPartnerOrderLine
-from src.modules.reference.connections.domain.models import ErpConnection
-from src.modules.reference.tenancy.domain.models import BindingStatus, TenantConnectionBinding
-from src.shared.types import BindingId, ConnectionId, TenantId
+from src.modules.reference.erp_instances.domain.models import ErpInstance
+from src.modules.reference.tenancy.domain.models import BindingStatus, TenantErpInstanceBinding
+from src.shared.types import BindingId, ErpInstanceId, TenantId
 
 
 def test_container_observes_an_erp_order() -> None:
     os.environ["ODOO_SECRET"] = "local-secret"
     container = build_container()
 
-    conn = ConnectionId("conn_odoo_local")
-    container.connections.add(
-        ErpConnection(
-            connection_id=conn,
+    conn = ErpInstanceId("conn_odoo_local")
+    container.erp_instances.add(
+        ErpInstance(
+            erp_instance_id=conn,
             erp_type="ODOO",
-            instance_label="Local Odoo",
+            label="Local Odoo",
             base_url="http://odoo:8069",
             credentials={"database": "odoo", "username": "admin"},
             secret_ref="env:ODOO_SECRET",
         )
     )
     container.bindings.add(
-        TenantConnectionBinding(
+        TenantErpInstanceBinding(
             binding_id=BindingId("bind_demo"),
             tenant_id=TenantId("tnt_demo"),
-            connection_id=conn,
+            erp_instance_id=conn,
             erp_customer_id="CUST-1",
             status=BindingStatus.VERIFIED,
         )
@@ -38,7 +38,7 @@ def test_container_observes_an_erp_order() -> None:
 
     order_id = container.order_service.observe_erp_order(
         tenant_id=TenantId("tnt_demo"),
-        connection_id=str(conn),
+        erp_instance_id=str(conn),
         erp_order_id="S00042",
         client_reference="S00042",
         lines=[ErpPartnerOrderLine(product_key="ANVIL", quantity="2", unit_price="19.99")],

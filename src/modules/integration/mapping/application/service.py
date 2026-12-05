@@ -5,11 +5,11 @@ Deliberately thin: no LLM call here (that's the worker, via `MappingProposer`), 
 to the ERP here either (that's the `ErpProbe` port) or to the codegen service (the
 `AdapterRunLauncher` port). Operator-only; the GraphQL layer gates it.
 
-ADR-0021/0022: every job is submitted *for* an existing `ErpConnection` (never a
+ADR-0021/0022: every job is submitted *for* an existing `ErpInstance` (never a
 free-typed ERP name) — its `base_url`/`credentials`/`secret_ref`/`auth_type` are read
-from that connection, never retyped. Submission is rejected for a connection whose
+from that erp_instance, never retyped. Submission is rejected for a erp_instance whose
 `erp_type` already has a working adapter, or already has a pending/approved job for that
-type (`eligible_connections`/`_ensure_eligible` — both checks, neither alone sufficient,
+type (`eligible_erp_instances`/`_ensure_eligible` — both checks, neither alone sufficient,
 see ADR-0022).
 """
 
@@ -18,12 +18,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from src.shared.erp_auth import AuthConfig, AuthType
-from src.shared.types import ConnectionId, generate_id
+from src.shared.types import ErpInstanceId, generate_id
 
 from ..domain.errors import (
     CanonicalSchemaNotFound,
-    ConnectionNotFound,
     EmptyCanonicalSchema,
+    ErpInstanceNotFound,
     ErpTypeNotEligible,
     MappingJobNotFound,
     MappingNotReady,
@@ -36,7 +36,7 @@ from ..domain.proposal import extract_sample, parse_fields
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from src.modules.reference.connections.domain.models import ErpConnection
+    from src.modules.reference.erp_instances.domain.models import ErpInstance
     from src.shared.erp_probe import ErpProbe, ProbeSample, SampleRequestSpec
     from src.shared.secrets import SecretStore
 
@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from .ports import (
         AdapterRunLauncher,
         CanonicalSchemaRepository,
-        ConnectionRepository,
+        ErpInstanceRepository,
         MappingJobRepository,
     )
 
@@ -71,7 +71,7 @@ class MappingService:
         launcher: AdapterRunLauncher,
         probe: ErpProbe,
         secrets: SecretStore,
-        connections: ConnectionRepository,
+        erp_instances: ErpInstanceRepository,
         has_adapter: Callable[[str], bool],
     ) -> None:
         self._jobs = jobs
@@ -79,7 +79,7 @@ class MappingService:
         self._launcher = launcher
         self._probe = probe
         self._secrets = secrets
-        self._connections = connections
+        self._erp_instances = erp_instances
         self._has_adapter = has_adapter
 
     # --- canonical schemas ---
@@ -103,48 +103,48 @@ class MappingService:
     ) -> list[MappingJob]:
         found: list[MappingJob] = []
         for job in self._jobs.list_recent(_DEDUPE_SCAN_LIMIT):
-            if job.connection_id is None or job.job_id == exclude_job_id:
+            if job.erp_instance_id is None or job.job_id == exclude_job_id:
                 continue
-            connection = self._connections.get(ConnectionId(job.connection_id))
-            if connection is not None and connection.erp_type == erp_type:
+            erp_instance = self._erp_instances.get(ErpInstanceId(job.erp_instance_id))
+            if erp_instance is not None and erp_instance.erp_type == erp_type:
                 found.append(job)
         return found
 
-    def _ensure_eligible(self, connection: ErpConnection) -> None:
+    def _ensure_eligible(self, erp_instance: ErpInstance) -> None:
         """The *submit*-time gate: also blocks on a merely-PENDING/PROCESSING/
         DONE-unapproved sibling, which `_ensure_not_already_approved` doesn't — avoiding
         wasted duplicate LLM-proposal runs, not just duplicate code generation."""
-        if self._has_adapter(connection.erp_type):
+        if self._has_adapter(erp_instance.erp_type):
             raise ErpTypeNotEligible(
-                f"'{connection.erp_type}' already has a working adapter — mapping it "
+                f"'{erp_instance.erp_type}' already has a working adapter — mapping it "
                 "again would generate a redundant one"
             )
-        for job in self._jobs_for_erp_type(connection.erp_type):
+        for job in self._jobs_for_erp_type(erp_instance.erp_type):
             blocked = job.status in _BLOCKING_STATUSES or (
                 job.status is MappingStatus.DONE and job.adapter_run_id is not None
             )
             if blocked:
                 raise ErpTypeNotEligible(
-                    f"'{connection.erp_type}' already has mapping job {job.job_id} "
+                    f"'{erp_instance.erp_type}' already has mapping job {job.job_id} "
                     f"({job.status.value}) — wait for it or review it instead"
                 )
 
-    def _ensure_not_already_approved(self, connection: ErpConnection, job_id: str) -> None:
+    def _ensure_not_already_approved(self, erp_instance: ErpInstance, job_id: str) -> None:
         """The *approve*-time gate: two jobs for the same `erp_type` can both reach DONE
         unapproved before either is reviewed (the submit-time gate doesn't block a
         DONE-unapproved sibling, by design — the operator might reject one and keep the
         other). This is the actual point code generation happens, so it's checked again
         here, independently — approving a second job for an erp_type already approved via
         another job is exactly the regression ADR-0022 exists to prevent."""
-        if self._has_adapter(connection.erp_type):
+        if self._has_adapter(erp_instance.erp_type):
             raise ErpTypeNotEligible(
-                f"'{connection.erp_type}' already has a working adapter — approving this "
+                f"'{erp_instance.erp_type}' already has a working adapter — approving this "
                 "would generate a redundant one"
             )
-        for job in self._jobs_for_erp_type(connection.erp_type, exclude_job_id=job_id):
+        for job in self._jobs_for_erp_type(erp_instance.erp_type, exclude_job_id=job_id):
             if job.status is MappingStatus.DONE and job.adapter_run_id is not None:
                 raise ErpTypeNotEligible(
-                    f"'{connection.erp_type}' was already approved via job {job.job_id} — "
+                    f"'{erp_instance.erp_type}' was already approved via job {job.job_id} — "
                     "approving this one too would generate a second, redundant adapter"
                 )
 
@@ -155,46 +155,46 @@ class MappingService:
             for job in self._jobs_for_erp_type(erp_type)
         )
 
-    def connection_mapping_status(self, connection: ErpConnection) -> str:
-        """The UI-facing state `hasAdapter` alone can't tell apart: a connection whose
+    def erp_instance_mapping_status(self, erp_instance: ErpInstance) -> str:
+        """The UI-facing state `hasAdapter` alone can't tell apart: a erp_instance whose
         type has no adapter yet is not automatically "needs mapping" — a job for that
         type may already be running or already approved (ADR-0022 blocks a second one
         either way), in which case there's genuinely nothing to do on the Mapping page
         yet. One of: `ADAPTER_READY`, `MAPPING_IN_PROGRESS`, `AWAITING_ADAPTER`
         (approved, waiting for the generated code to actually land), `NEEDS_MAPPING`
-        (the only state `eligible_connections`/`mappableConnections` would offer)."""
-        if self._has_adapter(connection.erp_type):
+        (the only state `eligible_erp_instances`/`mappableErpInstances` would offer)."""
+        if self._has_adapter(erp_instance.erp_type):
             return "ADAPTER_READY"
-        for job in self._jobs_for_erp_type(connection.erp_type):
+        for job in self._jobs_for_erp_type(erp_instance.erp_type):
             if job.status in _BLOCKING_STATUSES:
                 return "MAPPING_IN_PROGRESS"
             if job.status is MappingStatus.DONE and job.adapter_run_id is not None:
                 return "AWAITING_ADAPTER"
         return "NEEDS_MAPPING"
 
-    def eligible_connections(self) -> list[ErpConnection]:
-        """What the Mapping page's connection picker offers — connections whose
+    def eligible_erp_instances(self) -> list[ErpInstance]:
+        """What the Mapping page's erp_instance picker offers — erp_instances whose
         `erp_type` has no adapter yet and no job already in flight/approved."""
-        eligible: list[ErpConnection] = []
-        for connection in self._connections.list_all():
-            if self._has_adapter(connection.erp_type):
+        eligible: list[ErpInstance] = []
+        for erp_instance in self._erp_instances.list_all():
+            if self._has_adapter(erp_instance.erp_type):
                 continue
-            if self._has_blocking_job(connection.erp_type):
+            if self._has_blocking_job(erp_instance.erp_type):
                 continue
-            eligible.append(connection)
+            eligible.append(erp_instance)
         return eligible
 
-    def _get_eligible_connection(self, connection_id: str) -> ErpConnection:
-        connection = self._connections.get(ConnectionId(connection_id))
-        if connection is None:
-            raise ConnectionNotFound(connection_id)
-        self._ensure_eligible(connection)
-        return connection
+    def _get_eligible_erp_instance(self, erp_instance_id: str) -> ErpInstance:
+        erp_instance = self._erp_instances.get(ErpInstanceId(erp_instance_id))
+        if erp_instance is None:
+            raise ErpInstanceNotFound(erp_instance_id)
+        self._ensure_eligible(erp_instance)
+        return erp_instance
 
-    # Public alias: `SampleRequestSuggestionService` needs the same connection + the same
-    # eligibility gate (suggesting sample requests for a connection that's already mapped
+    # Public alias: `SampleRequestSuggestionService` needs the same erp_instance + the same
+    # eligibility gate (suggesting sample requests for a erp_instance that's already mapped
     # makes no sense) but lives outside this class so an LLM call never sneaks in here.
-    get_eligible_connection = _get_eligible_connection
+    get_eligible_erp_instance = _get_eligible_erp_instance
 
     # --- jobs ---
     def resolve_canonical_fields(
@@ -219,7 +219,7 @@ class MappingService:
     def submit_job(
         self,
         *,
-        connection_id: str,
+        erp_instance_id: str,
         sample_files: dict[str, str],
         schema_name: str | None = None,
         canonical_fields_csv: str | None = None,
@@ -227,9 +227,9 @@ class MappingService:
         """`sample_files` maps each uploaded filename to its RAW text; each is truncated to
         a sample here. The canonical field list comes from EITHER a registered
         `schema_name` OR an inline `canonical_fields_csv` — exactly one. Manual upload
-        stays available regardless of the connection's `auth_type` (ADR-0021) — the one
+        stays available regardless of the erp_instance's `auth_type` (ADR-0021) — the one
         path that works for any ERP, however exotic its auth."""
-        connection = self._get_eligible_connection(connection_id)
+        erp_instance = self._get_eligible_erp_instance(erp_instance_id)
         resolved_csv = self.resolve_canonical_fields(schema_name, canonical_fields_csv)
 
         if not sample_files:
@@ -239,38 +239,38 @@ class MappingService:
 
         job = MappingJob(
             job_id=generate_id("map"),
-            erp_name=connection.instance_label,
+            erp_name=erp_instance.label,
             status=MappingStatus.PENDING,
             canonical_fields_csv=resolved_csv,
             sample_exports=samples,
             schema_name=schema_name,
-            connection_id=connection_id,
+            erp_instance_id=erp_instance_id,
         )
         self._jobs.add(job)
         return job
 
     # --- onboarding probe (fetch samples live instead of a manual file upload) ---
     def probe_samples(
-        self, *, connection_id: str, requests: list[SampleRequestSpec]
+        self, *, erp_instance_id: str, requests: list[SampleRequestSpec]
     ) -> list[ProbeSample]:
-        """Fires each `SampleRequestSpec` against the connection's `base_url`, using its
+        """Fires each `SampleRequestSpec` against the erp_instance's `base_url`, using its
         already-stored `auth_type`/`credentials`/`secret_ref` (ADR-0021) — nothing is
         retyped. A preview the operator can review before committing to a mapping job."""
-        connection = self._get_eligible_connection(connection_id)
+        erp_instance = self._get_eligible_erp_instance(erp_instance_id)
         auth = AuthConfig(
-            auth_type=AuthType(connection.auth_type), params=dict(connection.credentials)
+            auth_type=AuthType(erp_instance.auth_type), params=dict(erp_instance.credentials)
         )
         return self._probe.fetch_samples(
-            base_url=connection.base_url,
+            base_url=erp_instance.base_url,
             auth=auth,
-            secret_ref=connection.secret_ref,
+            secret_ref=erp_instance.secret_ref,
             requests=requests,
         )
 
     def submit_job_from_probe(
         self,
         *,
-        connection_id: str,
+        erp_instance_id: str,
         requests: list[SampleRequestSpec],
         schema_name: str | None = None,
         canonical_fields_csv: str | None = None,
@@ -279,14 +279,14 @@ class MappingService:
         and downstream flow as a manually-uploaded one. Raises `ProbeFailed` if any
         request failed, since a partial/missing sample set would silently bias the LLM's
         proposal rather than visibly block it."""
-        samples = self.probe_samples(connection_id=connection_id, requests=requests)
+        samples = self.probe_samples(erp_instance_id=erp_instance_id, requests=requests)
         errors = [s for s in samples if s.error]
         if errors:
             detail = "; ".join(f"{s.label}: {s.error}" for s in errors)
             raise ProbeFailed(f"{len(errors)} of {len(samples)} sample request(s) failed: {detail}")
         sample_files = {s.label: s.text for s in samples if s.text is not None}
         return self.submit_job(
-            connection_id=connection_id,
+            erp_instance_id=erp_instance_id,
             sample_files=sample_files,
             schema_name=schema_name,
             canonical_fields_csv=canonical_fields_csv,
@@ -307,10 +307,10 @@ class MappingService:
             raise MappingJobNotFound(job_id)
         if job.status is not MappingStatus.DONE or job.result is None:
             raise MappingNotReady(f"job {job_id} is {job.status.value}, not DONE")
-        if job.connection_id is not None:
-            connection = self._connections.get(ConnectionId(job.connection_id))
-            if connection is not None:
-                self._ensure_not_already_approved(connection, job_id)
+        if job.erp_instance_id is not None:
+            erp_instance = self._erp_instances.get(ErpInstanceId(job.erp_instance_id))
+            if erp_instance is not None:
+                self._ensure_not_already_approved(erp_instance, job_id)
         run_id = self._launcher.launch(job.erp_name, job.result)
         job.adapter_run_id = run_id
         self._jobs.update(job)

@@ -28,10 +28,10 @@ export interface MappingJob {
   sampleFiles: string[];
 }
 
-export interface MappableConnection {
-  connectionId: string;
+export interface MappableErpInstance {
+  erpInstanceId: string;
   erpType: string;
-  instanceLabel: string;
+  label: string;
 }
 
 export interface AdapterRun {
@@ -121,11 +121,11 @@ export const ADAPTER_RUN_QUERY = /* GraphQL */ `
   }
 `;
 
-// ADR-0021/0022: connections whose erp_type has no adapter yet and no mapping job
+// ADR-0021/0022: ERP instances whose erp_type has no adapter yet and no mapping job
 // already in flight or approved for it — the only ones the Mapping page may pick.
-export const MAPPABLE_CONNECTIONS_QUERY = /* GraphQL */ `
-  query MappableConnections {
-    mappableConnections { connectionId erpType instanceLabel }
+export const MAPPABLE_ERP_INSTANCES_QUERY = /* GraphQL */ `
+  query MappableErpInstances {
+    mappableErpInstances { erpInstanceId erpType label }
   }
 `;
 
@@ -137,13 +137,13 @@ export const REGISTER_CANONICAL_SCHEMA_MUTATION = /* GraphQL */ `
 
 export const SUBMIT_MAPPING_MUTATION = /* GraphQL */ `
   mutation SubmitMapping(
-    $connectionId: String!
+    $erpInstanceId: String!
     $sampleFiles: [SampleFileInput!]!
     $schemaName: String
     $canonicalFieldsCsv: String
   ) {
     submitMapping(
-      connectionId: $connectionId
+      erpInstanceId: $erpInstanceId
       sampleFiles: $sampleFiles
       schemaName: $schemaName
       canonicalFieldsCsv: $canonicalFieldsCsv
@@ -161,19 +161,19 @@ export const APPROVE_MAPPING_MUTATION = /* GraphQL */ `
 `;
 
 export const PROBE_ERP_SAMPLES_MUTATION = /* GraphQL */ `
-  mutation ProbeErpSamples($connectionId: String!, $requests: [SampleRequestInput!]!) {
-    probeErpSamples(connectionId: $connectionId, requests: $requests) { label text error }
+  mutation ProbeErpSamples($erpInstanceId: String!, $requests: [SampleRequestInput!]!) {
+    probeErpSamples(erpInstanceId: $erpInstanceId, requests: $requests) { label text error }
   }
 `;
 
 export const SUGGEST_SAMPLE_REQUESTS_MUTATION = /* GraphQL */ `
   mutation SuggestSampleRequests(
-    $connectionId: String!
+    $erpInstanceId: String!
     $schemaName: String
     $canonicalFieldsCsv: String
   ) {
     suggestSampleRequests(
-      connectionId: $connectionId
+      erpInstanceId: $erpInstanceId
       schemaName: $schemaName
       canonicalFieldsCsv: $canonicalFieldsCsv
     ) {
@@ -186,13 +186,13 @@ export const SUGGEST_SAMPLE_REQUESTS_MUTATION = /* GraphQL */ `
 
 export const SUBMIT_MAPPING_FROM_PROBE_MUTATION = /* GraphQL */ `
   mutation SubmitMappingFromProbe(
-    $connectionId: String!
+    $erpInstanceId: String!
     $requests: [SampleRequestInput!]!
     $schemaName: String
     $canonicalFieldsCsv: String
   ) {
     submitMappingFromProbe(
-      connectionId: $connectionId
+      erpInstanceId: $erpInstanceId
       requests: $requests
       schemaName: $schemaName
       canonicalFieldsCsv: $canonicalFieldsCsv

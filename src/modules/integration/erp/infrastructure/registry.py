@@ -6,7 +6,7 @@ To add a new ERP:
      HTTP, explicit timeouts, transient/terminal error classification).
   2. Register its native-status mapping in `domain/status_mapping.py` (`STATUS_MAPPERS`).
   3. Add one line to `build_adapter_registry` below.
-  4. Add the ERP type to `ErpType` (`connections/domain/models.py`).
+  4. Add the ERP type to `ErpType` (`erp_instances/domain/models.py`).
 No other file needs to change — `composition.py` resolves adapters through this
 registry regardless of how many ERP types are registered.
 """

@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING, Protocol
 from src.shared.llm.client import LlmClient as LlmClient  # re-exported for this module's own code
 
 if TYPE_CHECKING:
-    from src.modules.reference.connections.domain.models import ErpConnection
-    from src.shared.types import ConnectionId
+    from src.modules.reference.erp_instances.domain.models import ErpInstance
+    from src.shared.types import ErpInstanceId
 
     from ..domain.models import (
         AdapterRunResult,
@@ -26,13 +26,13 @@ if TYPE_CHECKING:
     from ..domain.request_suggestion import SuggestedSampleRequest
 
 
-class ConnectionRepository(Protocol):
-    """The same port `reference.connections` defines — re-declared here (not imported
+class ErpInstanceRepository(Protocol):
+    """The same port `reference.erp_instances` defines — re-declared here (not imported
     from that module's `application.ports`) so this module depends only on the domain
     type it needs, not on another module's application layer."""
 
-    def get(self, connection_id: ConnectionId) -> ErpConnection | None: ...
-    def list_all(self) -> list[ErpConnection]: ...
+    def get(self, erp_instance_id: ErpInstanceId) -> ErpInstance | None: ...
+    def list_all(self) -> list[ErpInstance]: ...
 
 
 class CanonicalSchemaRepository(Protocol):
@@ -62,7 +62,7 @@ class MappingProposer(Protocol):
 
 class SampleRequestSuggester(Protocol):
     def suggest(
-        self, erp_type: str, instance_label: str, base_url: str, canonical_fields_csv: str
+        self, erp_type: str, label: str, base_url: str, canonical_fields_csv: str
     ) -> list[SuggestedSampleRequest]:
         """Call the LLM and return a short list of candidate sample requests (see
         `domain/request_suggestion.py`). Raises on an unrecoverable provider/parse error

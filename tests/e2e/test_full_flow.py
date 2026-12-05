@@ -21,7 +21,7 @@ from src.modules.sales.ordering.projections.projector import OrderProjector
 from src.modules.sales.ordering.projections.store import OrderProjectionStore
 from src.shared.eventsourcing import EventSourcedRepository, InMemoryEventStore
 from src.shared.messaging import InMemoryMessageBus
-from src.shared.types import ConnectionId, TenantId
+from src.shared.types import ErpInstanceId, TenantId
 
 _TENANT = TenantId("tnt_demo")
 _CONN = "conn_odoo_local"
@@ -29,8 +29,8 @@ _SECRET = "whsec_demo"
 
 
 class FakeSecrets:
-    def secret_for(self, connection_id: ConnectionId) -> str | None:
-        return _SECRET if str(connection_id) == _CONN else None
+    def secret_for(self, erp_instance_id: ErpInstanceId) -> str | None:
+        return _SECRET if str(erp_instance_id) == _CONN else None
 
 
 def test_observed_order_confirms_via_webhook() -> None:
@@ -43,7 +43,7 @@ def test_observed_order_confirms_via_webhook() -> None:
 
     order_id = OrderService(repo).observe_erp_order(
         tenant_id=_TENANT,
-        connection_id=_CONN,
+        erp_instance_id=_CONN,
         erp_order_id="S00042",
         client_reference="S00042",
         lines=[ErpPartnerOrderLine(product_key="ANVIL", quantity="3", unit_price="19.99")],
@@ -55,7 +55,7 @@ def test_observed_order_confirms_via_webhook() -> None:
     reseller = projections.get_reseller_view(_TENANT, order_id)
     assert reseller is not None and reseller.status == "SENT_TO_ERP"
     operator = projections.get_operator_view(order_id)
-    assert operator is not None and operator.owning_connection_id == _CONN
+    assert operator is not None and operator.owning_erp_instance_id == _CONN
     erp_order_id = operator.erp_order_id
     assert erp_order_id is not None  # locator now knows (conn, erp_order_id) -> order
 
@@ -70,7 +70,7 @@ def test_observed_order_confirms_via_webhook() -> None:
     body = b'{"state":"sale"}'
     outcome = ingress.handle(
         InboundWebhook(
-            connection_id=ConnectionId(_CONN),
+            erp_instance_id=ErpInstanceId(_CONN),
             erp_type="ODOO",
             erp_order_id=erp_order_id,
             native_fields={"state": "sale"},

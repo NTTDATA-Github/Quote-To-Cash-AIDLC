@@ -30,7 +30,7 @@ worker_max_replicas = 1
 container_cpu       = 0.5
 container_memory    = "1Gi"
 
-# ERP dispatch: "real" (adapter registry) - mock-netsuite/mock-sap are up and connections
+# ERP dispatch: "real" (adapter registry) - mock-netsuite/mock-sap are up and instances
 # point at them. root terraform.tfvars previously overrode this to "real" too, but
 # -var-file has higher precedence than the auto-loaded terraform.tfvars, so THIS file's
 # value is what actually wins - that mismatch is why every staging apply kept reverting

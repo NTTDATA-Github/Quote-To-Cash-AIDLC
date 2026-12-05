@@ -11,11 +11,11 @@ import { statusLabel } from "../lib/statusLabel";
 export function OrderDetailBody({
   order,
   subsidiaryName,
-  connectionLabel,
+  label,
 }: {
   order: OperatorOrder;
   subsidiaryName?: string;
-  connectionLabel?: string;
+  label?: string;
 }) {
   return (
     <div className="split">
@@ -67,12 +67,12 @@ export function OrderDetailBody({
           <h2>ERP identity</h2>
           <dl className="kv">
             <dt>
-              Owning connection <InfoTag text="Which ERP connection the order was adopted from." />
+              Owning ERP instance <InfoTag text="Which ERP instance the order was adopted from." />
             </dt>
-            <dd>{connectionLabel ?? order.owningConnectionId ?? "—"}</dd>
+            <dd>{label ?? order.owningErpInstanceId ?? "—"}</dd>
             <dt>
               ERP order ID{" "}
-              <InfoTag text="The order's identifier inside the ERP itself, set from the document that was adopted — the connection and this id come from the same poll." />
+              <InfoTag text="The order's identifier inside the ERP itself, set from the document that was adopted — the ERP instance and this id come from the same poll." />
             </dt>
             <dd className="mono">{order.erpOrderId ?? "—"}</dd>
           </dl>

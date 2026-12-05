@@ -40,28 +40,28 @@ def _app(profile: str):
     return create_app()
 
 
-def _seed(container, tenant: str, connection: str) -> None:
-    """Seed a connection and a verified binding. Orders are adopted from the ERP."""
-    from src.modules.reference.connections.domain.models import ErpConnection
-    from src.modules.reference.tenancy.domain.models import BindingStatus, TenantConnectionBinding
-    from src.shared.types import BindingId, ConnectionId, TenantId
+def _seed(container, tenant: str, erp_instance: str) -> None:
+    """Seed a erp_instance and a verified binding. Orders are adopted from the ERP."""
+    from src.modules.reference.erp_instances.domain.models import ErpInstance
+    from src.modules.reference.tenancy.domain.models import BindingStatus, TenantErpInstanceBinding
+    from src.shared.types import BindingId, ErpInstanceId, TenantId
 
     os.environ["SMOKE_ODOO_SECRET"] = "local-secret"  # resolved via EnvSecretStore (memory profile)
-    container.connections.add(
-        ErpConnection(
-            connection_id=ConnectionId(connection),
+    container.erp_instances.add(
+        ErpInstance(
+            erp_instance_id=ErpInstanceId(erp_instance),
             erp_type="ODOO",
-            instance_label="Smoke Odoo",
+            label="Smoke Odoo",
             base_url="http://odoo:8069",
             credentials={"database": "odoo", "username": "admin"},
             secret_ref="env:SMOKE_ODOO_SECRET",
         )
     )
     container.bindings.add(
-        TenantConnectionBinding(
+        TenantErpInstanceBinding(
             binding_id=BindingId(_id("bind")),
             tenant_id=TenantId(tenant),
-            connection_id=ConnectionId(connection),
+            erp_instance_id=ErpInstanceId(erp_instance),
             erp_customer_id="CUST-1",
             status=BindingStatus.VERIFIED,
         )
@@ -86,15 +86,15 @@ def test_memory_profile_observes_order_and_reads_it() -> None:
     from src.shared.types import TenantId
 
     app = _app("memory")
-    tenant, connection, sku = _id("tnt"), _id("conn"), _id("SKU")
-    _seed(app.state.container, tenant, connection)
+    tenant, erp_instance, sku = _id("tnt"), _id("conn"), _id("SKU")
+    _seed(app.state.container, tenant, erp_instance)
 
     client = TestClient(app)
     assert client.get("/livez").status_code == 200
 
     order_id = app.state.container.order_service.observe_erp_order(
         tenant_id=TenantId(tenant),
-        connection_id=connection,
+        erp_instance_id=erp_instance,
         erp_order_id="S00042",
         client_reference="S00042",
         lines=[ErpPartnerOrderLine(product_key=sku, quantity="1", unit_price="10")],
@@ -127,13 +127,13 @@ def test_postgres_profile_observes_order_and_leaves_it_for_the_worker() -> None:
     from src.shared.types import TenantId
 
     app = _app("postgres")
-    tenant, connection, sku = _id("tnt"), _id("conn"), _id("SKU")
-    _seed(app.state.container, tenant, connection)
+    tenant, erp_instance, sku = _id("tnt"), _id("conn"), _id("SKU")
+    _seed(app.state.container, tenant, erp_instance)
     assert app.state.container.bus is None
 
     order_id = app.state.container.order_service.observe_erp_order(
         tenant_id=TenantId(tenant),
-        connection_id=connection,
+        erp_instance_id=erp_instance,
         erp_order_id="S00042",
         client_reference="S00042",
         lines=[ErpPartnerOrderLine(product_key=sku, quantity="1", unit_price="10")],
@@ -156,8 +156,8 @@ def test_postgres_profile_observes_order_and_leaves_it_for_the_worker() -> None:
 
         assert app.state.container.projections.get_reseller_view(tenant, order_id) is None
     finally:
-        # This event/connection has no consumer of its own — item C's worker/relay would
-        # otherwise pick up an unpublished outbox row and iterate a connection with a
+        # This event/erp_instance has no consumer of its own — item C's worker/relay would
+        # otherwise pick up an unpublished outbox row and iterate a erp_instance with a
         # fake secret_ref, crashing every reconcile/delivery attempt on real test data
         # left behind. Learned this the hard way; see aidlc-docs/audit.md.
         with _factory() as session, session.begin():
@@ -170,9 +170,10 @@ def test_postgres_profile_observes_order_and_leaves_it_for_the_worker() -> None:
             )
             session.execute(text("DELETE FROM orders WHERE order_id = :oid"), {"oid": order_id})
             session.execute(
-                text("DELETE FROM tenant_connection_bindings WHERE connection_id = :cid"),
-                {"cid": connection},
+                text("DELETE FROM tenant_erp_instance_bindings WHERE erp_instance_id = :cid"),
+                {"cid": erp_instance},
             )
             session.execute(
-                text("DELETE FROM erp_connections WHERE connection_id = :cid"), {"cid": connection}
+                text("DELETE FROM erp_instances WHERE erp_instance_id = :cid"),
+                {"cid": erp_instance},
             )

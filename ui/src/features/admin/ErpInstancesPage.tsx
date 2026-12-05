@@ -9,16 +9,16 @@ import { InfoTag } from "../../components/InfoTag";
 import { PageHeader } from "../../components/PageHeader";
 import { StatusBadge } from "../../components/StatusBadge";
 import {
-  useConnections,
+  useErpInstances,
   useDiscoverOrders,
   useErpTypes,
-  usePauseConnection,
-  useRegisterConnection,
-  useResumeConnection,
+  usePauseErpInstance,
+  useRegisterErpInstance,
+  useResumeErpInstance,
   useTestErpEndpoint,
-  useUpdateConnection,
+  useUpdateErpInstance,
 } from "../../hooks/useAdmin";
-import type { Connection, ErpField, ErpType } from "../../api/queries/admin";
+import type { ErpInstance, ErpField, ErpType } from "../../api/queries/admin";
 import type { AuthType, ProbeSample } from "../../api/queries/mapping";
 import { ERP_BRANDS } from "../auth/brandIcons";
 import { safeErrorMessage } from "../../lib/errorMessage";
@@ -27,7 +27,7 @@ import { safeErrorMessage } from "../../lib/errorMessage";
 type Mode =
   | { kind: "choose" }
   | { kind: "add"; erp: ErpType }
-  | { kind: "edit"; erp: ErpType; connection: Connection }
+  | { kind: "edit"; erp: ErpType; erpInstance: ErpInstance }
   | { kind: "custom" }
   | null;
 type StatusFilter = "all" | "ACTIVE" | "PAUSED" | "needs-mapping";
@@ -45,7 +45,7 @@ const AUTH_SECRET_LABEL: Record<AuthType, string> = {
   BEARER_TOKEN: "Token",
 };
 
-const EMPTY_CUSTOM = { erpType: "", instanceLabel: "", baseUrl: "" };
+const EMPTY_CUSTOM = { erpType: "", label: "", baseUrl: "" };
 
 // ADR-0022: the Mapping page is only ever actionable for NEEDS_MAPPING — the other three
 // states are all "nothing to do there right now," just for different reasons, so the badge
@@ -66,7 +66,7 @@ const MAPPING_STATUS_TONE: Record<string, "success" | "warning" | "neutral"> = {
 /** The brand mark for an ERP, found by name. Unknown ERPs get a plain plug icon. */
 function brandMark(name: string) {
   const brand = ERP_BRANDS.find((b) => b.name.toLowerCase() === name.toLowerCase());
-  return brand?.svg ? <span className="connection-card__mark" dangerouslySetInnerHTML={{ __html: brand.svg }} /> : null;
+  return brand?.svg ? <span className="erp-instance-card__mark" dangerouslySetInnerHTML={{ __html: brand.svg }} /> : null;
 }
 
 /** Splits the form's values into the shapes the save mutations take, using the catalog's
@@ -79,7 +79,7 @@ function payloadFor(erp: ErpType, values: Record<string, string>) {
   const credentials: Record<string, string> = {};
   for (const f of erp.fields.filter((f) => f.target === "CREDENTIAL")) credentials[f.key] = values[f.key] ?? "";
   return {
-    instanceLabel: label ? values[label.key] ?? "" : "",
+    label: label ? values[label.key] ?? "" : "",
     baseUrl: url ? values[url.key] ?? "" : "",
     credentials,
     secret: secret && values[secret.key] ? values[secret.key] : null,
@@ -140,7 +140,7 @@ function ErpForm({
       {error && <div className="callout callout--danger">{error}</div>}
       <div className="actions">
         <button className="erp-btn erp-btn--primary" type="submit" disabled={pending}>
-          {pending ? "Saving…" : editing ? "Save changes" : "Save connection"}
+          {pending ? "Saving…" : editing ? "Save changes" : "Save ERP instance"}
         </button>
         <button className="erp-btn erp-btn--ghost" type="button" onClick={onCancel}>
           Cancel
@@ -150,13 +150,13 @@ function ErpForm({
   );
 }
 
-export function ConnectionsPage() {
-  const { data: connections, isLoading, error } = useConnections();
+export function ErpInstancesPage() {
+  const { data: erpInstances, isLoading, error } = useErpInstances();
   const { data: erpTypes = [] } = useErpTypes();
-  const registerConnection = useRegisterConnection();
-  const updateConnection = useUpdateConnection();
-  const pauseConnection = usePauseConnection();
-  const resumeConnection = useResumeConnection();
+  const registerErpInstance = useRegisterErpInstance();
+  const updateErpInstance = useUpdateErpInstance();
+  const pauseErpInstance = usePauseErpInstance();
+  const resumeErpInstance = useResumeErpInstance();
   const discoverOrders = useDiscoverOrders();
   const testEndpoint = useTestErpEndpoint();
   const [searchParams] = useSearchParams();
@@ -165,7 +165,7 @@ export function ConnectionsPage() {
   // directly — the operator came here to do exactly one thing, not to choose again.
   const [mode, setMode] = useState<Mode>(searchParams.get("add") === "custom" ? { kind: "custom" } : null);
   // Shown once, right after a save, so the operator knows what to do next without
-  // guessing — a connection with no adapter is only useful once it's also mapped.
+  // guessing — an ERP instance with no adapter is only useful once it's also mapped.
   const [justRegistered, setJustRegistered] = useState<{ label: string; mappingStatus: string } | null>(null);
   const [customForm, setCustomForm] = useState(EMPTY_CUSTOM);
   const [authType, setAuthType] = useState<AuthType>("NONE");
@@ -174,12 +174,12 @@ export function ConnectionsPage() {
   const [authSecret, setAuthSecret] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
-  // Per-row test outcome, keyed by connection id — the result shows inline on the row
+  // Per-row test outcome, keyed by ERP instance id — the result shows inline on the row
   // that was tested, not in a toast, so it stays readable while trying a few in a row.
   const [testResults, setTestResults] = useState<Record<string, ProbeSample>>({});
   const [testingId, setTestingId] = useState<string | null>(null);
 
-  const all = connections ?? [];
+  const all = erpInstances ?? [];
   const counts = {
     all: all.length,
     ACTIVE: all.filter((c) => c.status === "ACTIVE").length,
@@ -193,19 +193,19 @@ export function ConnectionsPage() {
       if (status === "needs-mapping") return c.mappingStatus === "NEEDS_MAPPING";
       return c.status === status;
     })
-    .filter((c) => [c.connectionId, c.instanceLabel, c.erpType].join(" ").toLowerCase().includes(search.toLowerCase()));
+    .filter((c) => [c.erpInstanceId, c.label, c.erpType].join(" ").toLowerCase().includes(search.toLowerCase()));
 
   function erpSpecFor(erpType: string): ErpType | undefined {
     return erpTypes.find((e) => e.code === erpType);
   }
 
-  /** The form to edit a connection with. A catalog ERP uses its catalog fields. An "Other"
-   *  connection has no catalog entry, so its form is built from what was saved for it. */
-  function editSpecFor(c: Connection): ErpType {
+  /** The form to edit an ERP instance with. A catalog ERP uses its catalog fields. An "Other"
+   *  ERP instance has no catalog entry, so its form is built from what was saved for it. */
+  function editSpecFor(c: ErpInstance): ErpType {
     const known = erpSpecFor(c.erpType);
     if (known) return known;
     const fields: ErpField[] = [
-      { key: "instance_label", label: "Name", hint: "", target: "LABEL", secret: false },
+      { key: "label", label: "Name", hint: "", target: "LABEL", secret: false },
       { key: "base_url", label: "Web address", hint: "", target: "BASE_URL", secret: false },
       ...Object.keys(c.credentials).map((key) => ({ key, label: key, hint: "", target: "CREDENTIAL" as const, secret: false })),
     ];
@@ -234,18 +234,18 @@ export function ConnectionsPage() {
     if (!mode || (mode.kind !== "add" && mode.kind !== "edit")) return;
     const payload = payloadFor(mode.erp, values);
     if (mode.kind === "add") {
-      const result = await registerConnection.mutateAsync({
+      const result = await registerErpInstance.mutateAsync({
         erpType: mode.erp.code,
-        instanceLabel: payload.instanceLabel,
+        label: payload.label,
         baseUrl: payload.baseUrl,
         credentials: payload.credentials,
         auth: { authType: mode.erp.authType as AuthType, params: {}, secret: payload.secret },
       });
-      setJustRegistered({ label: payload.instanceLabel, mappingStatus: result.mappingStatus });
+      setJustRegistered({ label: payload.label, mappingStatus: result.mappingStatus });
     } else {
-      await updateConnection.mutateAsync({
-        connectionId: mode.connection.connectionId,
-        instanceLabel: payload.instanceLabel,
+      await updateErpInstance.mutateAsync({
+        erpInstanceId: mode.erpInstance.erpInstanceId,
+        label: payload.label,
         baseUrl: payload.baseUrl,
         credentials: payload.credentials,
         secret: payload.secret,
@@ -260,37 +260,37 @@ export function ConnectionsPage() {
       authType === "API_KEY_HEADER" ? { header_name: authHeaderName.trim() || "X-API-Key" }
       : authType === "BASIC" ? { username: authUsername.trim() }
       : {};
-    const result = await registerConnection.mutateAsync({
+    const result = await registerErpInstance.mutateAsync({
       erpType: customForm.erpType,
-      instanceLabel: customForm.instanceLabel,
+      label: customForm.label,
       baseUrl: customForm.baseUrl,
       credentials: {},
       auth: { authType, params, secret: authType === "NONE" ? null : authSecret },
     });
-    setJustRegistered({ label: customForm.instanceLabel, mappingStatus: result.mappingStatus });
+    setJustRegistered({ label: customForm.label, mappingStatus: result.mappingStatus });
     closeForm();
   }
 
-  async function runTest(connectionId: string) {
-    setTestingId(connectionId);
+  async function runTest(erpInstanceId: string) {
+    setTestingId(erpInstanceId);
     try {
-      const sample = await testEndpoint.mutateAsync({ connectionId, path: "" });
-      setTestResults((prev) => ({ ...prev, [connectionId]: sample }));
+      const sample = await testEndpoint.mutateAsync({ erpInstanceId, path: "" });
+      setTestResults((prev) => ({ ...prev, [erpInstanceId]: sample }));
     } finally {
       setTestingId(null);
     }
   }
 
-  const columns: Column<Connection>[] = [
+  const columns: Column<ErpInstance>[] = [
     {
       key: "label",
-      header: "Connection",
-      sortValue: (c) => c.instanceLabel,
+      header: "ERP instance",
+      sortValue: (c) => c.label,
       render: (c) => (
         <div className="cell-stack">
-          <span className="connection-card__head">
+          <span className="erp-instance-card__head">
             {brandMark(c.erpType) ?? <Plug size={16} strokeWidth={1.75} />}
-            <span className="connection-card__label">{c.instanceLabel}</span>
+            <span className="erp-instance-card__label">{c.label}</span>
           </span>
           <span className="muted mono" style={{ fontSize: 12 }}>{c.baseUrl}</span>
         </div>
@@ -324,23 +324,23 @@ export function ConnectionsPage() {
       key: "actions",
       header: "",
       render: (c) => {
-        const result = testResults[c.connectionId];
+        const result = testResults[c.erpInstanceId];
         return (
           <div className="cell-stack">
             <div className="actions">
-                <IconButton icon={Zap} label="Test connection" disabled={testingId === c.connectionId} onClick={() => void runTest(c.connectionId)} />
+                <IconButton icon={Zap} label="Test ERP instance" disabled={testingId === c.erpInstanceId} onClick={() => void runTest(c.erpInstanceId)} />
                 <IconButton
                   icon={RefreshCw}
                   label="Check the ERP for orders placed directly there"
                   disabled={discoverOrders.isPending}
-                  onClick={() => discoverOrders.mutate({ connectionId: c.connectionId })}
+                  onClick={() => discoverOrders.mutate({ erpInstanceId: c.erpInstanceId })}
                 />
-                <IconButton icon={Pencil} label="Edit connection" onClick={() => setMode({ kind: "edit", erp: editSpecFor(c), connection: c })} />
+                <IconButton icon={Pencil} label="Edit ERP instance" onClick={() => setMode({ kind: "edit", erp: editSpecFor(c), erpInstance: c })} />
               {
                 (c.status === "ACTIVE" ? (
-                  <IconButton icon={Pause} label="Pause connection" onClick={() => pauseConnection.mutate({ connectionId: c.connectionId })} />
+                  <IconButton icon={Pause} label="Pause ERP instance" onClick={() => pauseErpInstance.mutate({ erpInstanceId: c.erpInstanceId })} />
                 ) : (
-                  <IconButton icon={Play} label="Resume connection" onClick={() => resumeConnection.mutate({ connectionId: c.connectionId })} />
+                  <IconButton icon={Play} label="Resume ERP instance" onClick={() => resumeErpInstance.mutate({ erpInstanceId: c.erpInstanceId })} />
                 ))}
             </div>
             {result && (
@@ -356,19 +356,19 @@ export function ConnectionsPage() {
   ];
 
   const TILES: { value: StatusFilter; label: string; count: number; dot: string }[] = [
-    { value: "all", label: "All connections", count: counts.all, dot: "neutral" },
+    { value: "all", label: "All erpInstances", count: counts.all, dot: "neutral" },
     { value: "ACTIVE", label: "Active", count: counts.ACTIVE, dot: "success" },
     { value: "PAUSED", label: "Paused", count: counts.PAUSED, dot: "neutral" },
     { value: "needs-mapping", label: "Needs mapping", count: counts.needsMapping, dot: "warning" },
   ];
 
-  const saving = registerConnection.isPending || updateConnection.isPending;
-  const saveError = (registerConnection.error ?? updateConnection.error) as Error | null;
+  const saving = registerErpInstance.isPending || updateErpInstance.isPending;
+  const saveError = (registerErpInstance.error ?? updateErpInstance.error) as Error | null;
 
   return (
     <>
       <PageHeader
-        title="ERP connections"
+        title="erpInstances"
         subtitle="Every ERP instance, known or brand new, lives here — credentials are stored encrypted and never shown again after saving."
       />
 
@@ -393,7 +393,7 @@ export function ConnectionsPage() {
         )}
 
       <section className="panel stack">
-        <h2>Connections</h2>
+        <h2>ERP instances</h2>
         <div className="filtertiles">
           {TILES.map((t) => (
             <button
@@ -417,7 +417,7 @@ export function ConnectionsPage() {
             <input
               className="input"
               type="search"
-              placeholder="Search by connection, label, or ERP"
+              placeholder="Search by ERP instance, label, or ERP"
               style={{ width: 280 }}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -429,20 +429,20 @@ export function ConnectionsPage() {
             style={{ marginLeft: "auto" }}
             onClick={() => setMode({ kind: "choose" })}
           >
-            <Plus size={14} aria-hidden="true" /> Add connection
+            <Plus size={14} aria-hidden="true" /> Add ERP instance
           </button>
         </div>
         {error && (
           <div className="callout callout--danger">
-            Could not load connections: {safeErrorMessage(error, "something went wrong. Please try again.")}
+            Could not load erpInstances: {safeErrorMessage(error, "something went wrong. Please try again.")}
           </div>
         )}
         <DataTable
           columns={columns}
           rows={rows}
-          rowKey={(c) => c.connectionId}
+          rowKey={(c) => c.erpInstanceId}
           isLoading={isLoading}
-          emptyMessage="No connections match this filter."
+          emptyMessage="No erpInstances match this filter."
           pageSize={10}
         />
       </section>
@@ -451,12 +451,12 @@ export function ConnectionsPage() {
         onClose={closeForm}
         title={
           mode?.kind === "edit"
-            ? `Edit ${mode.connection.instanceLabel}`
+            ? `Edit ${mode.erpInstance.label}`
             : mode?.kind === "add"
               ? `Add ${mode.erp.name}`
               : mode?.kind === "custom"
                 ? "Add an ERP that isn't listed"
-                : "Add connection"
+                : "Add ERP instance"
         }
       >
         {mode?.kind === "choose" && (
@@ -497,16 +497,16 @@ export function ConnectionsPage() {
 
         {(mode?.kind === "add" || mode?.kind === "edit") && (
           <ErpForm
-            // A new key per open form, so switching between ERPs or connections resets the inputs.
-            key={mode.kind === "edit" ? `edit-${mode.connection.connectionId}` : `add-${mode.erp.code}`}
+            // A new key per open form, so switching between ERPs or erpInstances resets the inputs.
+            key={mode.kind === "edit" ? `edit-${mode.erpInstance.erpInstanceId}` : `add-${mode.erp.code}`}
             erp={mode.erp}
             editing={mode.kind === "edit"}
             initial={
               mode.kind === "edit"
                 ? {
-                    instance_label: mode.connection.instanceLabel,
-                    base_url: mode.connection.baseUrl,
-                    ...mode.connection.credentials,
+                    label: mode.erpInstance.label,
+                    base_url: mode.erpInstance.baseUrl,
+                    ...mode.erpInstance.credentials,
                   }
                 : {}
             }
@@ -520,19 +520,19 @@ export function ConnectionsPage() {
         {mode?.kind === "custom" && (
           <form className="stack" onSubmit={submitCustom}>
             <p className="hint">
-              For an ERP that isn't listed. Saving this registers the connection — it has no adapter yet, so it
+              For an ERP that isn't listed. Saving this registers the ERP instance — it has no adapter yet, so it
               won't deliver orders until one exists.
             </p>
             <div className="grid2">
               <div className="field">
                 <label htmlFor="customErpType">
-                  ERP name <InfoTag text="Used to group every connection of this ERP together — the mapping/adapter work only ever happens once per name." />
+                  ERP name <InfoTag text="Used to group every ERP instance of this ERP together — the mapping/adapter work only ever happens once per name." />
                 </label>
                 <input className="input" id="customErpType" placeholder="e.g. Shopify" value={customForm.erpType} onChange={(e) => setCustomForm({ ...customForm, erpType: e.target.value })} required />
               </div>
               <div className="field">
                 <label htmlFor="customLabel">Label</label>
-                <input className="input" id="customLabel" value={customForm.instanceLabel} onChange={(e) => setCustomForm({ ...customForm, instanceLabel: e.target.value })} required />
+                <input className="input" id="customLabel" value={customForm.label} onChange={(e) => setCustomForm({ ...customForm, label: e.target.value })} required />
               </div>
               <div className="field">
                 <label htmlFor="customBaseUrl">Base URL</label>
@@ -579,10 +579,10 @@ export function ConnectionsPage() {
                 <input className="input" id="customSecret" type="password" value={authSecret} onChange={(e) => setAuthSecret(e.target.value)} required />
               </div>
             )}
-            {registerConnection.error && <div className="callout callout--danger">{(registerConnection.error as Error).message}</div>}
+            {registerErpInstance.error && <div className="callout callout--danger">{(registerErpInstance.error as Error).message}</div>}
             <div className="actions">
-              <button className="erp-btn erp-btn--primary" type="submit" disabled={registerConnection.isPending}>
-                {registerConnection.isPending ? "Saving…" : "Save connection"}
+              <button className="erp-btn erp-btn--primary" type="submit" disabled={registerErpInstance.isPending}>
+                {registerErpInstance.isPending ? "Saving…" : "Save ERP instance"}
               </button>
               <button className="erp-btn erp-btn--ghost" type="button" onClick={closeForm}>
                 Cancel

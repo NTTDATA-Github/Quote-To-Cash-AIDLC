@@ -26,14 +26,14 @@ class NoCanonicalFields(Exception):
 class ProbeFailed(Exception):
     """One or more sample requests against a new ERP failed (bad URL, auth, timeout) —
     distinct from an LLM proposal failure, since the fix is different (check the
-    connection details, not the mapping)."""
+    erp_instance details, not the mapping)."""
 
 
-class ConnectionNotFound(Exception):
-    """A mapping submission referenced a connection id that doesn't exist."""
+class ErpInstanceNotFound(Exception):
+    """A mapping submission referenced a erp_instance id that doesn't exist."""
 
 
 class ErpTypeNotEligible(Exception):
-    """ADR-0022: this connection's `erp_type` already has a working adapter, or already
+    """ADR-0022: this erp_instance's `erp_type` already has a working adapter, or already
     has a pending/approved mapping job — submitting another would generate a redundant
     adapter PR for an ERP that's already covered (or already being covered)."""

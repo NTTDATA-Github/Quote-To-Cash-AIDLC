@@ -44,7 +44,7 @@ def _service_bus_client(
     credential: Any | None,
     managed_identity_client_id: str | None,
 ) -> Any:
-    """SAS connection string takes priority over managed identity — granting the
+    """SAS erp_instance string takes priority over managed identity — granting the
     `Azure Service Bus Data Sender/Receiver` RBAC roles needs
     `Microsoft.Authorization/roleAssignments/write`, which isn't always available (see
     `infra/azure/modules/messaging`'s "worker" authorization rule and ADR-0023).
@@ -143,7 +143,7 @@ class ServiceBusConsumerRunner:
         from azure.servicebus.exceptions import OperationTimeoutError, ServiceBusError
 
         # get_subscription_receiver() only builds a lazy receiver object — it doesn't open
-        # a connection by itself. The actual AMQP open + session lock happens on __enter__
+        # a erp_instance by itself. The actual AMQP open + session lock happens on __enter__
         # (the `with receiver:` below), which is where "no session has a message ready
         # right now" actually surfaces in practice. Both are covered by the same try here
         # (not just around construction) — catching only the construction call meant every

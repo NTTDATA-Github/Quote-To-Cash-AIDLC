@@ -2,7 +2,7 @@
 (or just checks an endpoint is reachable), plus its data shapes and port.
 
 Lives in the shared kernel so both `integration.mapping` (onboarding/sample fetch) and
-`reference.connections` (test endpoint) can use it without `reference` importing
+`reference.erp_instances` (test endpoint) can use it without `reference` importing
 `integration` — see the import-linter "Reference is a leaf subdomain" contract.
 """
 

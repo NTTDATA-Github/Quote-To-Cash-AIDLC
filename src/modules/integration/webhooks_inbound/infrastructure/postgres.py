@@ -1,7 +1,7 @@
 """Postgres-backed dedup store + order locator.
 
 `DedupStore` -> `processed_events` (keyed by a fixed consumer name + the caller's dedup
-key). `OrderLocator` -> the `orders` projection's `(owning_connection_id, erp_order_id)`
+key). `OrderLocator` -> the `orders` projection's `(owning_erp_instance_id, erp_order_id)`
 reverse-routing key, which `PostgresOrderProjectionStore.set_erp_order_id` already
 maintains — so this is a read-only view onto that same column.
 """
@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import Column, DateTime, LargeBinary, MetaData, String, Table, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from src.shared.types import ConnectionId, OrderId, generate_id
+from src.shared.types import ErpInstanceId, OrderId, generate_id
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
@@ -32,7 +32,7 @@ orders_table = Table(
     "orders",
     _metadata,
     Column("order_id", String, primary_key=True),
-    Column("owning_connection_id", String),
+    Column("owning_erp_instance_id", String),
     Column("erp_order_id", String),
 )
 
@@ -40,7 +40,7 @@ erp_event_inbox_table = Table(
     "erp_event_inbox",
     _metadata,
     Column("inbox_id", String, primary_key=True),
-    Column("connection_id", String, nullable=False),
+    Column("erp_instance_id", String, nullable=False),
     Column("received_at", DateTime(timezone=True), nullable=False),
     Column("body", LargeBinary, nullable=False),
 )
@@ -54,13 +54,13 @@ class PostgresEventInbox:
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
 
-    def append(self, connection_id: ConnectionId, body: bytes) -> None:
+    def append(self, erp_instance_id: ErpInstanceId, body: bytes) -> None:
         session = self._session_factory()
         try:
             session.execute(
                 pg_insert(erp_event_inbox_table).values(
                     inbox_id=generate_id("ein"),
-                    connection_id=str(connection_id),
+                    erp_instance_id=str(erp_instance_id),
                     received_at=datetime.now(UTC),
                     body=body,
                 )
@@ -108,12 +108,12 @@ class PostgresOrderLocator:
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
 
-    def find_order(self, connection_id: ConnectionId, erp_order_id: str) -> OrderId | None:
+    def find_order(self, erp_instance_id: ErpInstanceId, erp_order_id: str) -> OrderId | None:
         session = self._session_factory()
         try:
             row = session.execute(
                 select(orders_table.c.order_id).where(
-                    orders_table.c.owning_connection_id == str(connection_id),
+                    orders_table.c.owning_erp_instance_id == str(erp_instance_id),
                     orders_table.c.erp_order_id == erp_order_id,
                 )
             ).first()
@@ -121,7 +121,7 @@ class PostgresOrderLocator:
         finally:
             session.close()
 
-    def record(self, connection_id: ConnectionId, erp_order_id: str, order_id: OrderId) -> None:
+    def record(self, erp_instance_id: ErpInstanceId, erp_order_id: str, order_id: OrderId) -> None:
         # No-op: `PostgresOrderProjectionStore.set_erp_order_id` already persists this
         # pivot on the `orders` row. Present so this adapter also satisfies the
         # projector's `LocatorSink` protocol if the composition root reuses it there.

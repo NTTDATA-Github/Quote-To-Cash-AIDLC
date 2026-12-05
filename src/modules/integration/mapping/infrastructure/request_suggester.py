@@ -24,8 +24,8 @@ class LlmSampleRequestSuggester:
         self._client = client
 
     def suggest(
-        self, erp_type: str, instance_label: str, base_url: str, canonical_fields_csv: str
+        self, erp_type: str, label: str, base_url: str, canonical_fields_csv: str
     ) -> list[SuggestedSampleRequest]:
         system = build_system_prompt()
-        user = build_user_prompt(erp_type, instance_label, base_url, canonical_fields_csv)
+        user = build_user_prompt(erp_type, label, base_url, canonical_fields_csv)
         return retry_with_backoff(lambda: parse_suggestions(self._client.ask(system, user)))

@@ -45,12 +45,12 @@ def test_back_office_role_is_required() -> None:
     assert "ADMIN" in result.errors[0].message
 
 
-def _register_connection(ctx: GraphQLContext, *, erp_type: str, label: str) -> str:
+def _register_erp_instance(ctx: GraphQLContext, *, erp_type: str, label: str) -> str:
     result = _SCHEMA.execute_sync(
         """
         mutation($t:String!,$l:String!,$b:String!,$c:JSON!,$a:AuthConfigInput!){
-          registerConnection(erpType:$t, instanceLabel:$l, baseUrl:$b, credentials:$c, auth:$a){
-            connectionId
+          registerErpInstance(erpType:$t, label:$l, baseUrl:$b, credentials:$c, auth:$a){
+            erpInstanceId
           }
         }
         """,
@@ -64,7 +64,7 @@ def _register_connection(ctx: GraphQLContext, *, erp_type: str, label: str) -> s
         context_value=ctx,
     )
     assert result.errors is None, result.errors
-    return result.data["registerConnection"]["connectionId"]
+    return result.data["registerErpInstance"]["erpInstanceId"]
 
 
 def test_register_submit_poll_approve_flow() -> None:
@@ -82,16 +82,16 @@ def test_register_submit_poll_approve_flow() -> None:
     listed = _SCHEMA.execute_sync("{ canonicalSchemas { name fieldCount } }", context_value=ctx)
     assert listed.data == {"canonicalSchemas": [{"name": "orders", "fieldCount": 2}]}
 
-    connection_id = _register_connection(ctx, erp_type="NETSUITE", label="NetSuite")
+    erp_instance_id = _register_erp_instance(ctx, erp_type="NETSUITE", label="NetSuite")
 
     submit = _SCHEMA.execute_sync(
         """
         mutation($conn:String!,$files:[SampleFileInput!]!,$schema:String){
-          submitMapping(connectionId:$conn, sampleFiles:$files, schemaName:$schema){ jobId status }
+          submitMapping(erpInstanceId:$conn, sampleFiles:$files, schemaName:$schema){ jobId status }
         }
         """,
         variable_values={
-            "conn": connection_id,
+            "conn": erp_instance_id,
             "files": [{"filename": "orders.csv", "content": "ORDER_ID,CUSTOMER\n1,Acme\n"}],
             "schema": "orders",
         },
@@ -131,14 +131,14 @@ def test_register_submit_poll_approve_flow() -> None:
 
 def test_test_erp_endpoint_returns_a_sample() -> None:
     ctx = _context()
-    connection_id = _register_connection(ctx, erp_type="SHOPIFY", label="Shopify store")
+    erp_instance_id = _register_erp_instance(ctx, erp_type="SHOPIFY", label="Shopify store")
     result = _SCHEMA.execute_sync(
         """
         mutation($conn:String!,$path:String!){
-          testErpEndpoint(connectionId:$conn, path:$path){ label text error }
+          testErpEndpoint(erpInstanceId:$conn, path:$path){ label text error }
         }
         """,
-        variable_values={"conn": connection_id, "path": "/orders"},
+        variable_values={"conn": erp_instance_id, "path": "/orders"},
         context_value=ctx,
     )
     assert result.errors is None, result.errors
@@ -149,7 +149,7 @@ def test_test_erp_endpoint_returns_a_sample() -> None:
 
 def test_test_erp_endpoint_requires_integration_role() -> None:
     result = _SCHEMA.execute_sync(
-        'mutation{ testErpEndpoint(connectionId:"conn_x"){ label } }',
+        'mutation{ testErpEndpoint(erpInstanceId:"conn_x"){ label } }',
         context_value=_context(roles=()),
     )
     assert result.errors
@@ -158,15 +158,15 @@ def test_test_erp_endpoint_requires_integration_role() -> None:
 
 def test_submit_without_canonical_source_errors() -> None:
     ctx = _context()
-    connection_id = _register_connection(ctx, erp_type="X", label="X")
+    erp_instance_id = _register_erp_instance(ctx, erp_type="X", label="X")
     result = _SCHEMA.execute_sync(
         """
         mutation($conn:String!,$files:[SampleFileInput!]!){
-          submitMapping(connectionId:$conn, sampleFiles:$files){ jobId }
+          submitMapping(erpInstanceId:$conn, sampleFiles:$files){ jobId }
         }
         """,
         variable_values={
-            "conn": connection_id,
+            "conn": erp_instance_id,
             "files": [{"filename": "a.csv", "content": "A\n1\n"}],
         },
         context_value=ctx,

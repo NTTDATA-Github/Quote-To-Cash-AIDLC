@@ -64,7 +64,7 @@ def _map_netsuite(fields: dict[str, str]) -> CanonicalStatus | None:
 
 
 # The one place a new ERP's status mapping is registered. Keyed by the same string an
-# `ErpConnection.erp_type`/`ErpTarget.erp_type` carries (upper-cased).
+# `ErpInstance.erp_type`/`ErpTarget.erp_type` carries (upper-cased).
 STATUS_MAPPERS: dict[str, StatusMapper] = {
     "ODOO": _map_odoo,
     "NETSUITE": _map_netsuite,

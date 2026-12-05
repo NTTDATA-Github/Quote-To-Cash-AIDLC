@@ -1,6 +1,6 @@
 """HMAC-SHA256 webhook signature (pure).
 
-Constant-time comparison prevents timing attacks. The signing secret is per-connection
+Constant-time comparison prevents timing attacks. The signing secret is per-erp_instance
 and resolved from the secret store at the edge.
 """
 

@@ -1,6 +1,6 @@
 """Secret resolution behind a port.
 
-A `secret_ref` stored on a connection (or a webhook signing key ref) is resolved to the
+A `secret_ref` stored on a erp_instance (or a webhook signing key ref) is resolved to the
 actual value here — never stored in plaintext in the DB (SECURITY-12). Local dev uses
 env vars; production uses Azure Key Vault (`KeyVaultSecretStore` in `src/shared/secrets/
 azure.py` — kept in its own module so importing this port does not pull in the Azure SDK,

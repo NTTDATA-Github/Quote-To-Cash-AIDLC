@@ -23,19 +23,19 @@ class SampleRequestSuggestionService:
     def suggest(
         self,
         *,
-        connection_id: str,
+        erp_instance_id: str,
         schema_name: str | None = None,
         canonical_fields_csv: str | None = None,
     ) -> list[SuggestedSampleRequest]:
-        connection = self._mapping_service.get_eligible_connection(connection_id)
+        erp_instance = self._mapping_service.get_eligible_erp_instance(erp_instance_id)
         resolved_csv = self._mapping_service.resolve_canonical_fields(
             schema_name, canonical_fields_csv
         )
         suggested = self._suggester.suggest(
-            connection.erp_type, connection.instance_label, connection.base_url, resolved_csv
+            erp_instance.erp_type, erp_instance.label, erp_instance.base_url, resolved_csv
         )
         probed = self._mapping_service.probe_samples(
-            connection_id=connection_id,
+            erp_instance_id=erp_instance_id,
             requests=[
                 SampleRequestSpec(label=s.label, method=s.method, path=s.path) for s in suggested
             ],

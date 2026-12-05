@@ -5,15 +5,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from src.shared.types import ConnectionId, OrderId
+    from src.shared.types import ErpInstanceId, OrderId
 
 
 class InMemoryEventInbox:
     def __init__(self) -> None:
         self.rows: list[tuple[str, bytes]] = []
 
-    def append(self, connection_id: str, body: bytes) -> None:
-        self.rows.append((str(connection_id), body))
+    def append(self, erp_instance_id: str, body: bytes) -> None:
+        self.rows.append((str(erp_instance_id), body))
 
 
 class InMemoryDedupStore:
@@ -31,8 +31,8 @@ class InMemoryOrderLocator:
     def __init__(self) -> None:
         self._by_ref: dict[tuple[str, str], OrderId] = {}
 
-    def record(self, connection_id: ConnectionId, erp_order_id: str, order_id: OrderId) -> None:
-        self._by_ref[(str(connection_id), erp_order_id)] = order_id
+    def record(self, erp_instance_id: ErpInstanceId, erp_order_id: str, order_id: OrderId) -> None:
+        self._by_ref[(str(erp_instance_id), erp_order_id)] = order_id
 
-    def find_order(self, connection_id: ConnectionId, erp_order_id: str) -> OrderId | None:
-        return self._by_ref.get((str(connection_id), erp_order_id))
+    def find_order(self, erp_instance_id: ErpInstanceId, erp_order_id: str) -> OrderId | None:
+        return self._by_ref.get((str(erp_instance_id), erp_order_id))

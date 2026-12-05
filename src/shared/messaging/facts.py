@@ -1,7 +1,7 @@
-"""Fact publishing for plain-CRUD domains (catalog, connections, tenancy) — distinct from
+"""Fact publishing for plain-CRUD domains (catalog, erp_instances, tenancy) — distinct from
 event sourcing. Per ADR-0002, these domains' rows are the source of truth, not an event
 log; nothing here replays or reconstructs state from facts. This exists so other domains
-can react to a change (a connection paused, an item's price changed) without polling or a
+can react to a change (a erp_instance paused, an item's price changed) without polling or a
 direct synchronous call into these modules — reusing the exact same transport Order's own
 events already use (outbox -> Service Bus topic -> subscriptions, or the in-memory bus
 locally). No new infrastructure: `platform-domain-events` already carries every event type; a new

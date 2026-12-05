@@ -1,6 +1,6 @@
 """Composition root — the one place the object graph is wired.
 
-Bridges modules to each other's ports (bindings, connection resolution) and selects
+Bridges modules to each other's ports (bindings, erp_instance resolution) and selects
 infrastructure by `settings.profile`:
 - "memory": in-memory bus + event store, for local dev/tests (no infra),
 - "postgres": PostgresEventStore + Postgres repos/projection store + real/stub Odoo
@@ -115,9 +115,11 @@ from src.modules.integration.webhooks_outbound.infrastructure.postgres import (
     PostgresWebhookDeliveryRepository,
     PostgresWebhookEndpointRepository,
 )
-from src.modules.reference.connections.application.service import ConnectionService
-from src.modules.reference.connections.infrastructure.memory import InMemoryConnectionRepository
-from src.modules.reference.connections.infrastructure.postgres import PostgresConnectionRepository
+from src.modules.reference.erp_instances.application.service import ErpInstanceService
+from src.modules.reference.erp_instances.infrastructure.memory import InMemoryErpInstanceRepository
+from src.modules.reference.erp_instances.infrastructure.postgres import (
+    PostgresErpInstanceRepository,
+)
 from src.modules.reference.tenancy.application.service import BindingService
 from src.modules.reference.tenancy.infrastructure.memory import (
     InMemoryBindingRepository,
@@ -204,7 +206,7 @@ if TYPE_CHECKING:
         WebhookDeliveryRepository,
         WebhookEndpointRepository,
     )
-    from src.modules.reference.connections.application.ports import ConnectionRepository
+    from src.modules.reference.erp_instances.application.ports import ErpInstanceRepository
     from src.modules.reference.tenancy.application.ports import (
         BindingRepository,
         ResellerRepository,
@@ -214,7 +216,7 @@ if TYPE_CHECKING:
         SubsidiaryRepository,
         SubsidiaryRouteRepository,
     )
-    from src.shared.types import ConnectionId
+    from src.shared.types import ErpInstanceId
 
 
 log = logging.getLogger(__name__)
@@ -227,7 +229,7 @@ def _memory_erp_adapter(settings: Settings) -> Callable[[str], ErpAdapter]:
     DEMO_REJECT_ERP_CUSTOMERS also set, the listed customers' orders are rejected so
     conflicts appear without a real ERP. Otherwise (the default, same as the postgres
     profile) every ERP type dispatches to its real adapter via the same registry —
-    point a connection's base_url at a mock server or a real account and nothing else
+    point a erp_instance's base_url at a mock server or a real account and nothing else
     changes."""
     if settings.erp_adapter_mode == "stub":
         stub = StubErpAdapter()
@@ -477,7 +479,7 @@ class QuoteOrderIntake:
             subsidiary_id=quote.subsidiary_id,
             end_customer_name=quote.end_customer.name,
             ship_to=quote.end_customer.ship_to,
-            routed_to_connection_id=quote.routed_to_connection_id,
+            routed_to_erp_instance_id=quote.routed_to_erp_instance_id,
         )
         self._quotes.mark_accepted(quote.quote_id)
         return order_id
@@ -487,76 +489,78 @@ class TenancyBindingQuery:
     def __init__(self, bindings: BindingRepository) -> None:
         self._bindings = bindings
 
-    def is_bound(self, tenant_id: TenantId, connection_id: ConnectionId) -> bool:
-        binding = self._bindings.find_by_tenant_and_connection(tenant_id, connection_id)
+    def is_bound(self, tenant_id: TenantId, erp_instance_id: ErpInstanceId) -> bool:
+        binding = self._bindings.find_by_tenant_and_erp_instance(tenant_id, erp_instance_id)
         return binding is not None and binding.is_verified
 
 
 class TenancyCustomerDirectory:
-    """Resolves a reseller's ERP customer id for a connection, from the binding — the id
+    """Resolves a reseller's ERP customer id for a erp_instance, from the binding — the id
     the order is sent to the ERP as (FR-A1). Operator-only data; stays off reseller views."""
 
     def __init__(self, bindings: BindingRepository) -> None:
         self._bindings = bindings
 
-    def erp_customer_id_for(self, tenant_id: TenantId, connection_id: ConnectionId) -> str | None:
-        binding = self._bindings.find_by_tenant_and_connection(tenant_id, connection_id)
+    def erp_customer_id_for(
+        self, tenant_id: TenantId, erp_instance_id: ErpInstanceId
+    ) -> str | None:
+        binding = self._bindings.find_by_tenant_and_erp_instance(tenant_id, erp_instance_id)
         return binding.erp_customer_id if binding is not None else None
 
 
-class ConnectionsResolver:
-    def __init__(self, connections: ConnectionRepository, secrets: SecretStore) -> None:
-        self._connections = connections
+class ErpInstancesResolver:
+    def __init__(self, erp_instances: ErpInstanceRepository, secrets: SecretStore) -> None:
+        self._erp_instances = erp_instances
         self._secrets = secrets
 
-    def resolve(self, connection_id: ConnectionId) -> ErpTarget | None:
-        connection = self._connections.get(connection_id)
-        if connection is None or not connection.is_active:
+    def resolve(self, erp_instance_id: ErpInstanceId) -> ErpTarget | None:
+        erp_instance = self._erp_instances.get(erp_instance_id)
+        if erp_instance is None or not erp_instance.is_active:
             return None
         return ErpTarget(
-            erp_type=connection.erp_type,
-            base_url=connection.base_url,
-            credentials=dict(connection.credentials),
-            secret=self._secrets.get_secret(connection.secret_ref),
+            erp_type=erp_instance.erp_type,
+            base_url=erp_instance.base_url,
+            credentials=dict(erp_instance.credentials),
+            secret=self._secrets.get_secret(erp_instance.secret_ref),
         )
 
 
-class ConnectionWebhookSecretResolver:
-    """Resolves the per-connection inbound-webhook secret — `webhook_secret_ref`, which
+class ErpInstanceWebhookSecretResolver:
+    """Resolves the per-erp_instance inbound-webhook secret — `webhook_secret_ref`, which
     is deliberately NOT the same secret as the ERP login credential (`secret_ref`); see
-    `ErpConnection.webhook_secret_ref`. `None` (no secret configured, or resolution
-    failed) means this connection hasn't onboarded webhooks yet — every webhook for it
+    `ErpInstance.webhook_secret_ref`. `None` (no secret configured, or resolution
+    failed) means this erp_instance hasn't onboarded webhooks yet — every webhook for it
     is rejected UNAUTHORIZED, which is correct: it falls back to the reconcile sweeper."""
 
-    def __init__(self, connections: ConnectionRepository, secrets: SecretStore) -> None:
-        self._connections = connections
+    def __init__(self, erp_instances: ErpInstanceRepository, secrets: SecretStore) -> None:
+        self._erp_instances = erp_instances
         self._secrets = secrets
 
-    def secret_for(self, connection_id: ConnectionId) -> str | None:
-        connection = self._connections.get(connection_id)
-        if connection is None or connection.webhook_secret_ref is None:
+    def secret_for(self, erp_instance_id: ErpInstanceId) -> str | None:
+        erp_instance = self._erp_instances.get(erp_instance_id)
+        if erp_instance is None or erp_instance.webhook_secret_ref is None:
             return None
         try:
-            return self._secrets.get_secret(connection.webhook_secret_ref)
+            return self._secrets.get_secret(erp_instance.webhook_secret_ref)
         except Exception:
             return None
 
 
 def _discover_new_orders(
-    connection_id: ConnectionId,
+    erp_instance_id: ErpInstanceId,
     *,
-    connections_resolver: ConnectionsResolver,
+    erp_instances_resolver: ErpInstancesResolver,
     adapter_for: Callable[[str], ErpAdapter],
     bindings: BindingRepository,
     quote_service: QuoteService,
     order_service: OrderService,
 ) -> list[str]:
     """Adopt sales orders that already exist in the ERP for every verified binding on this
-    connection — an order a NetSuite/Odoo user entered directly, not one this platform
+    erp_instance — an order a NetSuite/Odoo user entered directly, not one this platform
     pushed out. Shared by both profiles' `ReconcileSweeper.discover` callback: postgres's
     worker calls it on a schedule, the memory profile (no scheduler/worker process) exposes
     it on demand via the `discoverOrders` GraphQL mutation instead."""
-    target = connections_resolver.resolve(connection_id)
+    target = erp_instances_resolver.resolve(erp_instance_id)
     if target is None:
         return []
     fetch = getattr(adapter_for(target.erp_type), "fetch_partner_orders", None)
@@ -564,32 +568,32 @@ def _discover_new_orders(
         return []
     ids: list[str] = []
     for binding in bindings.list_all():
-        if str(binding.connection_id) != str(connection_id) or not binding.is_verified:
+        if str(binding.erp_instance_id) != str(erp_instance_id) or not binding.is_verified:
             continue
         try:
             found = fetch(target, binding.erp_customer_id)
         except Exception:
             log.exception(
-                "could not list ERP orders connection=%s partner=%s",
-                connection_id,
+                "could not list ERP orders erp_instance=%s partner=%s",
+                erp_instance_id,
                 binding.erp_customer_id,
             )
             continue
         for erp_order in found:
             subsidiary_id = quote_service.find_subsidiary(
-                str(connection_id), erp_order.erp_company_id
+                str(erp_instance_id), erp_order.erp_company_id
             )
             if not subsidiary_id:
                 log.info(
-                    "skip ERP order connection=%s order=%s company=%s: no subsidiary",
-                    connection_id,
+                    "skip ERP order erp_instance=%s order=%s company=%s: no subsidiary",
+                    erp_instance_id,
                     erp_order.erp_order_id,
                     erp_order.erp_company_id,
                 )
                 continue
             adopted = order_service.observe_erp_order(
                 tenant_id=binding.tenant_id,
-                connection_id=str(connection_id),
+                erp_instance_id=str(erp_instance_id),
                 erp_order_id=erp_order.erp_order_id,
                 client_reference=erp_order.client_reference,
                 lines=erp_order.lines,
@@ -608,7 +612,7 @@ class Container:
     ingress: InboundWebhookService
     bus: InMemoryMessageBus | None  # None in the postgres profile (no synchronous bus)
     drain: Callable[[], None]  # memory: bus.run_until_empty; postgres: no-op, worker drains
-    connections: ConnectionRepository
+    erp_instances: ErpInstanceRepository
     bindings: BindingRepository
     resellers: ResellerRepository
     order_processor: OrderProcessor
@@ -625,10 +629,11 @@ class Container:
     # exposed so WebhookEndpointService (GraphQL layer) can generate+store signing secrets
     secrets: SecretStore
     # the ERP probe used both by MappingService (onboarding sample fetch) and by
-    # ConnectionService's "test endpoint" action (GraphQL layer) — stub offline, generic
+    # ErpInstanceService's "test endpoint" action (GraphQL layer) — stub offline, generic
     # (stdlib HTTP) in postgres
     erp_probe: ErpProbe
-    # catalog/connections/tenancy publish notifications through this (src/shared/messaging/facts.py)
+    # catalog/erp_instances/tenancy publish notifications through this
+    # (src/shared/messaging/facts.py)
     facts: FactPublisher
     shipment_service: ShipmentService
     invoice_service: InvoiceService
@@ -661,7 +666,7 @@ class Container:
     # mapping_proposer — a different, synchronous LLM call, answered straight from the
     # request path since it's cheap, not handed to the worker).
     sample_request_suggestion: SampleRequestSuggestionService
-    # ADR-0021's derived `hasAdapter` fact — read by the GraphQL layer per-connection and
+    # ADR-0021's derived `hasAdapter` fact — read by the GraphQL layer per-erp_instance and
     # by MappingService's per-erp_type dedupe guard (ADR-0022); never stored.
     has_adapter: Callable[[str], bool]
     # Exposed so the GraphQL layer can call `reconcile_sweeper` / `_discover_new_orders`
@@ -747,12 +752,12 @@ def _erp_shipment_sync(orders: EventSourcedRepository[Order], shipments: Shipmen
     return sync
 
 
-def _webhook_refresh(connections, adapter_for, sync_shipments, sync_invoices):
+def _webhook_refresh(erp_instances, adapter_for, sync_shipments, sync_invoices):
     """A webhook names the order. Shipments and invoices are read from the ERP, same as
     the sweep."""
 
-    def refresh(connection_id: ConnectionId, erp_order_id: str, order_id: str) -> None:
-        target = connections.resolve(connection_id)
+    def refresh(erp_instance_id: ErpInstanceId, erp_order_id: str, order_id: str) -> None:
+        target = erp_instances.resolve(erp_instance_id)
         if target is None:
             return
         adapter = adapter_for(target.erp_type)
@@ -815,14 +820,14 @@ _DEMO_PRODUCT_KEYS: tuple[str, ...] = ("WH-SHLF-500", "PK-WRAP-6CS", "SFT-GLV-12
 
 def _seed_demo_conflicts(container: Container, repo: EventSourcedRepository[Order]) -> None:
     """Demo data for the conflict queue, written through the same services the app uses. Two
-    resellers buy through one Odoo connection. EXN's ERP customer is on the reject list, so its
+    resellers buy through one Odoo erp_instance. EXN's ERP customer is on the reject list, so its
     orders fail and open conflicts; ACME's are accepted. Runs only when DEMO_REJECT_ERP_CUSTOMERS
     is set, and only in the memory profile."""
-    connection = ConnectionService(
-        container.connections, container.facts, container.secrets, container.erp_probe
+    erp_instance = ErpInstanceService(
+        container.erp_instances, container.facts, container.secrets, container.erp_probe
     ).register(
         erp_type="ODOO",
-        instance_label="Demo Odoo",
+        label="Demo Odoo",
         base_url="http://demo-odoo.local:8069",
         credentials={"database": "demo", "username": "admin"},
         secret="demo-only",
@@ -832,7 +837,7 @@ def _seed_demo_conflicts(container: Container, repo: EventSourcedRepository[Orde
         container.resellers.upsert(TenantId(tenant_id), name)
         binding = bindings.create_binding(
             tenant_id=TenantId(tenant_id),
-            connection_id=connection.connection_id,
+            erp_instance_id=erp_instance.erp_instance_id,
             erp_customer_id=erp_customer_id,
         )
         bindings.verify_binding(binding.binding_id)
@@ -851,7 +856,7 @@ def _seed_demo_conflicts(container: Container, repo: EventSourcedRepository[Orde
                         line_id=generate_id("line"),
                     )
                 ],
-                routed_to_connection_id=str(connection.connection_id),
+                routed_to_erp_instance_id=str(erp_instance.erp_instance_id),
             )
             repo.save(order)
     container.drain()
@@ -869,7 +874,7 @@ def _build_memory_container(settings: Settings) -> Container:
     shipment_service = ShipmentService(EventSourcedRepository(event_store, Shipment, publisher=bus))
     invoice_service = InvoiceService(EventSourcedRepository(event_store, Invoice, publisher=bus))
 
-    connections = InMemoryConnectionRepository()
+    erp_instances = InMemoryErpInstanceRepository()
     bindings = InMemoryBindingRepository()
     resellers = InMemoryResellerRepository()
     quotes = InMemoryQuoteRepository()
@@ -903,7 +908,7 @@ def _build_memory_container(settings: Settings) -> Container:
         investigator=_exception_investigator(settings, secrets),
     )
     delivery = DeliveryHandler(
-        connections=ConnectionsResolver(connections, secrets),
+        erp_instances=ErpInstancesResolver(erp_instances, secrets),
         orders_read=OrderReaderAdapter(projections, TenancyCustomerDirectory(bindings)),
         orders_cmd=OrderCommandAdapter(repo),
         adapter_for=adapter_for,
@@ -934,14 +939,14 @@ def _build_memory_container(settings: Settings) -> Container:
     )
 
     ingress = InboundWebhookService(
-        secrets=ConnectionWebhookSecretResolver(connections, secrets),
+        secrets=ErpInstanceWebhookSecretResolver(erp_instances, secrets),
         dedup=InMemoryDedupStore(),
         inbox=InMemoryEventInbox(),
         locator=locator,
         order_status=StatusApplier(repo),
         divergences=StatusDivergenceRecorder(conflicts, projections),
         refresh=_webhook_refresh(
-            ConnectionsResolver(connections, secrets),
+            ErpInstancesResolver(erp_instances, secrets),
             adapter_for,
             _erp_shipment_sync(repo, shipment_service),
             _erp_invoice_sync(repo, invoice_service),
@@ -950,7 +955,7 @@ def _build_memory_container(settings: Settings) -> Container:
 
     # Same knob as _memory_erp_adapter: "stub" keeps everything fake and offline (tests),
     # otherwise the memory profile's probe and adapter-eligibility check are the same real
-    # ones the postgres profile uses — a connection that works isn't shown as "needs mapping".
+    # ones the postgres profile uses — a erp_instance that works isn't shown as "needs mapping".
     if settings.erp_adapter_mode == "stub":
         erp_probe: ErpProbe = StubErpProbe()
         has_adapter: Callable[[str], bool] = lambda _erp_type: False  # noqa: E731
@@ -967,7 +972,7 @@ def _build_memory_container(settings: Settings) -> Container:
         StubAdapterRunLauncher(),
         erp_probe,
         secrets,
-        connections,
+        erp_instances,
         # Same real-or-stub signal as above: a custom/"Other" ERP with no registry entry
         # still shows NEEDS_MAPPING (the onboarding flow stays testable), but NetSuite/Odoo
         # correctly show ADAPTER_READY instead of a mapping prompt that has nothing to do.
@@ -982,12 +987,12 @@ def _build_memory_container(settings: Settings) -> Container:
     # No scheduler/worker process in this profile (see src/worker/main.py — it requires
     # APP_PROFILE=postgres). The sweeper itself is profile-agnostic, so it's built here too;
     # the `discoverOrders` GraphQL mutation is what calls it on demand.
-    connections_resolver = ConnectionsResolver(connections, secrets)
+    erp_instances_resolver = ErpInstancesResolver(erp_instances, secrets)
 
-    def discover(connection_id: ConnectionId) -> list[str]:
+    def discover(erp_instance_id: ErpInstanceId) -> list[str]:
         return _discover_new_orders(
-            connection_id,
-            connections_resolver=connections_resolver,
+            erp_instance_id,
+            erp_instances_resolver=erp_instances_resolver,
             adapter_for=adapter_for,
             bindings=bindings,
             quote_service=quote_service,
@@ -995,7 +1000,7 @@ def _build_memory_container(settings: Settings) -> Container:
         )
 
     reconcile_sweeper = ReconcileSweeper(
-        connections=connections_resolver,
+        erp_instances=erp_instances_resolver,
         adapter_for=adapter_for,
         locator=locator,
         order_status=StatusApplier(repo),
@@ -1015,7 +1020,7 @@ def _build_memory_container(settings: Settings) -> Container:
         ingress=ingress,
         bus=bus,
         drain=bus.run_until_empty,
-        connections=connections,
+        erp_instances=erp_instances,
         bindings=bindings,
         resellers=resellers,
         order_processor=processor,
@@ -1207,7 +1212,7 @@ def _build_postgres_container(settings: Settings) -> Container:
     shipment_service = ShipmentService(EventSourcedRepository(event_store, Shipment))
     invoice_service = InvoiceService(EventSourcedRepository(event_store, Invoice))
 
-    connections = PostgresConnectionRepository(session_factory)
+    erp_instances = PostgresErpInstanceRepository(session_factory)
     bindings = PostgresBindingRepository(session_factory)
     resellers = PostgresResellerRepository(session_factory)
     quotes = PostgresQuoteRepository(session_factory)
@@ -1222,7 +1227,7 @@ def _build_postgres_container(settings: Settings) -> Container:
 
     adapter_for = _resolve_adapter_for(settings)
 
-    connections_resolver = ConnectionsResolver(connections, secrets)
+    erp_instances_resolver = ErpInstancesResolver(erp_instances, secrets)
     status_applier = StatusApplier(repo)
 
     processor = OrderProcessor(repo, TenancyBindingQuery(bindings))
@@ -1242,7 +1247,7 @@ def _build_postgres_container(settings: Settings) -> Container:
         investigator=_exception_investigator(settings, secrets),
     )
     delivery = DeliveryHandler(
-        connections=connections_resolver,
+        erp_instances=erp_instances_resolver,
         orders_read=OrderReaderAdapter(projections, TenancyCustomerDirectory(bindings)),
         orders_cmd=OrderCommandAdapter(repo),
         adapter_for=adapter_for,
@@ -1251,14 +1256,14 @@ def _build_postgres_container(settings: Settings) -> Container:
     projector = OrderProjector(projections, locator=locator)
 
     ingress = InboundWebhookService(
-        secrets=ConnectionWebhookSecretResolver(connections, secrets),
+        secrets=ErpInstanceWebhookSecretResolver(erp_instances, secrets),
         dedup=PostgresDedupStore(session_factory),
         inbox=PostgresEventInbox(session_factory),
         locator=locator,
         order_status=status_applier,
         divergences=StatusDivergenceRecorder(conflicts, projections),
         refresh=_webhook_refresh(
-            connections_resolver,
+            erp_instances_resolver,
             adapter_for,
             _erp_shipment_sync(repo, shipment_service),
             _erp_invoice_sync(repo, invoice_service),
@@ -1268,10 +1273,10 @@ def _build_postgres_container(settings: Settings) -> Container:
     order_service = OrderService(repo)
     quote_order_intake = QuoteOrderIntake(order_service, quote_service)
 
-    def discover(connection_id: ConnectionId) -> list[str]:
+    def discover(erp_instance_id: ErpInstanceId) -> list[str]:
         return _discover_new_orders(
-            connection_id,
-            connections_resolver=connections_resolver,
+            erp_instance_id,
+            erp_instances_resolver=erp_instances_resolver,
             adapter_for=adapter_for,
             bindings=bindings,
             quote_service=quote_service,
@@ -1279,7 +1284,7 @@ def _build_postgres_container(settings: Settings) -> Container:
         )
 
     reconcile_sweeper = ReconcileSweeper(
-        connections=connections_resolver,
+        erp_instances=erp_instances_resolver,
         adapter_for=adapter_for,
         locator=locator,
         order_status=status_applier,
@@ -1314,7 +1319,7 @@ def _build_postgres_container(settings: Settings) -> Container:
         HttpAdapterRunLauncher(settings.agent_service_url, settings.agent_api_token),
         erp_probe,
         secrets,
-        connections,
+        erp_instances,
         has_adapter,
     )
     sample_request_suggestion = SampleRequestSuggestionService(
@@ -1328,7 +1333,7 @@ def _build_postgres_container(settings: Settings) -> Container:
         ingress=ingress,
         bus=None,
         drain=lambda: None,
-        connections=connections,
+        erp_instances=erp_instances,
         bindings=bindings,
         resellers=resellers,
         order_processor=processor,

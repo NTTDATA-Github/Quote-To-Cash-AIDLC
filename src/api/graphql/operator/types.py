@@ -31,7 +31,7 @@ class NotificationType:
 
 @strawberry.type
 class ErpRouteType:
-    connection_id: str
+    erp_instance_id: str
     erp_company_id: str
 
 
@@ -80,7 +80,7 @@ class OperatorOrder:
     tenant_id: str
     client_reference: str
     status: str
-    owning_connection_id: str | None
+    owning_erp_instance_id: str | None
     erp_order_id: str | None
     lines: list[OperatorOrderLineType]
     timeline: list[OperatorTimelineEntryType]
@@ -92,10 +92,10 @@ class OperatorOrder:
 
 
 @strawberry.type
-class ConnectionType:
-    connection_id: str
+class ErpInstanceType:
+    erp_instance_id: str
     erp_type: str
-    instance_label: str
+    label: str
     base_url: str
     credentials: JSON  # generic non-secret params — never the secret itself
     # AuthType name (NONE, BASIC, ...). Lets the edit form ask for the right secret.
@@ -104,7 +104,7 @@ class ConnectionType:
     secret_ref: str
     has_webhook_secret: bool
     # Derived from the adapter registry at read time (ADR-0021), never stored — whether
-    # this erp_type has working delivery code, not just a connection row.
+    # this erp_type has working delivery code, not just a erp_instance row.
     has_adapter: bool
     # ADR-0022: what `hasAdapter` alone can't say — whether this erp_type's mapping is
     # NEEDS_MAPPING (genuinely actionable on the Mapping page), MAPPING_IN_PROGRESS,
@@ -214,7 +214,7 @@ class ErpTypeType:
 class BindingType:
     binding_id: str
     tenant_id: str
-    connection_id: str
+    erp_instance_id: str
     erp_customer_id: str
     status: str
 
@@ -256,7 +256,7 @@ class QuoteType:
     currency: str
     valid_from: str
     valid_until: str
-    routed_to_connection_id: str
+    routed_to_erp_instance_id: str
     status: str
     lines: list[QuoteLineType]
 

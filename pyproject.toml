@@ -108,7 +108,7 @@ type = "forbidden"
 source_modules = ["src.modules", "src.shared.eventsourcing"]
 forbidden_modules = ["boto3", "azure", "fastapi", "strawberry"]
 
-# `reference` is master data (catalog/connections/tenancy) — a leaf subdomain. It must not
+# `reference` is master data (catalog/erp_instances/tenancy) — a leaf subdomain. It must not
 # depend on the order-lifecycle (`sales`) or edge (`integration`) groups; those depend on
 # it, never the reverse. Guards the module grouping introduced in Increment 6.
 [[tool.importlinter.contracts]]

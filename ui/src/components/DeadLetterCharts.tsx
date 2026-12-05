@@ -182,7 +182,7 @@ function buildVerdictMap(clusters: DeadLetterCluster[]): Map<string, ClusterVerd
  * subscriptions are the only "which queue" dimension worth showing at all. */
 const SOURCE_HINTS: Record<string, string> = {
   "order-processing": "Likely an order-processing bug, not an external outage.",
-  "order-delivery": "Likely the ERP connection itself is down or timing out.",
+  "order-delivery": "Likely the ERP instance itself is down or timing out.",
   "order-fulfillment": "Likely a malformed shipment/invoice payload from the ERP.",
   projections: "Likely a read-model bug — matches a specific code fix, not an outage.",
   "webhook-dispatch": "Likely a reseller's webhook endpoint is down or misconfigured.",

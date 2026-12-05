@@ -16,7 +16,7 @@ Secret model (ADR-equivalent, see netsuite-integration-requirements.md D-NS-2): 
 `ErpTarget.secret` carries a JSON blob `{"consumer_secret": ..., "token_secret": ...}` — the
 two *secret* TBA components — while the non-secret `account_id`/`consumer_key`/`token_id`
 live in `ErpTarget.credentials`. This keeps NetSuite inside the existing one-secret
-connection contract with no schema change. A malformed/empty secret is a terminal auth error.
+erp_instance contract with no schema change. A malformed/empty secret is a terminal auth error.
 """
 
 from __future__ import annotations

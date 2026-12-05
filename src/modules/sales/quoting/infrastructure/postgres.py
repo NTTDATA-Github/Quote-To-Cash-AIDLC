@@ -47,7 +47,7 @@ subsidiary_routes_table = Table(
     "subsidiary_routes",
     _metadata,
     Column("subsidiary_id", String, primary_key=True),
-    Column("connection_id", String, nullable=False),
+    Column("erp_instance_id", String, nullable=False),
     Column("erp_company_id", String, nullable=False, server_default=""),
 )
 
@@ -62,7 +62,7 @@ quotes_table = Table(
     Column("currency", String, nullable=False),
     Column("valid_from", Date, nullable=False),
     Column("valid_until", Date, nullable=False),
-    Column("routed_to_connection_id", String, nullable=False),
+    Column("routed_to_erp_instance_id", String, nullable=False),
     Column("status", String, nullable=False),
     Column("lines", JSONB, nullable=False),
 )
@@ -103,7 +103,7 @@ def _to_quote(row: Row) -> Quote:
         currency=row.currency,
         valid_from=row.valid_from,
         valid_until=row.valid_until,
-        routed_to_connection_id=row.routed_to_connection_id,
+        routed_to_erp_instance_id=row.routed_to_erp_instance_id,
         lines=[_line_from_payload(line) for line in row.lines],
         status=QuoteStatus(row.status),
     )
@@ -123,7 +123,7 @@ class PostgresQuoteRepository:
             "currency": quote.currency,
             "valid_from": quote.valid_from,
             "valid_until": quote.valid_until,
-            "routed_to_connection_id": quote.routed_to_connection_id,
+            "routed_to_erp_instance_id": quote.routed_to_erp_instance_id,
             "status": quote.status.value,
             "lines": [_line_to_payload(line) for line in quote.lines],
         }
@@ -231,10 +231,10 @@ class PostgresSubsidiaryRouteRepository:
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
 
-    def set_route(self, subsidiary_id: str, connection_id: str, erp_company_id: str = "") -> None:
+    def set_route(self, subsidiary_id: str, erp_instance_id: str, erp_company_id: str = "") -> None:
         values = {
             "subsidiary_id": subsidiary_id,
-            "connection_id": connection_id,
+            "erp_instance_id": erp_instance_id,
             "erp_company_id": erp_company_id,
         }
         session = self._session_factory()
@@ -259,7 +259,7 @@ class PostgresSubsidiaryRouteRepository:
             ).first()
         finally:
             session.close()
-        return row.connection_id if row is not None else None
+        return row.erp_instance_id if row is not None else None
 
     def get_company_id(self, subsidiary_id: str) -> str:
         session = self._session_factory()
@@ -273,26 +273,26 @@ class PostgresSubsidiaryRouteRepository:
             session.close()
         return row.erp_company_id if row is not None else ""
 
-    def find_by_connection(self, connection_id: str) -> str | None:
+    def find_by_erp_instance(self, erp_instance_id: str) -> str | None:
         session = self._session_factory()
         try:
             row = session.execute(
                 select(subsidiary_routes_table).where(
-                    subsidiary_routes_table.c.connection_id == connection_id
+                    subsidiary_routes_table.c.erp_instance_id == erp_instance_id
                 )
             ).first()
         finally:
             session.close()
         return row.subsidiary_id if row is not None else None
 
-    def find_subsidiary(self, connection_id: str, erp_company_id: str) -> str | None:
+    def find_subsidiary(self, erp_instance_id: str, erp_company_id: str) -> str | None:
         if not erp_company_id:
             return None
         session = self._session_factory()
         try:
             row = session.execute(
                 select(subsidiary_routes_table).where(
-                    subsidiary_routes_table.c.connection_id == connection_id,
+                    subsidiary_routes_table.c.erp_instance_id == erp_instance_id,
                     subsidiary_routes_table.c.erp_company_id == erp_company_id,
                 )
             ).first()

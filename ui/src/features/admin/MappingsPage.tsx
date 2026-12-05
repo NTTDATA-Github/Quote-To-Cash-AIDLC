@@ -8,13 +8,13 @@ import { IconButton } from "../../components/IconButton";
 import { InfoTag } from "../../components/InfoTag";
 import { PageHeader } from "../../components/PageHeader";
 import { StatusBadge, type Role } from "../../components/StatusBadge";
-import type { MappableConnection, MappingEntry, MappingJob, ProbeSample } from "../../api/queries/mapping";
+import type { MappableErpInstance, MappingEntry, MappingJob, ProbeSample } from "../../api/queries/mapping";
 import {
   useAdapterRun,
   useApproveMapping,
   useCanonicalOrderSchema,
   useCanonicalSchemas,
-  useMappableConnections,
+  useMappableErpInstances,
   useMappingJobs,
   useProbeErpSamples,
   useRegisterCanonicalSchema,
@@ -122,46 +122,46 @@ function Stepper({ active }: { active: number }) {
   );
 }
 
-function ConnectionPicker({
-  connections,
+function ErpInstancePicker({
+  erpInstances,
   selected,
   onSelect,
 }: {
-  connections: MappableConnection[];
+  erpInstances: MappableErpInstance[];
   selected: string | null;
-  onSelect: (connectionId: string) => void;
+  onSelect: (erpInstanceId: string) => void;
 }) {
-  if (connections.length === 0) {
+  if (erpInstances.length === 0) {
     return (
       <div className="empty-card">
         <Plug size={22} strokeWidth={1.75} />
         <p>Nothing needs mapping right now.</p>
         <p className="hint">
-          This step needs a connection for an ERP with no adapter yet. Every connection you have either
+          This step needs an ERP instance for an ERP with no adapter yet. Every ERP instance you have either
           already has one, or already has a mapping in progress — so there's nothing to pick from here.
           To onboard a brand-new ERP: register its base URL and how to authenticate to it on the ERP
-          connections page first (the button below opens that form directly) — once saved, it reappears
+          erpInstances page first (the button below opens that form directly) — once saved, it reappears
           here automatically, ready to map.
         </p>
-        <Link className="erp-btn erp-btn--secondary erp-btn--sm" to="/admin/connections?add=custom">
-          Add a new ERP connection
+        <Link className="erp-btn erp-btn--secondary erp-btn--sm" to="/admin/instances?add=custom">
+          Add a new ERP instance
         </Link>
       </div>
     );
   }
   return (
     <div className="card-grid">
-      {connections.map((c) => (
+      {erpInstances.map((c) => (
         <button
-          key={c.connectionId}
+          key={c.erpInstanceId}
           type="button"
-          className={`pickcard ${selected === c.connectionId ? "is-selected" : ""}`}
-          onClick={() => onSelect(c.connectionId)}
+          className={`pickcard ${selected === c.erpInstanceId ? "is-selected" : ""}`}
+          onClick={() => onSelect(c.erpInstanceId)}
         >
           <span className="pickcard__icon">
             <Sparkles size={18} strokeWidth={1.75} />
           </span>
-          <span className="pickcard__label">{c.instanceLabel}</span>
+          <span className="pickcard__label">{c.label}</span>
           <span className="pickcard__meta">{c.erpType}</span>
         </button>
       ))}
@@ -170,7 +170,7 @@ function ConnectionPicker({
 }
 
 export function MappingsPage() {
-  const { data: connections, error: connectionsError } = useMappableConnections();
+  const { data: erpInstances, error: erpInstancesError } = useMappableErpInstances();
   const { data: schemas, error: schemasError } = useCanonicalSchemas();
   const { data: liveOrderSchema, isLoading: liveOrderSchemaLoading } = useCanonicalOrderSchema();
   const { data: jobs, error: jobsError, isLoading: jobsLoading } = useMappingJobs();
@@ -181,7 +181,7 @@ export function MappingsPage() {
   const suggestRequests = useSuggestSampleRequests();
   const approve = useApproveMapping();
 
-  const [connectionId, setConnectionId] = useState<string | null>(null);
+  const [erpInstanceId, setErpInstanceId] = useState<string | null>(null);
   // "live" is the default — it needs no operator action at all, see canonicalOrderSchema.
   const [source, setSource] = useState<Source>("live");
   // Editable copy of the live schema, shown as a table — starts null so the first fetch
@@ -239,11 +239,11 @@ export function MappingsPage() {
   }
 
   const canSubmit =
-    !!connectionId &&
+    !!erpInstanceId &&
     canonicalFieldsReady &&
     (sampleSource === "files" ? sampleFiles.length > 0 : liveReady);
 
-  const activeStep = approved || job?.adapterRunId ? 3 : job ? 2 : connectionId ? 1 : 0;
+  const activeStep = approved || job?.adapterRunId ? 3 : job ? 2 : erpInstanceId ? 1 : 0;
 
   async function handleFiles(e: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
@@ -264,7 +264,7 @@ export function MappingsPage() {
   function startNewMapping() {
     setJobId(null);
     setApproved(false);
-    setConnectionId(null);
+    setErpInstanceId(null);
     setSource("live");
     setSelectedSchema("");
     setNewSchemaName("");
@@ -284,27 +284,27 @@ export function MappingsPage() {
     setNewSchemaCsv("");
   }
 
-  async function handleTestConnection() {
-    if (!connectionId) return;
+  async function handleTestErpInstance() {
+    if (!erpInstanceId) return;
     setProbePreview(null);
-    const results = await probe.mutateAsync({ connectionId, requests: liveRequestInputs() });
+    const results = await probe.mutateAsync({ erpInstanceId, requests: liveRequestInputs() });
     setProbePreview(results);
   }
 
   // Grounds the suggestion in whichever canonical fields were picked above, same
   // resolution as handleSubmit. Then immediately fires the suggested requests too
-  // (read-only GETs against a connection the operator already registered) so one click
-  // gets both the guess and the data, instead of making them click "Test connection"
+  // (read-only GETs against an ERP instance the operator already registered) so one click
+  // gets both the guess and the data, instead of making them click "Test ERP instance"
   // again right after.
   async function handleSuggestRequests() {
-    if (!connectionId || !canonicalFieldsReady) return;
+    if (!erpInstanceId || !canonicalFieldsReady) return;
     const { schemaName, canonicalFieldsCsv } = resolveCanonicalFields();
-    const suggestions = await suggestRequests.mutateAsync({ connectionId, schemaName, canonicalFieldsCsv });
+    const suggestions = await suggestRequests.mutateAsync({ erpInstanceId, schemaName, canonicalFieldsCsv });
     if (suggestions.length === 0) return;
     setLiveRequests(suggestions);
     setProbePreview(null);
     const results = await probe.mutateAsync({
-      connectionId,
+      erpInstanceId,
       requests: suggestions.map((r) => ({ label: r.label, method: r.method, path: r.path, queryParams: {} })),
     });
     setProbePreview(results);
@@ -312,14 +312,14 @@ export function MappingsPage() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!connectionId) return;
+    if (!erpInstanceId) return;
     setApproved(false);
     const { schemaName, canonicalFieldsCsv } = resolveCanonicalFields();
     const result =
       sampleSource === "files"
-        ? await submit.mutateAsync({ connectionId, sampleFiles, schemaName, canonicalFieldsCsv })
+        ? await submit.mutateAsync({ erpInstanceId, sampleFiles, schemaName, canonicalFieldsCsv })
         : await submitFromProbe.mutateAsync({
-            connectionId,
+            erpInstanceId,
             requests: liveRequestInputs(),
             schemaName,
             canonicalFieldsCsv,
@@ -408,15 +408,15 @@ export function MappingsPage() {
       <Stepper active={activeStep} />
 
       <form className="panel stack" onSubmit={handleSubmit}>
-        <h2>1. Which connection needs a mapping?</h2>
+        <h2>1. Which ERP instance needs a mapping?</h2>
         <p className="hint">
-          Only connections with no adapter yet, and no mapping already in progress, show up here — a
+          Only erpInstances with no adapter yet, and no mapping already in progress, show up here — a
           second instance of an ERP that already works never needs this again.
         </p>
-        {connectionsError && (
-          <div className="callout callout--danger">Could not load connections: {connectionsError.message}</div>
+        {erpInstancesError && (
+          <div className="callout callout--danger">Could not load erpInstances: {erpInstancesError.message}</div>
         )}
-        <ConnectionPicker connections={connections ?? []} selected={connectionId} onSelect={setConnectionId} />
+        <ErpInstancePicker erpInstances={erpInstances ?? []} selected={erpInstanceId} onSelect={setErpInstanceId} />
 
         <h2>2. Match its fields to ours</h2>
         <h3>Our order fields</h3>
@@ -588,7 +588,7 @@ export function MappingsPage() {
           </label>
           <label>
             <input type="radio" name="sampleSource" checked={sampleSource === "live"} onChange={() => setSampleSource("live")} /> Pull samples
-            from the connection live
+            from the ERP instance live
           </label>
         </div>
 
@@ -608,7 +608,7 @@ export function MappingsPage() {
         {sampleSource === "live" && (
           <div className="stack">
             <p className="hint">
-              Uses the selected connection's own base URL and credentials — nothing to retype. Pick a small
+              Uses the selected ERP instance's own base URL and credentials — nothing to retype. Pick a small
               number of endpoints to pull a sample from.
             </p>
             <div className="field">
@@ -618,12 +618,12 @@ export function MappingsPage() {
                   className="erp-btn erp-btn--secondary erp-btn--sm"
                   type="button"
                   disabled={
-                    !connectionId || !canonicalFieldsReady || suggestRequests.isPending || probe.isPending
+                    !erpInstanceId || !canonicalFieldsReady || suggestRequests.isPending || probe.isPending
                   }
                   onClick={handleSuggestRequests}
                   title={
-                    !connectionId
-                      ? "Pick a connection in step 1 first"
+                    !erpInstanceId
+                      ? "Pick an ERP instance in step 1 first"
                       : !canonicalFieldsReady
                         ? "Pick or paste the canonical fields above first — the suggestion is grounded in them"
                         : undefined
@@ -635,7 +635,7 @@ export function MappingsPage() {
               </div>
               <p className="hint">
                 Not sure which endpoints this ERP exposes? "Suggest & pull" asks the AI for its best guess —
-                based on the connection's ERP type and the fields picked above — then immediately fires those
+                based on the ERP instance's ERP type and the fields picked above — then immediately fires those
                 requests and shows what came back below, so you see real data, not just a guess. Nothing beyond
                 a read-only fetch happens automatically; review and edit the rows before "Propose mapping". One
                 row per kind of record (e.g. "orders", "invoices"); include a small limit in the path if the ERP
@@ -684,10 +684,10 @@ export function MappingsPage() {
               <button
                 className="erp-btn erp-btn--secondary"
                 type="button"
-                disabled={!connectionId || !liveReady || probe.isPending}
-                onClick={handleTestConnection}
+                disabled={!erpInstanceId || !liveReady || probe.isPending}
+                onClick={handleTestErpInstance}
               >
-                {probe.isPending ? "Testing…" : "Test connection"}
+                {probe.isPending ? "Testing…" : "Test ERP instance"}
               </button>
             </div>
             {probePreview && (
