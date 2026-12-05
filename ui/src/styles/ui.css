@@ -443,7 +443,6 @@ body { background: var(--surface); }
 
 .nav-item { position: relative; height: 34px; font-weight: 500; }
 .nav-item__label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-item__role { flex: none; white-space: nowrap; }
 .nav-item.is-active { background: var(--brand-soft); color: var(--brand); }
 .nav-item.is-active::before {
   content: "";

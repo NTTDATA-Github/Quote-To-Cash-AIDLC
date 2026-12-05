@@ -19,7 +19,6 @@ import { useAuth } from "./auth/AuthContext";
 import type { HeaderSlot } from "./components/PageHeader";
 
 export type BackOfficeRole = "ADMIN" | "INTEGRATION" | "ORDER_OPS";
-export const ROLE_LABEL: Record<BackOfficeRole, string> = { ADMIN: "Admin", INTEGRATION: "Integration", ORDER_OPS: "Order Ops" };
 
 export interface NavItem {
   to: string;
@@ -102,11 +101,6 @@ export function AppShell() {
                   <NavLink key={n.to} to={n.to} className={({ isActive }) => `nav-item ${isActive ? "is-active" : ""}`}>
                     <n.icon size={16} strokeWidth={2} />
                     <span className="nav-item__label">{n.label}</span>
-                    {n.roles && n.roles.length > 0 && (
-                      <span className="muted nav-item__role" style={{ marginLeft: "auto", fontSize: 11 }}>
-                        ({n.roles.map((r) => ROLE_LABEL[r]).join(", ")})
-                      </span>
-                    )}
                   </NavLink>
                 ))}
               </div>
