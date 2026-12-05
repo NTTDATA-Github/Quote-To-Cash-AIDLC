@@ -65,14 +65,17 @@ CA_SECRET=(--secret id=corporate_ca,src=.build-ca/corporate-ca-bundle.crt)
 "$ENGINE" build                   -f Dockerfile.mocks  -t "$REGISTRY/mocks:$TAG"      .
 # MCP server needs pip install (the SDK), so it needs the CA secret behind the proxy.
 "$ENGINE" build "${CA_SECRET[@]}" -f Dockerfile.mcp    -t "$REGISTRY/mcp:$TAG"        .
+"$ENGINE" build                   -f Dockerfile.keycloak -t "$REGISTRY/o2c/keycloak:$TAG" .
 
 "$ENGINE" push "$REGISTRY/o2c/api:$TAG"
 "$ENGINE" push "$REGISTRY/o2c/worker:$TAG"
 "$ENGINE" push "$REGISTRY/mocks:$TAG"
 "$ENGINE" push "$REGISTRY/mcp:$TAG"
+"$ENGINE" push "$REGISTRY/o2c/keycloak:$TAG"
 
 az containerapp update -g "$RG" -n o2c-staging-api               --image "$REGISTRY/o2c/api:$TAG"
 az containerapp update -g "$RG" -n o2c-staging-worker            --image "$REGISTRY/o2c/worker:$TAG"
+az containerapp update -g "$RG" -n o2c-staging-keycloak          --image "$REGISTRY/o2c/keycloak:$TAG"
 az containerapp update -g "$RG" -n o2c-staging-mock-netsuite     --image "$REGISTRY/mocks:$TAG"
 az containerapp update -g "$RG" -n o2c-staging-mock-sap          --image "$REGISTRY/mocks:$TAG"
 az containerapp update -g "$RG" -n o2c-staging-mock-netsuite-mcp --image "$REGISTRY/mcp:$TAG"
