@@ -101,9 +101,9 @@ export function AppShell() {
                 {visible.map((n) => (
                   <NavLink key={n.to} to={n.to} className={({ isActive }) => `nav-item ${isActive ? "is-active" : ""}`}>
                     <n.icon size={16} strokeWidth={2} />
-                    {n.label}
+                    <span className="nav-item__label">{n.label}</span>
                     {n.roles && n.roles.length > 0 && (
-                      <span className="muted" style={{ marginLeft: "auto", fontSize: 11 }}>
+                      <span className="muted nav-item__role" style={{ marginLeft: "auto", fontSize: 11 }}>
                         ({n.roles.map((r) => ROLE_LABEL[r]).join(", ")})
                       </span>
                     )}
