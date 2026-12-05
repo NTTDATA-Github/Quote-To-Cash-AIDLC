@@ -47,8 +47,15 @@ async function callToken(config: KeycloakConfig, params: Record<string, string>)
     });
   } catch {
     // fetch() throws a generic TypeError for both "server is down" and "CORS preflight
-    // rejected" — neither carries a status code to distinguish them.
-    throw new KeycloakError("NetworkError", `Could not reach the identity service at ${url}. Check that it is running and reachable.`);
+    // rejected" — neither carries a status code to distinguish them. Same convention as
+    // api/client.ts: the URL-bearing detail is only useful to a developer at the
+    // console, never on a production login screen.
+    const detail = `Could not reach the identity service at ${url}. Check that it is running and reachable.`;
+    if (import.meta.env.DEV) {
+      throw new KeycloakError("NetworkError", detail);
+    }
+    console.error(detail);
+    throw new KeycloakError("NetworkError", "Could not sign in right now. Please try again in a moment.");
   }
   const data = (await res.json()) as Record<string, unknown>;
   if (!res.ok) {
