@@ -72,6 +72,10 @@ class MockNetSuiteState:
 
     items: dict[str, str] = field(default_factory=dict)
     customers: set[str] = field(default_factory=set)
+    # Customer internal ids NetSuite would currently refuse to transact against (credit
+    # hold). Toggled via /demo/customers/{id}/hold - a real NetSuite account has this as a
+    # field on the customer record, not something the integration controls.
+    on_hold: set[str] = field(default_factory=set)
     transactions: dict[str, _Transaction] = field(default_factory=dict)
     _seq: int = 1000
 
@@ -561,6 +565,10 @@ def make_handler(
                     201, {"id": txn.internal_id, "tranId": txn.tranid, "status": txn.status}
                 )
                 return True
+            if path.startswith("/demo/customers/"):
+                return self._demo_hold()
+            if path.endswith("/edit-line"):
+                return self._demo_edit_line()
             action = re.match(r"^/demo/sales-orders/([^/]+)/(fulfill|invoice|bill|cancel)$", path)
             if action is None or self.command != "POST":
                 self._not_found()
@@ -579,6 +587,47 @@ def make_handler(
             else:
                 state.set_status(order_id, "Cancelled", "_cancelled")
             self._notify(order_id, state.transactions[order_id].status)
+            self._send_empty(204)
+            return True
+
+        def _demo_hold(self) -> bool:
+            """POST /demo/customers/{id}/hold {"on_hold": bool} - sets whether NetSuite
+            currently refuses to transact against this customer (credit hold)."""
+            path = urllib.parse.urlsplit(self.path).path.rstrip("/") or "/"
+            match = re.match(r"^/demo/customers/([^/]+)/hold$", path)
+            if match is None or self.command != "POST":
+                return False
+            customer_id = match.group(1)
+            if customer_id not in state.customers:
+                self._not_found()
+                return True
+            if self._body().get("on_hold", True):
+                state.on_hold.add(customer_id)
+            else:
+                state.on_hold.discard(customer_id)
+            self._send_empty(204)
+            return True
+
+        def _demo_edit_line(self) -> bool:
+            """POST /demo/sales-orders/{id}/edit-line {"item_id","rate"} - simulates someone
+            editing the order's price directly in NetSuite, so the platform's own record of
+            the order no longer matches what NetSuite now has (ADR-0027's value divergence,
+            caught by the reconcile sweeper, not by this endpoint)."""
+            path = urllib.parse.urlsplit(self.path).path.rstrip("/") or "/"
+            match = re.match(r"^/demo/sales-orders/([^/]+)/edit-line$", path)
+            if match is None or self.command != "POST":
+                return False
+            order_id = match.group(1)
+            txn = state.transactions.get(order_id)
+            if txn is None or txn.record_type != "SalesOrd":
+                self._not_found()
+                return True
+            body = self._body()
+            item_id = str(body.get("item_id") or "")
+            for line in txn.lines:
+                if line["item_id"] == item_id:
+                    line["rate"] = body.get("rate")
+                    break
             self._send_empty(204)
             return True
 
@@ -646,6 +695,15 @@ def make_handler(
                     {
                         "title": f"Invalid customer reference {entity_id!r}",
                         "o:errorCode": "INVALID_KEY_OR_REF",
+                    },
+                )
+            if entity_id in state.on_hold:
+                return self._send_json(
+                    400,
+                    {
+                        "title": "You cannot save this transaction because the customer is "
+                        "on credit hold.",
+                        "o:errorCode": "CUST_CREDIT_HOLD",
                     },
                 )
             lines: list[dict[str, Any]] = []
