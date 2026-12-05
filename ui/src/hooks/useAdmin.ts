@@ -805,6 +805,10 @@ export function useUsers() {
     queryKey: ["users"],
     queryFn: () => graphqlRequest<{ users: AdminUser[] }>("operator", USERS_QUERY, {}, idToken).then((d) => d.users),
     enabled: isAuthenticated,
+    // Each fetch is a Keycloak admin list call plus one role lookup per user - cache it
+    // like the other admin queries in this file instead of re-hitting Keycloak on every
+    // page visit and tab refocus.
+    staleTime: 60_000,
   });
 }
 
