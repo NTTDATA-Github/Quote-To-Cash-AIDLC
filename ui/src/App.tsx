@@ -33,10 +33,6 @@ export interface NavItem {
 // pages a direct URL visit is actually allowed to render) - see RequireRole in routes.tsx.
 export const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
   {
-    label: "Overview",
-    items: [{ to: "/admin/overview", label: "Home", icon: LayoutDashboard }],
-  },
-  {
     label: "Integration",
     items: [
       { to: "/admin/instances", label: "ERP instances", icon: Plug, roles: ["INTEGRATION"] },
@@ -51,6 +47,10 @@ export const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
       { to: "/admin/conflict-resolution", label: "Conflict resolution", icon: AlertTriangle, roles: ["ORDER_OPS"] },
       { to: "/admin/dead-letters", label: "Dead letters", icon: MailWarning, roles: ["INTEGRATION"] },
     ],
+  },
+  {
+    label: "Overview",
+    items: [{ to: "/admin/overview", label: "Home", icon: LayoutDashboard }],
   },
   {
     label: "Users",
