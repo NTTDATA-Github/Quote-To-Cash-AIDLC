@@ -3,14 +3,14 @@ this migration catches up the schema. Pre-launch (stealth mode) - no external co
 so a plain rename, not an additive/backward-compatible one. Metadata-only renames
 (RENAME TO / RENAME COLUMN), no data rewrite.
 
-Revision ID: 0029_rename_connection_to_instance
+Revision ID: 0029_connection_to_instance
 Revises: 0028_conflict_reassign
 Create Date: 2026-12-05
 """
 
 from alembic import op
 
-revision = "0029_rename_connection_to_instance"
+revision = "0029_connection_to_instance"
 down_revision = "0028_conflict_reassign"
 branch_labels = None
 depends_on = None
