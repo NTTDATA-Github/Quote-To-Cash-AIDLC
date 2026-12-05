@@ -115,6 +115,8 @@ module "compute" {
   worker_max_replicas          = var.worker_max_replicas
   container_cpu                = var.container_cpu
   container_memory             = var.container_memory
+  worker_cpu                   = var.worker_cpu
+  worker_memory                = var.worker_memory
   app_env                      = local.app_env
 
   depends_on = [module.foundry]

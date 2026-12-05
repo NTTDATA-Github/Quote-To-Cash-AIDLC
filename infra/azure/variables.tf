@@ -143,6 +143,18 @@ variable "container_memory" {
   default     = "1Gi"
 }
 
+variable "worker_cpu" {
+  description = "vCPU for the worker container, which runs several Service Bus consumer threads at once and needs more headroom than the api's default."
+  type        = number
+  default     = 1.0
+}
+
+variable "worker_memory" {
+  description = "Memory for the worker container, e.g. \"2Gi\"."
+  type        = string
+  default     = "2Gi"
+}
+
 variable "odoo_image" {
   description = "Full ACR image ref for Odoo (repo:tag). Empty uses a public placeholder until the first push (see modules/odoo)."
   type        = string

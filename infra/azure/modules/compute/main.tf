@@ -184,10 +184,15 @@ resource "azurerm_container_app" "worker" {
     max_replicas = var.worker_max_replicas
 
     container {
-      name   = "worker"
-      image  = var.worker_image
-      cpu    = var.container_cpu
-      memory = var.container_memory
+      name  = "worker"
+      image = var.worker_image
+      # WORKER_ROLE=all below means this one container runs 5 Service Bus consumers plus
+      # the outbox relay and reconcile scheduler as separate threads, each holding its own
+      # persistent AMQP connection. The api's default CPU/memory starves that under any
+      # real load (Python's GIL serializes the AMQP/TLS work), causing connection timeouts
+      # and reconnect storms — give the worker its own, larger allocation.
+      cpu    = var.worker_cpu
+      memory = var.worker_memory
 
       dynamic "env" {
         for_each = concat(var.app_env, [{ name = "WORKER_ROLE", value = "all" }])

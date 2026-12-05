@@ -80,6 +80,14 @@ variable "container_memory" {
   type = string
 }
 
+variable "worker_cpu" {
+  type = number
+}
+
+variable "worker_memory" {
+  type = string
+}
+
 variable "app_env" {
   type = list(object({
     name  = string
