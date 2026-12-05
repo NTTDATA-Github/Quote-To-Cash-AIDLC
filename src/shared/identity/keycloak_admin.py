@@ -177,11 +177,13 @@ class KeycloakAdminClient:
                 "DELETE", mappings_url, headers=headers, json=held, timeout=self._timeout
             )
             resp.raise_for_status()
-        role_repr = httpx.get(
-            f"{self._admin_base}/roles/{role}", headers=headers, timeout=self._timeout
-        )
-        role_repr.raise_for_status()
-        add = httpx.post(
-            mappings_url, headers=headers, json=[role_repr.json()], timeout=self._timeout
-        )
+        # Not GET /roles/{name}: that needs the `view-realm` realm-management role, which
+        # this service account deliberately doesn't have (manage-users/view-users only).
+        # The per-user "available" list returns the same role representation and only
+        # needs the permissions we already hold. `role` is always in it here - it was
+        # just removed above if it was held, and otherwise was never held.
+        available = httpx.get(f"{mappings_url}/available", headers=headers, timeout=self._timeout)
+        available.raise_for_status()
+        role_repr = next(r for r in available.json() if r["name"] == role)
+        add = httpx.post(mappings_url, headers=headers, json=[role_repr], timeout=self._timeout)
         add.raise_for_status()
