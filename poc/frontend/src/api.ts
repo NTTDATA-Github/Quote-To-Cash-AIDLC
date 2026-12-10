@@ -76,7 +76,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const data = await response.json().catch(() => ({}));
+  const data = response.status === 204 ? {} : await response.json().catch(() => ({}));
   if (!response.ok) {
     const issues: unknown = (data as Json).issues ?? (data as Json).detail;
     if (Array.isArray(issues)) {
@@ -89,12 +89,28 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
+export interface InstanceForm {
+  erp_type: string;
+  name: string;
+  allowed_methods: string[];
+  default_method: string;
+  login_settings: Record<string, Record<string, string>>;
+  login_secret: Record<string, string | null>;
+  settings: Record<string, { label: string; default?: string | number; required?: boolean; query_param?: string }>;
+  lookups: string[];
+}
+
 export const api = {
   profiles: () => call<ProfileSummary[]>("GET", "/api/profiles"),
   profile: (code: string) => call<Json>("GET", `/api/profiles/${code}`),
   validateProfile: (profile: unknown) => call<Json>("POST", "/api/profiles/validate", profile),
   saveProfile: (code: string, profile: unknown) =>
     call<Json>("PUT", `/api/profiles/${code}`, profile),
+  draftProfile: (erp_type: string, name: string, copy_from: string | null) =>
+    call<Json>("POST", "/api/profiles/draft", { erp_type, name, copy_from }),
+  createProfile: (profile: unknown) => call<Json>("POST", "/api/profiles", profile),
+  deleteProfile: (code: string) => call<void>("DELETE", `/api/profiles/${code}`),
+  instanceForm: (code: string) => call<InstanceForm>("GET", `/api/profiles/${code}/instance-form`),
 
   instances: () => call<InstanceSummary[]>("GET", "/api/instances"),
   instance: (id: string) =>
@@ -103,6 +119,8 @@ export const api = {
     call<Json>("POST", "/api/instances/validate", instance),
   saveInstance: (instance: Instance) =>
     call<Instance>("PUT", `/api/instances/${instance.instance_id}`, instance),
+  createInstance: (instance: Instance) => call<Instance>("POST", "/api/instances", instance),
+  deleteInstance: (id: string) => call<void>("DELETE", `/api/instances/${id}`),
   effective: (id: string) => call<Json>("GET", `/api/instances/${id}/effective`),
 
   sampleOrder: () => call<Json>("GET", "/api/sample-order"),

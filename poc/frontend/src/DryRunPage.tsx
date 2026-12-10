@@ -1,13 +1,19 @@
 import { useEffect, useState } from "react";
 import { api, describeError, type DryRunResult, type Instance, type InstanceSummary, type Json } from "./api";
-import { Badge, Issues, JsonEditor, Pre } from "./components";
+import { ActionButton, Badge, Issues, JsonEditor, PageHeader, Pre } from "./components";
 
 function show(values: unknown[]): string {
   if (values.length === 0) return "—";
   return values.map((v) => (typeof v === "string" ? v : JSON.stringify(v))).join(", ");
 }
 
-export function DryRunPage({ initialInstance }: { initialInstance: string | null }) {
+export function DryRunPage({
+  initialInstance,
+  onGoToInstances,
+}: {
+  initialInstance: string | null;
+  onGoToInstances: () => void;
+}) {
   const [list, setList] = useState<InstanceSummary[]>([]);
   const [instanceId, setInstanceId] = useState<string>(initialInstance ?? "");
   const [order, setOrder] = useState<unknown>(null);
@@ -43,14 +49,29 @@ export function DryRunPage({ initialInstance }: { initialInstance: string | null
     }
   };
 
+  if (list.length === 0 && issues.length === 0) {
+    return (
+      <>
+        <PageHeader title="Dry run" description="Turns an order into the exact request the engine would send. Nothing is sent to any ERP." />
+        <div className="panel empty">
+          <p className="muted">There is no ERP instance to dry-run against yet.</p>
+          <button className="btn btn--primary" onClick={onGoToInstances}>
+            Go to ERP instances
+          </button>
+        </div>
+      </>
+    );
+  }
+
   return (
     <div className="stack">
+      <PageHeader
+        title="Dry run"
+        description="Turns an order into the exact request the engine would send. Nothing is sent to any ERP. Edit the order to try other cases, e.g. an unknown product."
+      />
       <div className="split split--wide">
       <aside className="panel">
-        <h2 className="panel__title">Dry run</h2>
-        <p className="muted">
-          Turns an order into the exact request the engine would send. Nothing is sent to any ERP.
-        </p>
+        <h3 className="panel__title">Input</h3>
         <label className="field">
           <span className="field__label">ERP instance</span>
           <select value={instanceId} onChange={(e) => setInstanceId(e.target.value)}>
@@ -65,9 +86,12 @@ export function DryRunPage({ initialInstance }: { initialInstance: string | null
           <JsonEditor label="Our order (canonical fields)" initial={orderLoaded} onChange={setOrder} rows={26} />
         )}
         <div className="actions">
-          <button className="btn btn--primary" onClick={run} disabled={!instanceId || !order}>
-            Run dry run
-          </button>
+          <ActionButton
+            label="Run dry run"
+            variant="primary"
+            onClick={() => void run()}
+            disabledReason={!instanceId ? "Choose an instance." : !order ? "Fix the order JSON." : null}
+          />
         </div>
       </aside>
 

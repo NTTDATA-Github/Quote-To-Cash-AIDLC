@@ -168,6 +168,27 @@ class Profile(_Strict):
 
 _SECRET_WORDS = ("secret", "password", "passwd", "private_key")
 
+# The non-secret settings each built-in login method needs on an instance. The secret itself
+# (password, client secret, token secrets) lives in the secret store, never in settings.
+LOGIN_SETTINGS: dict[str, dict[str, str]] = {
+    "NONE": {},
+    "BASIC": {"username": "User name"},
+    "BEARER_TOKEN": {},
+    "OAUTH2_CLIENT_CREDENTIALS": {"token_url": "Token URL", "client_id": "Client ID"},
+    "OAUTH1_HMAC_SHA256": {
+        "account_id": "Account ID",
+        "consumer_key": "Consumer key",
+        "token_id": "Token ID",
+    },
+}
+LOGIN_SECRET: dict[str, str | None] = {
+    "NONE": None,
+    "BASIC": "Password",
+    "BEARER_TOKEN": "Token",
+    "OAUTH2_CLIENT_CREDENTIALS": "Client secret",
+    "OAUTH1_HMAC_SHA256": "Consumer secret and token secret",
+}
+
 
 class Instance(_Strict):
     instance_id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]*$")

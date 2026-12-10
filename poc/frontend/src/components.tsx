@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 export function Issues({ issues, title }: { issues: string[]; title?: string }) {
   if (issues.length === 0) return null;
@@ -90,4 +90,168 @@ export function JsonEditor({
 
 export function Pre({ value }: { value: unknown }) {
   return <pre className="code">{JSON.stringify(value, null, 2)}</pre>;
+}
+
+/** Page title with the page's actions next to it, always visible. */
+export function PageHeader({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="page-header">
+      <div>
+        <h2 className="page-header__title">{title}</h2>
+        <p className="muted page-header__text">{description}</p>
+      </div>
+      <div className="actions">{children}</div>
+    </div>
+  );
+}
+
+/** A button that stays visible when it cannot be used, and says why underneath. */
+export function ActionButton({
+  label,
+  onClick,
+  variant = "secondary",
+  disabledReason,
+}: {
+  label: string;
+  onClick: () => void;
+  variant?: "primary" | "secondary" | "danger";
+  disabledReason?: string | null;
+}) {
+  const className = variant === "secondary" ? "btn" : `btn btn--${variant}`;
+  return (
+    <span className="action">
+      <button className={className} onClick={onClick} disabled={Boolean(disabledReason)}>
+        {label}
+      </button>
+      {disabledReason && <span className="action__reason">{disabledReason}</span>}
+    </span>
+  );
+}
+
+type Table = Record<string, string>;
+
+/** Edits lookup lists as tables: our code on the left, the ERP's code on the right. */
+export function LookupEditor({
+  value,
+  required,
+  onChange,
+}: {
+  value: Record<string, Table>;
+  required: string[];
+  onChange: (next: Record<string, Table>) => void;
+}) {
+  const names = Array.from(new Set([...required, ...Object.keys(value)]));
+  const [newList, setNewList] = useState("");
+
+  const setRows = (name: string, rows: [string, string][]) =>
+    onChange({ ...value, [name]: Object.fromEntries(rows) });
+
+  if (names.length === 0) {
+    return <p className="muted">This ERP type does not use lookup lists.</p>;
+  }
+
+  return (
+    <div className="stack stack--tight">
+      {names.map((name) => {
+        const rows = Object.entries(value[name] ?? {});
+        const isRequired = required.includes(name);
+        return (
+          <div key={name}>
+            <h4 className="panel__subtitle">
+              <span className="mono">{name}</span>
+              {isRequired && <span className="muted"> (used by the ERP type)</span>}
+            </h4>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Our code</th>
+                  <th>ERP code</th>
+                  <th className="col-action">
+                    <span className="sr-only">Remove</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.length === 0 && (
+                  <tr>
+                    <td colSpan={3} className="muted">
+                      No rows yet. A product that is not listed stops the order.
+                    </td>
+                  </tr>
+                )}
+                {rows.map(([ours, theirs], index) => (
+                  <tr key={index}>
+                    <td>
+                      <input
+                        className="mono"
+                        aria-label={`${name} row ${index + 1}, our code`}
+                        value={ours}
+                        onChange={(e) => {
+                          const next = [...rows];
+                          next[index] = [e.target.value, theirs];
+                          setRows(name, next);
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        className="mono"
+                        aria-label={`${name} row ${index + 1}, ERP code`}
+                        value={theirs}
+                        onChange={(e) => {
+                          const next = [...rows];
+                          next[index] = [ours, e.target.value];
+                          setRows(name, next);
+                        }}
+                      />
+                    </td>
+                    <td className="col-action">
+                      <button
+                        className="btn btn--small"
+                        onClick={() => setRows(name, rows.filter((_, i) => i !== index))}
+                      >
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="actions">
+              <button className="btn btn--small" onClick={() => setRows(name, [...rows, ["", ""]])}>
+                Add row
+              </button>
+            </div>
+          </div>
+        );
+      })}
+      <div className="inline-form">
+        <input
+          className="mono"
+          aria-label="New lookup list name"
+          placeholder="new list name"
+          value={newList}
+          onChange={(e) => setNewList(e.target.value.trim())}
+        />
+        <button
+          className="btn btn--small"
+          disabled={!newList || names.includes(newList)}
+          onClick={() => {
+            onChange({ ...value, [newList]: {} });
+            setNewList("");
+          }}
+        >
+          Add lookup list
+        </button>
+      </div>
+    </div>
+  );
 }

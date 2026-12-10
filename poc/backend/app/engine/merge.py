@@ -6,7 +6,7 @@ import copy
 from typing import Any
 
 from .mapping import is_rule
-from .models import Instance, Profile, StatusRule
+from .models import LOGIN_SETTINGS, Instance, Profile, StatusRule
 
 # Merge note: a rule in an override is merged key by key too, so overriding
 # {"from": "a", "max_length": 35} with {"from": "b"} keeps max_length. Use null to drop a key.
@@ -20,6 +20,25 @@ class ConfigError(ValueError):
     def __init__(self, issues: list[str]) -> None:
         super().__init__("; ".join(issues))
         self.issues = issues
+
+
+def lookups_used(profile: Profile) -> set[str]:
+    """Names of the lookup lists the profile's mapping rules refer to, e.g. 'materials'."""
+    found: set[str] = set()
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            if isinstance(value.get("lookup"), str):
+                found.add(value["lookup"])
+            for child in value.values():
+                walk(child)
+        elif isinstance(value, list):
+            for child in value:
+                walk(child)
+
+    for op in profile.operations.values():
+        walk(op.body)
+    return found
 
 
 def merge_patch(target: Any, patch: Any) -> Any:
@@ -79,6 +98,18 @@ def effective_profile(profile: Profile, instance: Instance) -> Profile:
     for key, spec in profile.instance_settings.items():
         if spec.required and instance.settings.get(key) in (None, "") and spec.default is None:
             issues.append(f"setting '{spec.label}' ({key}) is required for this ERP type")
+    for key, label in LOGIN_SETTINGS[instance.auth_method].items():
+        declared = profile.instance_settings.get(key)
+        missing = instance.settings.get(key) in (None, "")
+        has_default = declared is not None and declared.default is not None
+        already_reported = declared is not None and declared.required
+        if missing and not has_default and not already_reported:
+            issues.append(f"setting '{label}' ({key}) is needed for the chosen login method")
+    for table in sorted(lookups_used(profile)):
+        if table not in instance.lookups:
+            issues.append(
+                f"lookup list '{table}' is used by the ERP profile but missing on this instance"
+            )
     issues += override_issues(profile, instance.override)
     if issues:
         raise ConfigError(issues)

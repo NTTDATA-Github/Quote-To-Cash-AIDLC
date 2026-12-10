@@ -40,6 +40,33 @@ status polling and no notifications. "Dry run" shows the request that would be s
 | Values put into OData filters have their quotes doubled, so they cannot break out of the filter | `mapping.py` |
 | A profile change that would break an existing instance is refused | `store.py` |
 
+## What an operator can do
+
+| Page | Actions (always visible; a button that cannot be used says why) |
+|---|---|
+| 1. ERP types | **Add ERP type** (blank skeleton or copy of an existing type) · **Add an instance of this type** · **Copy this type** · **Delete ERP type** (only when it has no instances) · Validate · Save changes |
+| 2. ERP instances | Choose an ERP type, then **Add instance**: the form is generated from that type (allowed login methods, the login's settings, the type's settings with defaults, the lookup lists it uses) · **Dry run an order** · **Show what an order uses** · **Delete instance** · Validate · Save changes |
+| 3. Dry run | Pick an instance, edit the order, **Run dry run** |
+| 4. Status rules | Pick an instance, type the ERP's values, **Test** |
+
+The sample SAP and NetSuite configuration is there to try things with. To start with
+nothing, point the backend at an empty folder:
+`POC_CONFIG_DIR=C:\temp\poc-empty ../../.venv/Scripts/python -m uvicorn app.main:app --port 8077`.
+
+## Try the operator journey
+
+1. **1. ERP types** → open SAP S/4HANA → **Copy this type**. Code `SAP_S4_APAC`, name
+   `SAP S/4HANA, APAC edition` → **Prepare the profile** → **Create ERP type**.
+2. **Add an instance of this type**. Name `Northwind SAP, APAC production` (the ID fills in),
+   web address `https://apac.example.com`, user name `PORTAL`.
+3. Click **Validate** before filling in the rest. Expected: sales organization is required.
+4. Fill in sales organization `2010`. Under `materials`, **Add row**: `NW-LAP-14` →
+   `TG11-LAP14`, and `NW-DOCK-U4` → `TG12-DOCKU4` → **Create instance**.
+5. **Dry run an order**. Expected: a request to `https://apac.example.com/...` with
+   `SalesOrganization` `2010`.
+6. Back on the instance, **Delete instance**; then on the ERP type, **Delete ERP type**
+   (it is disabled while the type still has instances).
+
 ## Run it
 
 Backend (from `poc/backend`, using the repo's virtual environment, which already has every

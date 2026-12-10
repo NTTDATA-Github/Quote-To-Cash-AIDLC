@@ -861,3 +861,11 @@ aidlc-state.md updated. Increment COMPLETE through Build and Test.
 **Context**: Proof of concept outside the product; no product code changed.
 
 ---
+
+## POC: operator actions (add, copy, delete)
+**Timestamp**: 2026-12-10T07:53:38Z
+**User Input**: "So what can a operator do, a new erp or an instance, you have already added all the ERPs and Instances, so we have to prefil it?" / "yes add it, dont hide items, just place the buttons propers so people know what they could do"
+**AI Response**: "Added Add ERP type (blank skeleton or copy), Copy this type, Delete ERP type (disabled with reason while instances exist), Add instance with a form generated from the ERP type, product lookup table editor, Delete instance, empty states, page headers with visible actions, POC_CONFIG_DIR to start empty. New checks: login settings for the chosen method, lookup lists used by the profile. Gates: ruff clean, pytest 37 passed, tsc and vite build clean."
+**Context**: Proof of concept outside the product; no product code changed.
+
+---

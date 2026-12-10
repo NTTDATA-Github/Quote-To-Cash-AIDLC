@@ -344,3 +344,103 @@ def test_all_sample_configurations_are_valid() -> None:
         assert profile.erp_type in {"SAP_S4", "NETSUITE"}
     for instance in store.list_instances():
         store.parse_instance(instance.model_dump())
+
+
+# ---- operator journeys: add, copy, delete -------------------------------------------------------
+
+
+def test_login_settings_are_required_for_the_chosen_method(sap: Profile) -> None:
+    data = _json("instances", "sap-eu.json")
+    del data["settings"]["client_id"]
+    with pytest.raises(ConfigError, match=r"'Client ID' \(client_id\) is needed"):
+        effective_profile(sap, Instance.model_validate(data))
+
+
+def test_lookup_list_used_by_profile_must_exist_on_instance(sap: Profile) -> None:
+    with pytest.raises(ConfigError, match="lookup list 'materials' is used by the ERP profile"):
+        effective_profile(sap, _instance("sap-us", lookups={}))
+
+
+def test_new_erp_type_from_blank_then_first_instance(api: TestClient) -> None:
+    draft = api.post("/api/profiles/draft", json={"erp_type": "acme_erp", "name": "Acme ERP"})
+    assert draft.status_code == 200
+    profile = draft.json()
+    assert profile["erp_type"] == "ACME_ERP"
+    assert api.post("/api/profiles", json=profile).status_code == 201
+    assert api.post("/api/profiles", json=profile).status_code == 409  # code already used
+
+    form = api.get("/api/profiles/ACME_ERP/instance-form").json()
+    assert form["allowed_methods"] == ["BEARER_TOKEN"]
+    assert form["login_secret"] == {"BEARER_TOKEN": "Token"}
+    assert form["lookups"] == []
+
+    instance = {
+        "instance_id": "acme-test",
+        "label": "Acme ERP, test",
+        "erp_type": "ACME_ERP",
+        "base_url": "https://acme.example.com",
+        "auth_method": "BEARER_TOKEN",
+    }
+    assert api.post("/api/instances", json=instance).status_code == 201
+    order = api.get("/api/sample-order").json()
+    result = api.post("/api/dry-run", json={"instance": instance, "order": order}).json()
+    assert result["ok"] is True
+    assert result["request"]["url"] == "https://acme.example.com/api/sales-orders"
+    assert result["request"]["body"]["poNumber"] == "CDW-PO-10422"
+
+
+def test_copy_from_existing_erp_type(api: TestClient) -> None:
+    draft = api.post(
+        "/api/profiles/draft",
+        json={"erp_type": "SAP_S4_PCE", "name": "SAP S/4HANA, private", "copy_from": "SAP_S4"},
+    ).json()
+    assert draft["erp_type"] == "SAP_S4_PCE"
+    assert draft["operations"]["submit"]["path"].endswith("/A_SalesOrder")
+    assert api.post("/api/profiles", json=draft).status_code == 201
+    form = api.get("/api/profiles/SAP_S4_PCE/instance-form").json()
+    assert form["lookups"] == ["materials"]
+    assert form["settings"]["sales_org"]["required"] is True
+    assert form["login_settings"]["OAUTH2_CLIENT_CREDENTIALS"] == {
+        "token_url": "Token URL",
+        "client_id": "Client ID",
+    }
+
+
+def test_new_instance_is_validated_against_its_erp_type(api: TestClient) -> None:
+    instance = {
+        "instance_id": "sap-apac",
+        "label": "Northwind SAP, APAC",
+        "erp_type": "SAP_S4",
+        "base_url": "https://apac.example.com",
+        "auth_method": "BASIC",
+        "settings": {"username": "PORTAL"},
+    }
+    response = api.post("/api/instances", json=instance)
+    assert response.status_code == 422
+    issues = response.json()["issues"]
+    assert any("Sales organization" in i for i in issues)
+    assert any("lookup list 'materials'" in i for i in issues)
+
+    instance["settings"]["sales_org"] = "2010"
+    instance["lookups"] = {"materials": {"NW-LAP-14": "TG11-LAP14"}}
+    assert api.post("/api/instances", json=instance).status_code == 201
+    assert api.post("/api/instances", json=instance).status_code == 409
+
+
+def test_delete_instance_and_erp_type(api: TestClient) -> None:
+    refused = api.delete("/api/profiles/NETSUITE")
+    assert refused.status_code == 422
+    assert "still has instances (netsuite-prod)" in refused.json()["issues"][0]
+    assert api.delete("/api/instances/netsuite-prod").status_code == 204
+    assert api.delete("/api/profiles/NETSUITE").status_code == 204
+    assert [p["erp_type"] for p in api.get("/api/profiles").json()] == ["SAP_S4"]
+
+
+def test_starting_empty(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(store, "CONFIG_DIR", tmp_path / "empty")
+    from app.main import app
+
+    client = TestClient(app)
+    assert client.get("/api/profiles").json() == []
+    assert client.get("/api/instances").json() == []
+    assert client.get("/api/sample-order").json()["order_id"] == "ord_0001"

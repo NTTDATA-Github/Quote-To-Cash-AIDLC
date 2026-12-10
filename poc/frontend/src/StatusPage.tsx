@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { api, describeError, type Instance, type InstanceSummary, type StatusResult } from "./api";
-import { Badge, Issues } from "./components";
+import { ActionButton, Badge, Issues, PageHeader } from "./components";
 
 interface Effective {
   operations: { fetch_status: { extract: Record<string, unknown> } };
 }
 
-export function StatusPage() {
+export function StatusPage({ onGoToInstances }: { onGoToInstances: () => void }) {
   const [list, setList] = useState<InstanceSummary[]>([]);
   const [instanceId, setInstanceId] = useState("");
   const [inputs, setInputs] = useState<string[]>([]);
@@ -47,13 +47,33 @@ export function StatusPage() {
     }
   };
 
+  const header = (
+    <PageHeader
+      title="Status rules"
+      description="Type what the ERP would return and see which rule matches and which status the order gets. Case and spaces are ignored."
+    />
+  );
+
+  if (list.length === 0 && issues.length === 0) {
+    return (
+      <>
+        {header}
+        <div className="panel empty">
+          <p className="muted">There is no ERP instance to test yet.</p>
+          <button className="btn btn--primary" onClick={onGoToInstances}>
+            Go to ERP instances
+          </button>
+        </div>
+      </>
+    );
+  }
+
   return (
+    <>
+    {header}
     <div className="split">
       <aside className="panel">
-        <h2 className="panel__title">Status rules test</h2>
-        <p className="muted">
-          Type what the ERP would return and see which rule matches. Case and spaces are ignored.
-        </p>
+        <h3 className="panel__title">What the ERP returns</h3>
         <label className="field">
           <span className="field__label">ERP instance</span>
           <select value={instanceId} onChange={(e) => setInstanceId(e.target.value)}>
@@ -75,9 +95,12 @@ export function StatusPage() {
           </label>
         ))}
         <div className="actions">
-          <button className="btn btn--primary" onClick={test} disabled={!instanceId}>
-            Test
-          </button>
+          <ActionButton
+            label="Test"
+            variant="primary"
+            onClick={() => void test()}
+            disabledReason={!instanceId ? "Choose an instance." : null}
+          />
         </div>
       </aside>
 
@@ -125,5 +148,6 @@ export function StatusPage() {
         )}
       </section>
     </div>
+    </>
   );
 }

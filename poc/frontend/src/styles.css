@@ -114,6 +114,17 @@ body {
   font: inherit;
   cursor: pointer;
 }
+.tabs__tab {
+  display: grid;
+  height: auto;
+  padding: var(--space-2) var(--space-4);
+  text-align: left;
+}
+.tabs__hint {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-muted);
+}
 .tabs__tab.is-active {
   color: var(--ink);
   border-bottom-color: var(--brand);
@@ -304,6 +315,7 @@ pre.code {
   background: var(--surface-raised);
   color: var(--ink);
   font: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
 .btn:hover {
@@ -321,6 +333,95 @@ pre.code {
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+.btn--danger {
+  color: var(--status-danger-fg);
+  border-color: var(--status-danger-fg);
+}
+.btn--danger:hover {
+  background: var(--status-danger-bg);
+}
+.btn--small {
+  height: 24px;
+  padding: 0 var(--space-2);
+  font-size: 13px;
+}
+.action {
+  display: inline-grid;
+  gap: 2px;
+  justify-items: start;
+}
+.action__reason {
+  max-width: 220px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+.page-header__title {
+  margin: 0;
+  font-size: 18px;
+}
+.page-header__text {
+  margin: var(--space-1) 0 0;
+  max-width: 720px;
+}
+.page-header .actions {
+  margin-top: 0;
+  align-items: flex-start;
+}
+
+.stack--tight {
+  gap: var(--space-3);
+}
+.inline-form {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.col-action {
+  width: 1%;
+  white-space: nowrap;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.choice {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-2);
+  cursor: pointer;
+}
+.choice.is-active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.choice input {
+  min-height: 0;
+  margin-top: 3px;
+}
+.callout--info {
+  color: var(--status-progress-fg);
+  background: var(--status-progress-bg);
+}
+.empty {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
 }
 :focus-visible {
   outline: 2px solid var(--brand);

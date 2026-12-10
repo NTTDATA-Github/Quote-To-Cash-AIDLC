@@ -7,7 +7,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
 from . import store
@@ -19,7 +19,7 @@ app = FastAPI(title="ERP configuration POC")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5177", "http://127.0.0.1:5177"],
-    allow_methods=["GET", "PUT", "POST"],
+    allow_methods=["GET", "PUT", "POST", "DELETE"],
     allow_headers=["Content-Type"],
 )
 
@@ -32,6 +32,11 @@ def _invalid(_request: Any, exc: store.Invalid) -> JSONResponse:
 @app.exception_handler(store.NotFound)
 def _not_found(_request: Any, exc: store.NotFound) -> JSONResponse:
     return JSONResponse(status_code=404, content={"issues": [f"'{exc}' was not found"]})
+
+
+@app.exception_handler(store.Conflict)
+def _conflict(_request: Any, exc: store.Conflict) -> JSONResponse:
+    return JSONResponse(status_code=409, content={"issues": [str(exc)]})
 
 
 def _dump(model: BaseModel) -> dict[str, Any]:
@@ -75,6 +80,39 @@ def validate_profile(body: dict[str, Any]) -> dict[str, Any]:
     return {"issues": []}
 
 
+class NewProfile(BaseModel):
+    erp_type: str
+    name: str
+    copy_from: str | None = None
+
+
+@app.post("/api/profiles/draft")
+def draft_profile(body: NewProfile) -> dict[str, Any]:
+    """A starting point for a new ERP type: a blank skeleton or a copy. Not saved yet."""
+    code = body.erp_type.strip().upper()
+    if not body.name.strip():
+        raise store.Invalid(["name: give the ERP type a name"])
+    if body.copy_from:
+        return store.copy_profile(body.copy_from, code, body.name.strip())
+    return store.profile_template(code, body.name.strip())
+
+
+@app.post("/api/profiles", status_code=201)
+def create_profile(body: dict[str, Any]) -> dict[str, Any]:
+    return _dump(store.create_profile(body))
+
+
+@app.delete("/api/profiles/{code}", status_code=204, response_class=Response)
+def delete_profile(code: str) -> Response:
+    store.delete_profile(code)
+    return Response(status_code=204)
+
+
+@app.get("/api/profiles/{code}/instance-form")
+def instance_form(code: str) -> dict[str, Any]:
+    return store.instance_form(code)
+
+
 # ---- ERP instances -----------------------------------------------------------------------
 
 
@@ -112,6 +150,17 @@ def save_instance(instance_id: str, body: dict[str, Any]) -> dict[str, Any]:
 def validate_instance(body: dict[str, Any]) -> dict[str, Any]:
     store.parse_instance(body)
     return {"issues": []}
+
+
+@app.post("/api/instances", status_code=201)
+def create_instance(body: dict[str, Any]) -> dict[str, Any]:
+    return _dump(store.create_instance(body))
+
+
+@app.delete("/api/instances/{instance_id}", status_code=204, response_class=Response)
+def delete_instance(instance_id: str) -> Response:
+    store.delete_instance(instance_id)
+    return Response(status_code=204)
 
 
 @app.get("/api/instances/{instance_id}/effective")
