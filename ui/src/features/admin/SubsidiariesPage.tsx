@@ -110,13 +110,13 @@ export function SubsidiariesPage() {
   const columns: Column<Subsidiary>[] = [
     {
       key: "id",
-      header: <ColumnHeader label="Id" help="Our id for this subsidiary, such as sub_demo. This is not a number from the ERP." />,
+      header: <ColumnHeader label="Id" help="Our id for this subsidiary, such as oc_6a9b2fd63c02. This is not a number from the ERP." />,
       render: (c) => <span className="id">{c.subsidiaryId}</span>,
       sortValue: (c) => c.subsidiaryId,
     },
     {
       key: "name",
-      header: <ColumnHeader label="Name" help="The name shown in AdminOps, such as Demo subsidiary." />,
+      header: <ColumnHeader label="Name" help="The name shown in AdminOps, such as Northwind Trading Co." />,
       render: (c) => c.name,
       sortValue: (c) => c.name,
     },

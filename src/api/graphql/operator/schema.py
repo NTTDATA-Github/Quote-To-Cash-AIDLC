@@ -1177,7 +1177,12 @@ class Mutation:
         """Reachability + auth check for an existing erp_instance (ADR-0021): fires one
         request at `path` against its stored base URL and credentials, returning what came
         back (or the ERP's error). Works for any erp_instance, adapter or not — distinct from
-        `probeErpSamples`, which gates on mapping eligibility and serves onboarding only."""
+        `probeErpSamples`, which gates on mapping eligibility and serves onboarding only.
+
+        When the erp_type's real adapter has its own `test_connection` (NetSuite's OAuth1
+        signing, Odoo's JSON-RPC auth — see `NativeConnectionProbe`), that's used instead
+        of the generic static-auth probe, which can't produce either; `path` is unused in
+        that case, since the native check always does its own fixed, harmless request."""
         ctx = info.context
         ctx.require_role("INTEGRATION")
         service = ErpInstanceService(
@@ -1185,6 +1190,7 @@ class Mutation:
             ctx.container.facts,
             ctx.container.secrets,
             ctx.container.erp_probe,
+            ctx.container.native_erp_probe,
         )
         try:
             sample = service.test_endpoint(ErpInstanceId(erp_instance_id), path=path)
@@ -1210,6 +1216,66 @@ class Mutation:
             name=name, country=country, language=language
         )
         return _company_to_gql(company)
+
+    @strawberry.mutation
+    def rename_subsidiary(
+        self, info: Info[GraphQLContext, None], subsidiary_id: str, name: str
+    ) -> SubsidiaryType:
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        try:
+            company = ctx.container.quote_service.rename_subsidiary(subsidiary_id, name)
+        except ValueError as e:
+            raise Exception(str(e)) from e
+        return _company_to_gql(company)
+
+    @strawberry.mutation
+    def delete_subsidiary(self, info: Info[GraphQLContext, None], subsidiary_id: str) -> bool:
+        """Hard-removes a subsidiary with no active ERP route. Does NOT check whether any
+        order was ever placed under it — only that nothing currently routes through it;
+        removing one with real order history would orphan that history's subsidiary_id."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        try:
+            ctx.container.quote_service.remove_subsidiary(subsidiary_id)
+        except ValueError as e:
+            raise Exception(str(e)) from e
+        return True
+
+    @strawberry.mutation
+    def delete_erp_instance(self, info: Info[GraphQLContext, None], erp_instance_id: str) -> bool:
+        """Hard-removes a erp_instance — unlike pause/resume, it's actually gone from the
+        table. Refuses one still referenced by a binding or a subsidiary's ERP route, so
+        routing/delivery can never be left pointing at a row that no longer exists."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        in_use_by_binding = any(
+            b.erp_instance_id == erp_instance_id for b in ctx.container.bindings.list_all()
+        )
+        if in_use_by_binding:
+            raise Exception(
+                f"erp_instance '{erp_instance_id}' still has a binding to it — remove that first"
+            )
+        in_use_by_route = any(
+            ctx.container.quote_service.get_erp_route(s.subsidiary_id) == erp_instance_id
+            for s in ctx.container.quote_service.list_subsidiaries()
+        )
+        if in_use_by_route:
+            raise Exception(
+                f"erp_instance '{erp_instance_id}' is still a subsidiary's ERP route — "
+                "repoint that subsidiary first"
+            )
+        service = ErpInstanceService(
+            ctx.container.erp_instances,
+            ctx.container.facts,
+            ctx.container.secrets,
+            ctx.container.erp_probe,
+        )
+        try:
+            service.delete(ErpInstanceId(erp_instance_id))
+        except ErpInstanceNotFoundRef as e:
+            raise Exception(str(e)) from e
+        return True
 
     @strawberry.mutation
     def set_erp_route(

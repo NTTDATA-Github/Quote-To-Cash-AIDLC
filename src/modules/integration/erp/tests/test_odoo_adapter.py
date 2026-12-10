@@ -15,6 +15,7 @@ import pytest
 from src.modules.integration.erp.application.ports import ErpTarget
 from src.modules.integration.erp.infrastructure.odoo_adapter import (
     OdooAdapter,
+    _OdooError,
     build_sale_order_lines,
 )
 
@@ -35,6 +36,19 @@ def test_capabilities_are_declared() -> None:
         "fail_closed_product",
         "partial_fulfillment",
     }
+
+
+def test_connection_succeeds_when_authentication_does() -> None:
+    with patch.object(OdooAdapter, "_authenticate", return_value=1):
+        assert OdooAdapter().test_connection(_TARGET) is None
+
+
+def test_connection_surfaces_the_real_authentication_error() -> None:
+    with patch.object(
+        OdooAdapter, "_authenticate", side_effect=_OdooError("authentication failed", terminal=True)
+    ):
+        error = OdooAdapter().test_connection(_TARGET)
+    assert error is not None and "authentication failed" in error
 
 
 def test_build_sale_order_lines_defaults_bad_quantity_to_one() -> None:

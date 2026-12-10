@@ -159,7 +159,7 @@ from src.modules.sales.quoting.infrastructure.postgres import (
 from src.modules.sales.shipment.application.service import ShipmentService
 from src.modules.sales.shipment.domain.aggregate import Shipment
 from src.shared.config import Settings, get_settings
-from src.shared.erp_probe import ErpProbe, GenericErpProbe, StubErpProbe
+from src.shared.erp_probe import ErpProbe, GenericErpProbe, ProbeSample, StubErpProbe
 from src.shared.eventsourcing import EventSourcedRepository, EventStore, InMemoryEventStore
 from src.shared.identity import (
     EntraIdentityProvider,
@@ -206,7 +206,10 @@ if TYPE_CHECKING:
         WebhookDeliveryRepository,
         WebhookEndpointRepository,
     )
-    from src.modules.reference.erp_instances.application.ports import ErpInstanceRepository
+    from src.modules.reference.erp_instances.application.ports import (
+        ErpInstanceRepository,
+        NativeConnectionProbe,
+    )
     from src.modules.reference.tenancy.application.ports import (
         BindingRepository,
         ResellerRepository,
@@ -632,6 +635,10 @@ class Container:
     # ErpInstanceService's "test endpoint" action (GraphQL layer) — stub offline, generic
     # (stdlib HTTP) in postgres
     erp_probe: ErpProbe
+    # Real per-request signing for the ERP types whose auth the generic `erp_probe` above
+    # can't produce (NetSuite's OAuth1) — `None` means "none for this erp_type, use the
+    # generic probe". See `NativeConnectionProbe` (erp_instances/application/ports.py).
+    native_erp_probe: NativeConnectionProbe | None
     # catalog/erp_instances/tenancy publish notifications through this
     # (src/shared/messaging/facts.py)
     facts: FactPublisher
@@ -959,11 +966,13 @@ def _build_memory_container(settings: Settings) -> Container:
     if settings.erp_adapter_mode == "stub":
         erp_probe: ErpProbe = StubErpProbe()
         has_adapter: Callable[[str], bool] = lambda _erp_type: False  # noqa: E731
+        native_erp_probe: NativeConnectionProbe | None = None
     else:
         erp_probe = GenericErpProbe(
             secrets, allow_private_addresses=settings.erp_probe_allow_private_addresses
         )
         has_adapter = _has_adapter_for(settings)
+        native_erp_probe = _native_erp_probe_for(settings)
     mapping_jobs: MappingJobRepository = InMemoryMappingJobRepository()
     mapping_proposer: MappingProposer = StubMappingProposer()
     mapping_service = MappingService(
@@ -1035,6 +1044,7 @@ def _build_memory_container(settings: Settings) -> Container:
         webhook_dispatcher=webhook_dispatcher,
         secrets=secrets,
         erp_probe=erp_probe,
+        native_erp_probe=native_erp_probe,
         facts=BusFactPublisher(bus),
         shipment_service=shipment_service,
         invoice_service=invoice_service,
@@ -1089,6 +1099,28 @@ def _has_adapter_for(settings: Settings) -> Callable[[str], bool]:
     (ADR-0022) should still ask "does real code exist", not "are we pretending it does"."""
     registry = build_adapter_registry(settings)
     return lambda erp_type: erp_type in registry
+
+
+def _native_erp_probe_for(settings: Settings) -> NativeConnectionProbe:
+    """Delegates "test connection" to the real adapter's own `test_connection`, when it
+    has one — NetSuite's real auth is a per-request OAuth1 signature the generic
+    `erp_probe` strategies can't produce (see `NativeConnectionProbe`'s docstring). Falls
+    back to the generic probe (returns `None`) for any erp_type without one, e.g. Odoo."""
+    registry = build_adapter_registry(settings)
+
+    def probe(
+        erp_type: str, base_url: str, credentials: dict[str, str], secret: str
+    ) -> ProbeSample | None:
+        test_connection = getattr(registry.get(erp_type), "test_connection", None)
+        if test_connection is None:
+            return None
+        target = ErpTarget(
+            erp_type=erp_type, base_url=base_url, credentials=credentials, secret=secret
+        )
+        error = test_connection(target)
+        return ProbeSample(label="test", text=None if error else "connected", error=error)
+
+    return probe
 
 
 def _resolve_user_admin(settings: Settings, secrets: SecretStore) -> KeycloakAdminClient | None:
@@ -1310,6 +1342,7 @@ def _build_postgres_container(settings: Settings) -> Container:
     erp_probe: ErpProbe = GenericErpProbe(
         secrets, allow_private_addresses=settings.erp_probe_allow_private_addresses
     )
+    native_erp_probe = _native_erp_probe_for(settings)
     mapping_jobs: MappingJobRepository = PostgresMappingJobRepository(session_factory)
     mapping_proposer: MappingProposer = LlmMappingProposer(_llm_client(settings, secrets))
     has_adapter = _has_adapter_for(settings)
@@ -1347,6 +1380,7 @@ def _build_postgres_container(settings: Settings) -> Container:
         webhook_dispatcher=webhook_dispatcher,
         secrets=secrets,
         erp_probe=erp_probe,
+        native_erp_probe=native_erp_probe,
         facts=OutboxFactPublisher(session_factory),
         shipment_service=shipment_service,
         invoice_service=invoice_service,

@@ -218,6 +218,21 @@ class PostgresSubsidiaryRepository:
             session.close()
         return _to_company(row) if row is not None else None
 
+    def remove(self, subsidiary_id: str) -> None:
+        session = self._session_factory()
+        try:
+            session.execute(
+                subsidiaries_table.delete().where(
+                    subsidiaries_table.c.subsidiary_id == subsidiary_id
+                )
+            )
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
     def list_all(self) -> list[Subsidiary]:
         session = self._session_factory()
         try:

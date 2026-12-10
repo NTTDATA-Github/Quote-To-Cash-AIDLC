@@ -31,6 +31,7 @@ portal_local.db
 .playwright-mcp/
 .vscode/
 .idea/
+.claude/settings.local.json
 
 # OS
 .DS_Store

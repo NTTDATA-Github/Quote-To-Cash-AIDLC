@@ -90,12 +90,38 @@ class PostgresErpInstanceRepository:
         return _to_model(row) if row is not None else None
 
     def update(self, erp_instance: ErpInstance) -> None:
+        """Persists every mutable field — not just `status`/`label` — so `ErpInstanceService
+        .update()` (the `updateErpInstance` mutation's `base_url`/`credentials`/`auth_type`
+        edit) actually takes effect here, not only in the in-memory profile."""
         session = self._session_factory()
         try:
             session.execute(
                 erp_instances_table.update()
                 .where(erp_instances_table.c.erp_instance_id == str(erp_instance.erp_instance_id))
-                .values(status=erp_instance.status.value, label=erp_instance.label)
+                .values(
+                    label=erp_instance.label,
+                    base_url=erp_instance.base_url,
+                    credentials=dict(erp_instance.credentials),
+                    secret_ref=erp_instance.secret_ref,
+                    status=erp_instance.status.value,
+                    webhook_secret_ref=erp_instance.webhook_secret_ref,
+                    auth_type=erp_instance.auth_type,
+                )
+            )
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+    def remove(self, erp_instance_id: ErpInstanceId) -> None:
+        session = self._session_factory()
+        try:
+            session.execute(
+                erp_instances_table.delete().where(
+                    erp_instances_table.c.erp_instance_id == str(erp_instance_id)
+                )
             )
             session.commit()
         except Exception:

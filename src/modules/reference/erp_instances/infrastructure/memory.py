@@ -23,6 +23,9 @@ class InMemoryErpInstanceRepository:
     def update(self, erp_instance: ErpInstance) -> None:
         self._by_id[erp_instance.erp_instance_id] = erp_instance
 
+    def remove(self, erp_instance_id: ErpInstanceId) -> None:
+        self._by_id.pop(erp_instance_id, None)
+
     def list_active(self) -> list[ErpInstance]:
         return [c for c in self._by_id.values() if c.is_active]
 

@@ -40,6 +40,9 @@ class InMemorySubsidiaryRepository:
     def get(self, subsidiary_id: str) -> Subsidiary | None:
         return self._by_id.get(subsidiary_id)
 
+    def remove(self, subsidiary_id: str) -> None:
+        self._by_id.pop(subsidiary_id, None)
+
     def list_all(self) -> list[Subsidiary]:
         return list(self._by_id.values())
 

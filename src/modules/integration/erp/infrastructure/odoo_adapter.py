@@ -73,6 +73,18 @@ class OdooAdapter:
     def __init__(self, timeout_seconds: float = 10.0) -> None:
         self._timeout = timeout_seconds
 
+    def test_connection(self, target: ErpTarget) -> str | None:
+        """A real reachability+auth check — unlike the platform's generic erp_instance
+        probe (which sends static Basic auth straight at `base_url` and would just get
+        back Odoo's public login page, proving nothing), this calls Odoo's real
+        `common.authenticate` JSON-RPC endpoint, the same one every other call here
+        signs in with. Returns `None` on success, the ERP's error text otherwise."""
+        try:
+            self._authenticate(target)
+            return None
+        except _OdooError as exc:
+            return str(exc)
+
     # --- ErpAdapter port ---
     def submit(self, target: ErpTarget, order_payload: dict[str, Any]) -> SubmissionResult:
         try:

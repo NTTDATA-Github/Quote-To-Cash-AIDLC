@@ -56,6 +56,32 @@ class QuoteService:
     def list_subsidiaries(self) -> list[Subsidiary]:
         return self._companies.list_all()
 
+    def rename_subsidiary(self, subsidiary_id: str, name: str) -> Subsidiary:
+        """Cosmetic only, same reasoning as `ErpInstanceService.rename` — nothing keys
+        off `name`; routing/bindings/orders all use `subsidiary_id`."""
+        if not name.strip():
+            raise ValueError("name must not be blank")
+        company = self._companies.get(subsidiary_id)
+        if company is None:
+            raise ValueError(f"unknown subsidiary '{subsidiary_id}'")
+        company.name = name
+        self._companies.add(company)
+        return company
+
+    def remove_subsidiary(self, subsidiary_id: str) -> None:
+        """Hard-removes a subsidiary. Refuses one that still has an active ERP route —
+        the caller (the GraphQL resolver) is also expected to check for orders already
+        placed under it, which this module has no port to ask about itself."""
+        if self._companies.get(subsidiary_id) is None:
+            raise ValueError(f"unknown subsidiary '{subsidiary_id}'")
+        if self._routes.get_route(subsidiary_id) is not None:
+            raise ValueError(
+                f"subsidiary '{subsidiary_id}' still has an active ERP route — "
+                "repoint it to another erp_instance first (there is no route-clearing "
+                "mutation, only set_erp_route)"
+            )
+        self._companies.remove(subsidiary_id)
+
     # --- subsidiary -> ERP routing (Increment 7) ---
     def set_erp_route(
         self, subsidiary_id: str, erp_instance_id: str, erp_company_id: str = ""

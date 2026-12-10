@@ -121,6 +121,34 @@ def test_submit_fetch_fulfill_invoice_cancel_end_to_end(
     assert adapter.fetch_status(target, order_id) is None
 
 
+def test_submit_rejects_an_incomplete_ship_address(
+    mock_netsuite: tuple[str, MockNetSuiteState],
+) -> None:
+    base_url, _ = mock_netsuite
+    payload = _order_payload()
+    payload["ship_to"] = "Somewhere, Unknown"  # no postal code
+    result = NetSuiteAdapter(timeout_seconds=5.0).submit(_target(base_url), payload)
+    assert not result.success
+    assert result.terminal
+    assert result.error is not None and "address" in result.error.lower()
+
+
+def test_submit_rejects_a_duplicate_po_for_the_same_customer(
+    mock_netsuite: tuple[str, MockNetSuiteState],
+) -> None:
+    base_url, _ = mock_netsuite
+    adapter = NetSuiteAdapter(timeout_seconds=5.0)
+    target = _target(base_url)
+    first = dict(_order_payload(), order_id="ord_e2e_dup_1", client_reference="PO-dup-1")
+    assert adapter.submit(target, first).success
+
+    second = dict(_order_payload(), order_id="ord_e2e_dup_2", client_reference="PO-dup-1")
+    result = adapter.submit(target, second)
+    assert not result.success
+    assert result.terminal
+    assert result.error is not None and "already exists" in result.error.lower()
+
+
 def test_a_bad_signature_is_rejected(mock_netsuite: tuple[str, MockNetSuiteState]) -> None:
     """Proves the mock really verifies TBA signatures: a wrong token secret -> auth fails,
     so submit fails terminally rather than silently succeeding."""

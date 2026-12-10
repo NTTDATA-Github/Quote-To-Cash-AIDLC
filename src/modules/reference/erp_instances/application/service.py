@@ -14,6 +14,7 @@ from ..domain.errors import ErpInstanceNotFound
 from ..domain.events import (
     ERP_INSTANCE_PAUSED,
     ERP_INSTANCE_REGISTERED,
+    ERP_INSTANCE_REMOVED,
     ERP_INSTANCE_RENAMED,
     ERP_INSTANCE_RESUMED,
     ERP_INSTANCE_UPDATED,
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
     from src.shared.erp_probe import ErpProbe, ProbeSample
     from src.shared.secrets import SecretStore
 
-    from .ports import ErpInstanceRepository
+    from .ports import ErpInstanceRepository, NativeConnectionProbe
 
 
 class ErpInstanceService:
@@ -34,11 +35,13 @@ class ErpInstanceService:
         facts: FactPublisher,
         secrets: SecretStore,
         probe: ErpProbe,
+        native_probe: NativeConnectionProbe | None = None,
     ) -> None:
         self._repository = repository
         self._facts = facts
         self._secrets = secrets
         self._probe = probe
+        self._native_probe = native_probe
 
     def register(
         self,
@@ -101,6 +104,18 @@ class ErpInstanceService:
         erp_instance = self._repository.get(erp_instance_id)
         if erp_instance is None:
             raise ErpInstanceNotFound(str(erp_instance_id))
+        if self._native_probe is not None:
+            secret = (
+                self._secrets.get_secret(erp_instance.secret_ref) if erp_instance.secret_ref else ""
+            )
+            native = self._native_probe(
+                erp_instance.erp_type,
+                erp_instance.base_url,
+                dict(erp_instance.credentials),
+                secret,
+            )
+            if native is not None:
+                return native
         auth = AuthConfig(
             auth_type=AuthType(erp_instance.auth_type), params=dict(erp_instance.credentials)
         )
@@ -172,6 +187,17 @@ class ErpInstanceService:
         self._repository.update(erp_instance)
         self._publish(erp_instance, ERP_INSTANCE_UPDATED)
         return erp_instance
+
+    def delete(self, erp_instance_id: ErpInstanceId) -> None:
+        """Hard-removes a erp_instance. Callers (the GraphQL resolver) must check first
+        that nothing still points at it — a binding or a subsidiary's ERP route — since
+        a subsidiary's route lives in `sales.quoting`, and `reference` (a leaf subdomain,
+        import-linter-enforced) can't depend on `sales` to check that here itself."""
+        erp_instance = self._repository.get(erp_instance_id)
+        if erp_instance is None:
+            raise ErpInstanceNotFound(str(erp_instance_id))
+        self._repository.remove(erp_instance_id)
+        self._publish(erp_instance, ERP_INSTANCE_REMOVED)
 
     def _publish(self, erp_instance: ErpInstance, event_type: str) -> None:
         # Never the secret refs — a fact is a notification other domains may log/inspect,

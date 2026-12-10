@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from decimal import Decimal
+from http.server import ThreadingHTTPServer
+from unittest.mock import patch
 
-from src.composition import _matched_lines
+from scripts.mock_netsuite import MockNetSuiteState, make_handler, seed_default
+from src.composition import _matched_lines, _native_erp_probe_for
+from src.modules.integration.erp.infrastructure.odoo_adapter import OdooAdapter, _OdooError
 from src.modules.sales.ordering.domain.models import OrderLine
+from src.shared.config import get_settings
 
 
 @dataclass
@@ -85,3 +91,58 @@ def test_overflow_past_every_matching_lines_ordered_quantity_lands_on_the_last_l
         {"line_id": "line_a", "quantity": "5"},
         {"line_id": "line_b", "quantity": "5"},
     ]
+
+
+def test_native_erp_probe_falls_back_to_generic_for_an_unregistered_erp_type() -> None:
+    """SAP has no `test_connection` (its generic probe's static Basic auth already
+    matches SAP's real auth) - the native probe must say "not mine", not invent one."""
+    probe = _native_erp_probe_for(get_settings())
+
+    assert probe("SAP", "https://sap.example.com", {}, "secret") is None
+
+
+def test_native_erp_probe_proves_a_real_netsuite_signature_end_to_end() -> None:
+    """Against the real mock, not a patched seam: a genuinely-signed request succeeds, a
+    wrong secret genuinely 401s - proving NetSuite's "Test Connection" can now actually
+    pass, not just that the plumbing returns something."""
+    state = seed_default(MockNetSuiteState())
+    handler = make_handler(state, consumer_secret="cs", token_secret="ts")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        host, port = server.server_address
+        base_url = f"http://{host}:{port}"
+        credentials = {"account_id": "TSTDRV", "consumer_key": "ck", "token_id": "ti"}
+        probe = _native_erp_probe_for(get_settings())
+
+        ok = probe(
+            "NETSUITE", base_url, credentials, '{"consumer_secret":"cs","token_secret":"ts"}'
+        )
+        assert ok is not None and ok.error is None
+
+        wrong_secret = probe(
+            "NETSUITE", base_url, credentials, '{"consumer_secret":"wrong","token_secret":"ts"}'
+        )
+        assert wrong_secret is not None and wrong_secret.error is not None
+        assert "invalid login" in wrong_secret.error.lower()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_native_erp_probe_uses_odoos_real_authentication() -> None:
+    probe = _native_erp_probe_for(get_settings())
+    target_args = ("ODOO", "http://odoo", {"database": "odoo", "username": "admin"}, "secret")
+
+    with patch.object(OdooAdapter, "_authenticate", return_value=1):
+        ok = probe(*target_args)
+    assert ok is not None and ok.error is None
+
+    with patch.object(
+        OdooAdapter, "_authenticate", side_effect=_OdooError("authentication failed", terminal=True)
+    ):
+        failed = probe(*target_args)
+    assert failed is not None and failed.error is not None
+    assert "authentication failed" in failed.error

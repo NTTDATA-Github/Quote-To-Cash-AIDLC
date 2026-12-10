@@ -215,6 +215,17 @@ class NetSuiteAdapter:
             vals: dict[str, Any] = {"entity": {"id": customer_id}, "item": {"items": items}}
             if order_id:
                 vals["externalId"] = str(order_id)
+            ship_to = order_payload.get("ship_to")
+            if ship_to:
+                # NetSuite's own ad hoc override field for a one-off ship address, rather
+                # than a full address subrecord — matches what we actually hold (free text).
+                vals["shipAddress"] = str(ship_to)
+            client_reference = order_payload.get("client_reference")
+            if client_reference:
+                # NetSuite's real PO/Check Number field — lets NetSuite's own duplicate-PO
+                # check (see the mock) catch two different platform orders submitted
+                # against the same reseller PO for the same customer.
+                vals["otherRefNum"] = str(client_reference)
             _, headers, body = self._request(
                 target, "POST", f"{_RECORD_PATH}/salesOrder", body=vals
             )
@@ -228,6 +239,19 @@ class NetSuiteAdapter:
             return SubmissionResult(success=True, erp_order_id=internal_id)
         except _NetSuiteError as exc:
             return SubmissionResult(success=False, error=str(exc), terminal=exc.terminal)
+
+    def test_connection(self, target: ErpTarget) -> str | None:
+        """A real, OAuth1-signed reachability+auth check — unlike the platform's generic
+        erp_instance probe (which only knows static-header auth and can't produce
+        NetSuite's per-request signature), this signs for real. A GET for a sales order
+        that can't exist: a 404 means the signature was accepted (reachable + authorized);
+        any other failure (401, DNS, timeout, ...) comes back as the error text. Returns
+        `None` on success."""
+        try:
+            self._request(target, "GET", f"{_RECORD_PATH}/salesOrder/eid:__connection_check__")
+            return None
+        except _NetSuiteError as exc:
+            return str(exc)
 
     def fetch_status(self, target: ErpTarget, erp_order_id: str) -> dict[str, str] | None:
         try:

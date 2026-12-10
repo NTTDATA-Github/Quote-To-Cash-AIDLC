@@ -62,6 +62,20 @@ class _Transaction:
     subsidiary: str = ""
     status: str = "Pending Fulfillment"
     order_status: str = "_pendingFulfillment"
+    # PO/Check Number (NetSuite's `otherRefNum`) and the free-text ship override address
+    # (`shipAddress`) — both only set on a SalesOrd, used for the duplicate-PO and
+    # address-validity checks in `_handle_create`.
+    other_ref: str = ""
+    ship_address: str = ""
+
+
+# A real-but-otherwise-unrecognisable rejection (e.g. a SuiteScript user event script
+# aborting) — armed via /demo/sales-orders/next-create-fails for the OTHER conflict
+# category, which by definition has no fixed, classifiable wording of its own.
+_DEFAULT_OTHER_ERROR = (
+    "SuiteScript user event script 'customfield_validation' aborted with an unexpected "
+    "error (SSS_INVALID_SCRIPT_RUNTIME_STATE)."
+)
 
 
 @dataclass
@@ -77,6 +91,9 @@ class MockNetSuiteState:
     # field on the customer record, not something the integration controls.
     on_hold: set[str] = field(default_factory=set)
     transactions: dict[str, _Transaction] = field(default_factory=dict)
+    # One-shot: armed via POST /demo/sales-orders/next-create-fails, consumed by the very
+    # next salesOrder create. Empty means "nothing armed" — the normal path.
+    force_create_error: str = ""
     # Starts well above any id a pre-rename demo session could have used (ord_{erp_instance}_
     # {this id} is stable, so a collision would resurrect a stale aggregate whose stored
     # event still has the old pre-rename field name and fails to deserialize).
@@ -95,6 +112,18 @@ class MockNetSuiteState:
     def find_by_external_id(self, external_id: str) -> _Transaction | None:
         for txn in self.transactions.values():
             if txn.record_type == "SalesOrd" and txn.external_id == external_id:
+                return txn
+        return None
+
+    def find_by_other_ref(self, entity: str, other_ref: str) -> _Transaction | None:
+        """An existing sales order already placed for this customer against the same PO/
+        check number — real NetSuite's duplicate-PO check, keyed on `otherRefNum`."""
+        for txn in self.transactions.values():
+            if (
+                txn.record_type == "SalesOrd"
+                and txn.entity == entity
+                and txn.other_ref == other_ref
+            ):
                 return txn
         return None
 
@@ -196,6 +225,15 @@ def seed_default(state: MockNetSuiteState) -> MockNetSuiteState:
             lines=[{"item_id": "203", "itemid": "GEAR", "quantity": 1, "rate": 99.00}],
         )
     return state
+
+
+# A real address has a postal code and isn't just a placeholder word — the same basic
+# completeness check NetSuite itself runs before accepting a one-off ship override address.
+_POSTAL_CODE = re.compile(r"\d{4,}")
+
+
+def _looks_like_address(value: str) -> bool:
+    return len(value.strip()) >= 8 and bool(_POSTAL_CODE.search(value))
 
 
 # --- OAuth 1.0a verification (independent re-implementation; see module docstring) ---
@@ -572,6 +610,8 @@ def make_handler(
                 return self._demo_hold()
             if path.endswith("/edit-line"):
                 return self._demo_edit_line()
+            if path == "/demo/sales-orders/next-create-fails":
+                return self._demo_force_create_error()
             action = re.match(r"^/demo/sales-orders/([^/]+)/(fulfill|invoice|bill|cancel)$", path)
             if action is None or self.command != "POST":
                 self._not_found()
@@ -634,6 +674,18 @@ def make_handler(
             self._send_empty(204)
             return True
 
+        def _demo_force_create_error(self) -> bool:
+            """POST /demo/sales-orders/next-create-fails {"message"?} - arms a one-shot,
+            otherwise-unclassifiable rejection on the very next salesOrder create (the
+            OTHER conflict category: a real ERP error, but not one any rule recognises).
+            Consumed by the next create regardless of which order it's for."""
+            if self.command != "POST":
+                return False
+            body = self._body()
+            state.force_create_error = str(body.get("message") or _DEFAULT_OTHER_ERROR)
+            self._send_empty(204)
+            return True
+
         # --- routes ---
         def do_GET(self) -> None:
             if self._demo():
@@ -691,6 +743,10 @@ def make_handler(
             return txn if txn and txn.record_type == "SalesOrd" else None
 
         def _handle_create(self, body: dict[str, Any]) -> None:
+            if state.force_create_error:
+                message = state.force_create_error
+                state.force_create_error = ""
+                return self._send_json(400, {"title": message, "o:errorCode": "UNEXPECTED_ERROR"})
             entity_id = str((body.get("entity") or {}).get("id") or "")
             if entity_id not in state.customers:
                 return self._send_json(
@@ -707,6 +763,26 @@ def make_handler(
                         "title": "You cannot save this transaction because the customer is "
                         "on credit hold.",
                         "o:errorCode": "CUST_CREDIT_HOLD",
+                    },
+                )
+            other_ref = str(body.get("otherRefNum") or "")
+            if other_ref and state.find_by_other_ref(entity_id, other_ref) is not None:
+                return self._send_json(
+                    400,
+                    {
+                        "title": f"A sales order already exists for this customer with PO "
+                        f"number {other_ref!r}.",
+                        "o:errorCode": "DUP_RCRD",
+                    },
+                )
+            ship_address = str(body.get("shipAddress") or "")
+            if ship_address and not _looks_like_address(ship_address):
+                return self._send_json(
+                    400,
+                    {
+                        "title": f"Invalid shipping address {ship_address!r}: missing a "
+                        "postal code.",
+                        "o:errorCode": "INVALID_FLD_VALUE",
                     },
                 )
             lines: list[dict[str, Any]] = []
@@ -738,6 +814,8 @@ def make_handler(
                 external_id=str(body.get("externalId") or ""),
                 entity=entity_id,
                 subsidiary=str((body.get("subsidiary") or {}).get("id") or "NS1"),
+                other_ref=other_ref,
+                ship_address=ship_address,
             )
             state.transactions[internal_id] = txn
             self._notify(internal_id, txn.status)

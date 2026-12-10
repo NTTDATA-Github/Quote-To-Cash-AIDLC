@@ -150,7 +150,8 @@ def test_submit_creates_as_customer_and_parses_location() -> None:
             return _ok(200, {"items": []})  # uom/tax graceful-degradation lookups
         if method == "POST" and path.endswith("/salesOrder"):
             created.update(body)
-            return _ok(204, None, {"Location": "/services/rest/record/v1/salesOrder/777"})
+            # `_request` lowercases header names, so the fake must too.
+            return _ok(204, None, {"location": "/services/rest/record/v1/salesOrder/777"})
         raise AssertionError(f"unexpected call {method} {path}")
 
     adapter = NetSuiteAdapter()
