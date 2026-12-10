@@ -797,3 +797,59 @@ aidlc-state.md updated. Increment COMPLETE through Build and Test.
 **Context**: CONSTRUCTION — Functional Design (U4-admin), correction pass. Artifacts updated; awaiting explicit approval per Step 8 before being marked complete.
 
 ---
+
+## Design discussion: configuration-driven ERP onboarding UI brief
+**Timestamp**: 2026-12-07T12:23:09Z
+**User Input**: "Which AI can use to create a mock UI? Give me the whole requirement for designing of UI. From what happens whrn a new erp comes in and when new instance of ERP comes in. The external AI wont have the context of the product so explain sufficent details for the correct mapping" / "done? where have u written it?"
+**AI Response**: "Wrote a self-contained UI design brief for an external design tool at design/briefs/erp-onboarding-ui-brief.md (new ERP type journey, new ERP instance journey, operations, canonical fields, field/status/error mapping, instance overrides, versioning, design tokens, open questions). Status: proposed, not a confirmed requirement."
+**Context**: Pre-requirements design exploration; no code changed, no AI-DLC stage started.
+
+---
+
+## Design discussion: AI assistant UI brief
+**Timestamp**: 2026-12-07T12:44:56Z
+**User Input**: "yes, give it in a new file" / "continue"
+**AI Response**: "Wrote design/briefs/erp-ai-assistant-ui-brief.md (AI chat panel that proposes draft-only configuration changes, proposed-change card, clarifying questions, Calculated value transform with test examples, rules, states, mock list, open questions). Updated design/briefs/erp-onboarding-ui-brief.md: ERP fields picked from a sample-response tree, shown as readable paths and stored as JSONPath/XPath; added List path; added Calculated value transform pointer. Status: proposed."
+**Context**: Pre-requirements design exploration; no code changed, no AI-DLC stage started.
+
+---
+
+## Design discussion: purchase order intake UI brief
+**Timestamp**: 2026-12-07T13:18:05Z
+**User Input**: "The operator will reiew it and moving forward they will send in the format they have decided and we have to get the data based on the configuration. We have to auto set everything based on the initial convo and change it, they might send it any format to our API, does this makes sense, if they have a system they can send from there, if they have a ERP they can connect and directly emit events to our system, it is our wish. We will have a strong AI , input gaurdrials to protect our system?" / "Now fix the ERP markdowns to fix the design" / "continue" / "Do you want me to write po-intake-ui-brief.md on that basis? update this"
+**AI Response**: "Wrote design/briefs/po-intake-ui-brief.md (sender profile from one sample reviewed by an operator, channels: intake API, ERP events, reading the reseller's ERP; formats; mapping to canonical order; product cross-reference; review queue; auto-create after a clean run; business checks; file and input safety; reseller PO status page; open questions incl. ADR-0019 conflict). The ERP brief updates were interrupted and are not done yet. Status: proposed."
+**Context**: Pre-requirements design exploration; no code changed, no AI-DLC stage started.
+
+---
+
+## Product owner document
+**Timestamp**: 2026-12-07T13:41:16Z
+**User Input**: "I need to share a document for Product owners with pictures, can you create a word document with pictures our whole product idea in simple terms?"
+**AI Response**: "Created docs/product-idea/ERP-Order-Portal-Product-Idea.docx (7 pages, 8 diagrams, 3 tables): what the product does, the problem, connecting a new ERP by configuration, instances, safe changes, AI assistant, purchase orders in any format, protection layers, today vs proposed, decisions needed. Diagrams drawn with System.Drawing and the document built with Word, both from scripts in C:\Users\sridar.cs\po-doc-build (outside the repo). pip install was blocked by TLS inspection; certificate checks were not disabled."
+**Context**: Pre-requirements communication artifact; no code changed, no AI-DLC stage started.
+
+---
+
+## Design discussion: configuration user flows
+**Timestamp**: 2026-12-10T05:27:17Z
+**User Input**: "give me the user flow in markdown, input, how we are storing it and using it with proper samples"
+**AI Response**: "Wrote docs/product-idea/configuration-user-flows.md: seven flows (new ERP type, new instance, order submit, status read, AI change, PO sender setup, daily PO intake), each with operator input, stored rows/JSON (existing erp_instances/events plus proposed new tables), and run-time engine steps with sample requests and responses. Status: proposed."
+**Context**: Pre-requirements design exploration; no code changed, no AI-DLC stage started.
+
+---
+
+## Design discussion: user flows rewritten with SAP and CDW
+**Timestamp**: 2026-12-10T05:44:08Z
+**User Input**: "Use realtime SAP fields and internal canonical fields so it is easy to understand and a real reseller name and their sample so it is easy to understand. Valid headers so readers dosnmt have to use a lot of brainpower"
+**AI Response**: "Rewrote docs/product-idea/configuration-user-flows.md around SAP S/4HANA (API_SALES_ORDER_SRV, outbound delivery and billing APIs, real field names and status codes) and our canonical fields, with CDW as an illustrative reseller (marked as not a customer, all values invented) and a fictional supplier. Plain numbered headings, eight flows, storage and code-vs-configuration tables. All JSON samples validated."
+**Context**: Pre-requirements design exploration; no code changed, no AI-DLC stage started.
+
+---
+
+## Design discussion: per-instance login and settings (tiers)
+**Timestamp**: 2026-12-10T05:54:26Z
+**User Input**: "After this 4. Flow A: Connecting SAP for the first time SAP instance cant have their pown apopu stryle, login or other customisatiuons?" / "But does it makes sense to fix it?" / "okay"
+**AI Response**: "Introduced three tiers of per-instance variation: tier 1 instance settings (login method from the profile's allowed list, sap-client, path prefix, timeout, headers, proxy) in the connection form; tier 2 mapping differences in overrides; tier 2a advanced paths/error rules left as an open question; tier 3 different API style = separate ERP type with Copy from. Updated configuration-user-flows.md (profile allowed_methods and instance_settings, EU instance on OAuth 2 with sap-client 100, requests updated), erp-onboarding-ui-brief.md (sections 5a, new 5b, 7.2, 7.4, 7.9, open question 6, client certificate login, SAP OData V2 style) and erp-ai-assistant-ui-brief.md (rule 2)."
+**Context**: Pre-requirements design exploration; no code changed, no AI-DLC stage started.
+
+---
