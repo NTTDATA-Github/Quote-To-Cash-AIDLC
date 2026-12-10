@@ -1,0 +1,72 @@
+{
+  "erp_type": "NETSUITE",
+  "name": "NetSuite",
+  "api_style": "REST_JSON",
+  "auth": {
+    "allowed_methods": ["OAUTH1_HMAC_SHA256"],
+    "default": "OAUTH1_HMAC_SHA256"
+  },
+  "instance_settings": {
+    "account_id": { "label": "Account ID", "required": true },
+    "consumer_key": { "label": "Consumer key", "required": true },
+    "token_id": { "label": "Token ID", "required": true },
+    "timeout_seconds": { "label": "Timeout (seconds)", "default": 20 }
+  },
+  "operations": {
+    "find_existing": {
+      "method": "GET",
+      "path": "/services/rest/record/v1/salesOrder/eid:{order_id}",
+      "extract": { "erp_order_id": "id" },
+      "not_found_status": 404
+    },
+    "submit": {
+      "method": "POST",
+      "path": "/services/rest/record/v1/salesOrder",
+      "body": {
+        "externalId": { "from": "order_id", "required": true },
+        "entity": { "id": { "from": "erp_customer_id", "required": true } },
+        "otherRefNum": { "from": "client_reference" },
+        "shipAddress": { "from": "ship_to" },
+        "item": {
+          "items": {
+            "each": "lines",
+            "map": {
+              "item": { "id": { "from": "product_key", "lookup": "items", "required": true } },
+              "quantity": { "from": "quantity", "format": "number", "required": true },
+              "rate": { "from": "unit_price.amount", "format": "number" }
+            }
+          }
+        }
+      },
+      "extract": {
+        "erp_order_id": { "header": "location", "pattern": "/salesOrder/(\\d+)$" }
+      }
+    },
+    "fetch_status": {
+      "method": "GET",
+      "path": "/services/rest/record/v1/salesOrder/{erp_order_id}",
+      "extract": { "status": "status.refName", "order_status": "orderStatus.id" },
+      "not_found_status": 404
+    }
+  },
+  "status_rules": [
+    { "when": { "status": ["Cancelled", "Canceled"] }, "then": "CANCELLED" },
+    { "when": { "order_status": ["C"] }, "then": "CANCELLED" },
+    { "when": { "status": ["Billed", "Fully Billed", "Closed"] }, "then": "CLOSED" },
+    {
+      "when": {
+        "status": [
+          "Pending Fulfillment",
+          "Partially Fulfilled",
+          "Pending Billing",
+          "Pending Billing/Partially Fulfilled"
+        ]
+      },
+      "then": "CONFIRMED"
+    }
+  ],
+  "errors": {
+    "transient": [429, 500, 502, 503, 504, "TIMEOUT", "CONNECTION"],
+    "terminal": [400, 401, 403, 404]
+  }
+}

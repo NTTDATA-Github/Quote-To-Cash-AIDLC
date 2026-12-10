@@ -1,0 +1,87 @@
+{
+  "erp_type": "SAP_S4",
+  "name": "SAP S/4HANA",
+  "api_style": "SAP_ODATA_V2",
+  "auth": {
+    "allowed_methods": ["BASIC", "OAUTH2_CLIENT_CREDENTIALS"],
+    "default": "BASIC"
+  },
+  "instance_settings": {
+    "sap_client": { "label": "SAP client", "query_param": "sap-client" },
+    "sales_org": { "label": "Sales organization", "required": true },
+    "dist_channel": { "label": "Distribution channel", "default": "10" },
+    "division": { "label": "Division", "default": "00" },
+    "order_type": { "label": "Order type", "default": "OR" },
+    "timeout_seconds": { "label": "Timeout (seconds)", "default": 30 }
+  },
+  "sap_odata": { "csrf_fetch_path": "/sap/opu/odata/sap/API_SALES_ORDER_SRV/" },
+  "operations": {
+    "find_existing": {
+      "method": "GET",
+      "path": "/sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder",
+      "query": {
+        "$filter": "PurchaseOrderByCustomer eq '{client_reference|odata}' and SoldToParty eq '{erp_customer_id|odata}'",
+        "$select": "SalesOrder"
+      },
+      "extract": { "erp_order_id": "d.results[0].SalesOrder" }
+    },
+    "submit": {
+      "method": "POST",
+      "path": "/sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder",
+      "body": {
+        "SalesOrderType": { "from": "settings.order_type" },
+        "SalesOrganization": { "from": "settings.sales_org", "required": true },
+        "DistributionChannel": { "from": "settings.dist_channel" },
+        "OrganizationDivision": { "from": "settings.division" },
+        "SoldToParty": { "from": "erp_customer_id", "required": true },
+        "PurchaseOrderByCustomer": { "from": "client_reference", "required": true, "max_length": 35 },
+        "CustomerPurchaseOrderDate": { "from": "today", "format": "sap_date" },
+        "to_Item": {
+          "each": "lines",
+          "map": {
+            "SalesOrderItem": { "from": "line_id", "multiply": 10, "format": "text" },
+            "Material": { "from": "product_key", "lookup": "materials", "required": true },
+            "RequestedQuantity": { "from": "quantity", "format": "text", "required": true },
+            "RequestedQuantityUnit": {
+              "from": "unit_of_measure",
+              "default": "Unit",
+              "value_map": { "Unit": "PC", "Box": "BOX" }
+            }
+          }
+        }
+      },
+      "extract": { "erp_order_id": "d.SalesOrder" }
+    },
+    "fetch_status": {
+      "method": "GET",
+      "path": "/sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder('{erp_order_id|odata}')",
+      "query": {
+        "$select": "SalesOrder,OverallSDProcessStatus,OverallOrdReltdBillgStatus,OverallSDDocumentRejectionSts,TotalCreditCheckStatus"
+      },
+      "extract": {
+        "process": "d.OverallSDProcessStatus",
+        "billing": "d.OverallOrdReltdBillgStatus",
+        "rejection": "d.OverallSDDocumentRejectionSts",
+        "credit": "d.TotalCreditCheckStatus"
+      }
+    }
+  },
+  "status_rules": [
+    { "when": { "rejection": ["C"] }, "then": "CANCELLED" },
+    { "when": { "billing": ["C"] }, "then": "CLOSED" },
+    { "when": { "credit": ["B"] }, "then": "NO_CHANGE" },
+    { "when": { "process": ["A", "B", "C"] }, "then": "CONFIRMED" }
+  ],
+  "errors": {
+    "transient": [429, 500, 502, 503, 504, "TIMEOUT", "CONNECTION"],
+    "terminal": [400, 401, 404],
+    "body_rules": [
+      {
+        "path": "error.message.value",
+        "contains": "does not exist",
+        "then": "terminal",
+        "reseller_message": "An item on this order is not available. Replace it and resubmit."
+      }
+    ]
+  }
+}

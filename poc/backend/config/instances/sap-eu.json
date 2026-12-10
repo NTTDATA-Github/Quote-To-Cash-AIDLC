@@ -1,0 +1,39 @@
+{
+  "instance_id": "sap-eu",
+  "label": "Northwind SAP, EU production",
+  "erp_type": "SAP_S4",
+  "base_url": "https://my300456-api.s4hana.example.com",
+  "auth_method": "OAUTH2_CLIENT_CREDENTIALS",
+  "settings": {
+    "token_url": "https://eu-auth.example.com/oauth/token",
+    "client_id": "portal-eu-client",
+    "sap_client": "100",
+    "sales_org": "1010",
+    "dist_channel": "20",
+    "timeout_seconds": 45
+  },
+  "lookups": {
+    "materials": {
+      "NW-LAP-14": "TG11-LAP14",
+      "NW-DOCK-U4": "TG12-DOCKU4"
+    }
+  },
+  "override": {
+    "operations": {
+      "submit": {
+        "body": {
+          "YY1_EndCustomer_SDH": { "from": "parties.end_customer_name", "max_length": 40 }
+        }
+      },
+      "fetch_status": {
+        "query": {
+          "$select": "SalesOrder,OverallSDProcessStatus,OverallOrdReltdBillgStatus,OverallSDDocumentRejectionSts,TotalCreditCheckStatus,DeliveryBlockReason"
+        },
+        "extract": { "delivery_block": "d.DeliveryBlockReason" }
+      }
+    },
+    "status_rules_extra": [
+      { "when": { "delivery_block": ["01"] }, "then": "NO_CHANGE" }
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "order_id": "ord_91c2",
+  "client_reference": "CDW-PO-10422",
+  "erp_customer_id": "10100007",
+  "ship_to": "200 Harbor Way, 1011 AB Amsterdam",
+  "parties": { "end_customer_name": "Lakeside Medical Group" },
+  "lines": [
+    {
+      "line_id": "1",
+      "product_key": "NW-LAP-14",
+      "quantity": "25",
+      "unit_of_measure": "Unit",
+      "unit_price": { "amount": "1180.00", "currency": "EUR" }
+    },
+    {
+      "line_id": "2",
+      "product_key": "NW-DOCK-U4",
+      "quantity": "25",
+      "unit_of_measure": "Unit",
+      "unit_price": { "amount": "189.00", "currency": "EUR" }
+    }
+  ]
+}

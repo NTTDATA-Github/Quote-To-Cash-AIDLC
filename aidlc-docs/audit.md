@@ -853,3 +853,11 @@ aidlc-state.md updated. Increment COMPLETE through Build and Test.
 **Context**: Pre-requirements design exploration; no code changed, no AI-DLC stage started.
 
 ---
+
+## POC: configuration engine and UI
+**Timestamp**: 2026-12-10T07:15:20Z
+**User Input**: "I want a fresh small Python and react js POC, with just core engine logic. Nothing more, nothing less. Forget about the existing configurations" / "Can we connect whatever we have now and they start fresh, maybe in a new branch?" / "I just want the revamp to go tothe next branch, remaining code changes can be comitted, is this possible?" / "yes" / "we dont want to test the notification yet, i want to see the exact logic an UI for configuration"
+**AI Response**: "Built poc/ on branch poc/config-engine: FastAPI backend (profile and instance models with validation, mapping rules, merge with per-instance limits, dry run, status rules test, JSON file store) with SAP S/4HANA and NetSuite sample configs and 30 tests; React UI with ERP types, ERP instances, Dry run and Status rules pages. Nothing is sent to any ERP. Gates: ruff clean, pytest 30 passed, tsc and vite build clean."
+**Context**: Proof of concept outside the product; no product code changed.
+
+---

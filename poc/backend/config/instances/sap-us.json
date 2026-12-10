@@ -1,0 +1,17 @@
+{
+  "instance_id": "sap-us",
+  "label": "Northwind SAP, US production",
+  "erp_type": "SAP_S4",
+  "base_url": "https://my300123-api.s4hana.example.com",
+  "auth_method": "BASIC",
+  "settings": {
+    "username": "PORTAL_COMM_USER",
+    "sales_org": "1710"
+  },
+  "lookups": {
+    "materials": {
+      "NW-LAP-14": "TG11-LAP14",
+      "NW-DOCK-U4": "TG12-DOCKU4"
+    }
+  }
+}

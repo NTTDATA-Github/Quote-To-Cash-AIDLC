@@ -1,0 +1,119 @@
+export type Json = Record<string, unknown>;
+
+export interface ProfileSummary {
+  erp_type: string;
+  name: string;
+  api_style: string;
+  allowed_login_methods: string[];
+  operations: string[];
+  instances: number;
+}
+
+export interface InstanceSummary {
+  instance_id: string;
+  label: string;
+  erp_type: string;
+  auth_method: string;
+  differences: number;
+}
+
+export interface Instance {
+  instance_id: string;
+  label: string;
+  erp_type: string;
+  base_url: string;
+  auth_method: string;
+  settings?: Record<string, string | number>;
+  lookups?: Record<string, Record<string, string>>;
+  override?: Json;
+}
+
+export interface MappingRow {
+  target: string;
+  source: string;
+  how: string[];
+  values: unknown[];
+  origin: "Standard" | "Overridden" | "Removed";
+}
+
+export interface DryRunResult {
+  ok: boolean;
+  error?: string;
+  differences: string[];
+  rows: MappingRow[];
+  request?: {
+    method: string;
+    url: string;
+    headers: Record<string, string>;
+    body: unknown;
+    steps_before: string[];
+    erp_order_id_from: unknown;
+  };
+}
+
+export interface StatusRule {
+  when: Record<string, string[]>;
+  then: string;
+  origin: "standard" | "instance";
+}
+
+export interface StatusResult {
+  inputs: string[];
+  result: { status: string; rule_number: number | null; origin: string | null };
+  rules: StatusRule[];
+}
+
+/** Thrown when the backend refuses a configuration; `issues` are plain sentences. */
+export class ConfigIssues extends Error {
+  constructor(public issues: string[]) {
+    super(issues.join("; "));
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await fetch(path, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const issues: unknown = (data as Json).issues ?? (data as Json).detail;
+    if (Array.isArray(issues)) {
+      throw new ConfigIssues(
+        issues.map((i) => (typeof i === "string" ? i : JSON.stringify((i as Json).msg ?? i))),
+      );
+    }
+    throw new ConfigIssues([String(issues ?? `The server answered ${response.status}`)]);
+  }
+  return data as T;
+}
+
+export const api = {
+  profiles: () => call<ProfileSummary[]>("GET", "/api/profiles"),
+  profile: (code: string) => call<Json>("GET", `/api/profiles/${code}`),
+  validateProfile: (profile: unknown) => call<Json>("POST", "/api/profiles/validate", profile),
+  saveProfile: (code: string, profile: unknown) =>
+    call<Json>("PUT", `/api/profiles/${code}`, profile),
+
+  instances: () => call<InstanceSummary[]>("GET", "/api/instances"),
+  instance: (id: string) =>
+    call<{ instance: Instance; differences: string[] }>("GET", `/api/instances/${id}`),
+  validateInstance: (instance: Instance) =>
+    call<Json>("POST", "/api/instances/validate", instance),
+  saveInstance: (instance: Instance) =>
+    call<Instance>("PUT", `/api/instances/${instance.instance_id}`, instance),
+  effective: (id: string) => call<Json>("GET", `/api/instances/${id}/effective`),
+
+  sampleOrder: () => call<Json>("GET", "/api/sample-order"),
+  dryRun: (instance: Instance, order: unknown) =>
+    call<DryRunResult>("POST", "/api/dry-run", { instance, order }),
+  statusTest: (instance: Instance, fields: Record<string, string>) =>
+    call<StatusResult>("POST", "/api/status-test", { instance, fields }),
+};
+
+export function describeError(error: unknown): string[] {
+  if (error instanceof ConfigIssues) return error.issues;
+  if (error instanceof TypeError) return ["The backend is not reachable. Start it on port 8077."];
+  return [String(error)];
+}
