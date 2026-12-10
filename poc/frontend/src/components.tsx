@@ -204,6 +204,7 @@ export function LookupEditor({
                       <input
                         className="mono"
                         aria-label={`${name} row ${index + 1}, our code`}
+                        placeholder="e.g. NW-LAP-14"
                         value={ours}
                         onChange={(e) => {
                           const next = [...rows];
@@ -216,6 +217,7 @@ export function LookupEditor({
                       <input
                         className="mono"
                         aria-label={`${name} row ${index + 1}, ERP code`}
+                        placeholder="e.g. TG11-LAP14"
                         value={theirs}
                         onChange={(e) => {
                           const next = [...rows];
@@ -249,7 +251,7 @@ export function LookupEditor({
         <input
           className="mono"
           aria-label="New lookup list name"
-          placeholder="list name"
+          placeholder="e.g. customers"
           value={newList}
           onChange={(e) => setNewList(e.target.value.trim())}
         />

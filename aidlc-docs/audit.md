@@ -893,3 +893,11 @@ aidlc-state.md updated. Increment COMPLETE through Build and Test.
 **Context**: Proof of concept outside the product; no product code changed.
 
 ---
+
+## POC: example placeholders
+**Timestamp**: 2026-12-10T10:23:02Z
+**User Input**: "In instances settings table or wherever user need to set a templateo something, an example as a placeholder would be useful"
+**AI Response**: "Added e.g. example placeholders to every value or template input (ERP type form, operations per type, instance settings, base URL, product mapping, status rules, error codes, status test). Defaults show as \"<value> (default)\" to distinguish them from examples. Status test placeholders come from values used in the rules. tsc and build clean."
+**Context**: Proof of concept outside the product; no product code changed.
+
+---

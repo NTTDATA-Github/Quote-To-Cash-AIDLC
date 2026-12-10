@@ -11,6 +11,7 @@ export function StatusPage({ onGoToInstances }: { onGoToInstances: () => void })
   const [instanceId, setInstanceId] = useState("");
   const [inputs, setInputs] = useState<string[]>([]);
   const [sources, setSources] = useState<Record<string, unknown>>({});
+  const [examples, setExamples] = useState<Record<string, string>>({});
   const [fields, setFields] = useState<Record<string, string>>({});
   const [result, setResult] = useState<StatusResult | null>(null);
   const [issues, setIssues] = useState<string[]>([]);
@@ -35,6 +36,14 @@ export function StatusPage({ onGoToInstances }: { onGoToInstances: () => void })
         const keys = Object.keys(extract);
         setInputs(keys);
         setSources(extract);
+        const rules = ((profile as unknown as { status_rules?: { when: Record<string, string[]> }[] }).status_rules ?? []);
+        const found: Record<string, string> = {};
+        for (const rule of rules) {
+          for (const [field, values] of Object.entries(rule.when ?? {})) {
+            if (!(field in found) && values.length > 0) found[field] = values.join(", ");
+          }
+        }
+        setExamples(found);
         setFields(Object.fromEntries(keys.map((k) => [k, ""])));
       })
       .catch((e) => setIssues(describeError(e)));
@@ -101,9 +110,11 @@ export function StatusPage({ onGoToInstances }: { onGoToInstances: () => void })
             </Hint>
             <input
               className="mono"
+              placeholder={examples[key] ? `e.g. ${examples[key].split(", ")[0]}` : "e.g. value returned by the ERP"}
               value={fields[key] ?? ""}
               onChange={(e) => setFields({ ...fields, [key]: e.target.value })}
             />
+            {examples[key] && <Hint>Values used in rules: {examples[key]}</Hint>}
           </label>
         ))}
         <div className="actions">

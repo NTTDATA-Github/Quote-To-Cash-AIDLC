@@ -23,13 +23,25 @@ const LOGINS: [string, string, string][] = [
   ["OAUTH1_HMAC_SHA256", "OAuth 1.0a request signing", "Token-based authentication as used by NetSuite. Each request is signed."],
 ];
 
-const OPERATIONS: { key: string; label: string; help: string; required: boolean; needs: string[] }[] = [
+const OPERATIONS: {
+  key: string;
+  label: string;
+  help: string;
+  required: boolean;
+  needs: string[];
+  path: string;
+  query: [string, string];
+  field: [string, string];
+}[] = [
   {
     key: "find_existing",
     label: "Duplicate check",
     help: "Runs before Create sales order. If the order already exists in the ERP, it is not created again.",
     required: false,
     needs: ["erp_order_id"],
+    path: "e.g. /api/sales-orders",
+    query: ["e.g. externalRef", "e.g. {order_id}"],
+    field: ["e.g. erp_order_id", "e.g. data[0].id"],
   },
   {
     key: "submit",
@@ -37,6 +49,9 @@ const OPERATIONS: { key: string; label: string; help: string; required: boolean;
     help: "Sends the order to the ERP and reads back the ERP order ID.",
     required: true,
     needs: ["erp_order_id"],
+    path: "e.g. /api/sales-orders",
+    query: ["e.g. company", "e.g. {settings.company_id}"],
+    field: ["e.g. erp_order_id", "e.g. d.SalesOrder"],
   },
   {
     key: "fetch_status",
@@ -44,6 +59,9 @@ const OPERATIONS: { key: string; label: string; help: string; required: boolean;
     help: "Reads the order's current status. The values it returns are evaluated by the status mapping.",
     required: true,
     needs: [],
+    path: "e.g. /api/sales-orders/{erp_order_id}",
+    query: ["e.g. $select", "e.g. SalesOrder,OverallSDProcessStatus"],
+    field: ["e.g. status", "e.g. status.refName"],
   },
 ];
 
@@ -236,7 +254,7 @@ export function ProfileForm({
         <div className="grid">
           <label className="field">
             <span className="field__label">Name</span>
-            <input value={String(profile.name ?? "")} onChange={(e) => edit((p) => (p.name = e.target.value))} />
+            <input placeholder="e.g. SAP S/4HANA" value={String(profile.name ?? "")} onChange={(e) => edit((p) => (p.name = e.target.value))} />
             <Hint>Display name. Can be changed at any time.</Hint>
           </label>
           <label className="field">
@@ -271,7 +289,7 @@ export function ProfileForm({
             <span className="field__label">CSRF token path</span>
             <input
               className="mono"
-              placeholder="/sap/opu/odata/sap/API_SALES_ORDER_SRV/"
+              placeholder="e.g. /sap/opu/odata/sap/API_SALES_ORDER_SRV/"
               value={String(obj(profile.sap_odata).csrf_fetch_path ?? "")}
               onChange={(e) => edit((p) => (p.sap_odata = { csrf_fetch_path: e.target.value }))}
             />
@@ -377,14 +395,15 @@ export function ProfileForm({
               return (
                 <tr key={i}>
                   <td>
-                    <input className="mono" aria-label={`Key ${i + 1}`} value={key} onChange={(e) => putRow(e.target.value, s)} />
+                    <input className="mono" aria-label={`Key ${i + 1}`} placeholder="e.g. sales_org" value={key} onChange={(e) => putRow(e.target.value, s)} />
                   </td>
                   <td>
-                    <input aria-label={`Label ${i + 1}`} value={String(s.label ?? "")} onChange={(e) => setField("label", e.target.value)} />
+                    <input aria-label={`Label ${i + 1}`} placeholder="e.g. Sales organization" value={String(s.label ?? "")} onChange={(e) => setField("label", e.target.value)} />
                   </td>
                   <td>
                     <input
                       className="mono"
+                      placeholder="e.g. 1710"
                       aria-label={`Default ${i + 1}`}
                       value={String(s.default ?? "")}
                       onChange={(e) =>
@@ -399,7 +418,7 @@ export function ProfileForm({
                     <input
                       className="mono"
                       aria-label={`Query parameter ${i + 1}`}
-                      placeholder="none"
+                      placeholder="e.g. sap-client"
                       value={String(s.query_param ?? "")}
                       onChange={(e) => setField("query_param", e.target.value)}
                     />
@@ -420,7 +439,7 @@ export function ProfileForm({
         <div className="actions">
           <button
             className="btn btn--small"
-            onClick={() => edit((p) => (p.instance_settings = { ...settings, [`setting_${Object.keys(settings).length + 1}`]: { label: "New setting" } }))}
+            onClick={() => edit((p) => (p.instance_settings = { ...settings, [`setting_${Object.keys(settings).length + 1}`]: { label: "" } }))}
           >
             Add setting
           </button>
@@ -492,7 +511,7 @@ export function ProfileForm({
                         <span className="field__label">Path</span>
                         <input
                           className="mono"
-                          placeholder="/api/sales-orders/{erp_order_id}"
+                          placeholder={meta.path}
                           value={String(op.path ?? "")}
                           onChange={(e) => setOp((o) => (o.path = e.target.value))}
                         />
@@ -520,8 +539,8 @@ export function ProfileForm({
                         valueLabel="Value"
                         addLabel="Add parameter"
                         emptyText="No query parameters."
-                        keyPlaceholder="$filter"
-                        valuePlaceholder="PurchaseOrderByCustomer eq '{client_reference}'"
+                        keyPlaceholder={meta.query[0]}
+                        valuePlaceholder={meta.query[1]}
                       />
                     </div>
 
@@ -539,8 +558,8 @@ export function ProfileForm({
                         addLabel="Add field"
                         lockedKeys={meta.needs}
                         emptyText="No response fields."
-                        keyPlaceholder="status"
-                        valuePlaceholder="status.refName"
+                        keyPlaceholder={meta.field[0]}
+                        valuePlaceholder={meta.field[1]}
                       />
                     </div>
 
@@ -621,7 +640,7 @@ export function ProfileForm({
                         <span className="muted">is any of</span>
                         <ListInput
                           label={`Rule ${i + 1} values ${c + 1}`}
-                          placeholder="value1, value2"
+                          placeholder="e.g. cancelled, canceled"
                           value={arr(values)}
                           onChange={(v) => {
                             const next = [...conditions];
@@ -710,7 +729,7 @@ export function ProfileForm({
             <ListInput
               label="Retryable error codes"
               numbers
-              placeholder="429, 500, 503, TIMEOUT"
+              placeholder="e.g. 429, 500, 503, TIMEOUT"
               value={arr(errors.transient)}
               onChange={(v) => edit((p) => (p.errors = { ...obj(p.errors), transient: v }))}
             />
@@ -720,7 +739,7 @@ export function ProfileForm({
             <ListInput
               label="Non-retryable error codes"
               numbers
-              placeholder="400, 404, 422"
+              placeholder="e.g. 400, 404, 422"
               value={arr(errors.terminal)}
               onChange={(v) => edit((p) => (p.errors = { ...obj(p.errors), terminal: v }))}
             />

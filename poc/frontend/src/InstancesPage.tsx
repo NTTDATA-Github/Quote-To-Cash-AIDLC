@@ -18,6 +18,22 @@ const LOGIN_WORDS: Record<string, string> = {
   OAUTH1_HMAC_SHA256: "OAuth 1.0a request signing",
 };
 
+/** Example values shown as placeholders for common settings. */
+const SETTING_EXAMPLES: Record<string, string> = {
+  username: "PORTAL_COMM_USER",
+  token_url: "https://auth.example.com/oauth/token",
+  client_id: "portal-client",
+  account_id: "1234567",
+  consumer_key: "ck-portal",
+  token_id: "tk-portal",
+  sap_client: "100",
+  sales_org: "1710",
+  dist_channel: "10",
+  division: "00",
+  order_type: "OR",
+  timeout_seconds: "30",
+};
+
 const slug = (text: string) =>
   text
     .toLowerCase()
@@ -62,7 +78,13 @@ function ConnectionForm({
           className="mono"
           aria-label={label}
           value={String(draft.settings?.[key] ?? "")}
-          placeholder={fallback !== undefined ? String(fallback) : ""}
+          placeholder={
+            fallback !== undefined && fallback !== ""
+              ? `${fallback} (default)`
+              : SETTING_EXAMPLES[key]
+                ? `e.g. ${SETTING_EXAMPLES[key]}`
+                : "e.g. value for this system"
+          }
           onChange={(e) => setSetting(key, e.target.value)}
         />
       </td>
@@ -103,7 +125,7 @@ function ConnectionForm({
             className="mono"
             value={draft.instance_id}
             readOnly={!isNew}
-            placeholder="lower-case letters, digits and dashes"
+            placeholder="e.g. sap-apac-prod"
             onChange={(e) => onChange({ instance_id: e.target.value })}
           />
         </label>
@@ -112,7 +134,7 @@ function ConnectionForm({
           <Hint>Root URL of the ERP API. Operation paths are appended to it.</Hint>
           <input
             className="mono"
-            placeholder="https://..."
+            placeholder="e.g. https://my300123-api.s4hana.example.com"
             value={draft.base_url}
             onChange={(e) => onChange({ base_url: e.target.value })}
           />
