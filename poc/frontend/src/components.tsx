@@ -41,7 +41,10 @@ const WORD: Record<string, string> = {
   CANCELLED: "Cancelled",
   NO_CHANGE: "No change",
   instance: "This instance",
-  standard: "Standard",
+  standard: "ERP type",
+  Standard: "ERP type",
+  Overridden: "This instance",
+  Removed: "Removed for this instance",
 };
 
 export function Badge({ value }: { value: string }) {
@@ -51,13 +54,20 @@ export function Badge({ value }: { value: string }) {
 
 /** A JSON text area that reports parse errors as you type. It starts from `initial`; give it
  * a new React `key` to load a different object. */
+/** One line of help under a field. */
+export function Hint({ children }: { children: ReactNode }) {
+  return <span className="field__hint">{children}</span>;
+}
+
 export function JsonEditor({
   label,
+  hint,
   initial,
   onChange,
   rows = 18,
 }: {
   label: string;
+  hint?: ReactNode;
   initial: unknown;
   onChange: (parsed: unknown) => void;
   rows?: number;
@@ -68,6 +78,7 @@ export function JsonEditor({
   return (
     <label className="field">
       <span className="field__label">{label}</span>
+      {hint && <Hint>{hint}</Hint>}
       <textarea
         className="code"
         rows={rows}
@@ -166,14 +177,14 @@ export function LookupEditor({
         return (
           <div key={name}>
             <h4 className="panel__subtitle">
-              <span className="mono">{name}</span>
-              {isRequired && <span className="muted"> (used by the ERP type)</span>}
+              List <span className="mono">{name}</span>
+              {isRequired && <span className="muted"> (the ERP type needs this list)</span>}
             </h4>
             <table className="table">
               <thead>
                 <tr>
-                  <th>Our code</th>
-                  <th>ERP code</th>
+                  <th>Our product code (in orders)</th>
+                  <th>The same product in this ERP</th>
                   <th className="col-action">
                     <span className="sr-only">Remove</span>
                   </th>
@@ -183,7 +194,8 @@ export function LookupEditor({
                 {rows.length === 0 && (
                   <tr>
                     <td colSpan={3} className="muted">
-                      No rows yet. A product that is not listed stops the order.
+                      No products yet. Click Add product. An order with a product that is not
+                      listed is stopped.
                     </td>
                   </tr>
                 )}
@@ -227,17 +239,18 @@ export function LookupEditor({
             </table>
             <div className="actions">
               <button className="btn btn--small" onClick={() => setRows(name, [...rows, ["", ""]])}>
-                Add row
+                Add product
               </button>
             </div>
           </div>
         );
       })}
+      <Hint>Most instances need only the lists above. Add another only if you changed the ERP type to use it.</Hint>
       <div className="inline-form">
         <input
           className="mono"
           aria-label="New lookup list name"
-          placeholder="new list name"
+          placeholder="name of another list"
           value={newList}
           onChange={(e) => setNewList(e.target.value.trim())}
         />

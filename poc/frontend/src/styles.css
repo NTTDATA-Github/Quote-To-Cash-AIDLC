@@ -262,6 +262,23 @@ tr.is-match td {
   font-weight: 600;
   font-size: 13px;
 }
+.examples {
+  margin-bottom: var(--space-3);
+}
+.examples summary {
+  cursor: pointer;
+  color: var(--brand);
+  font-weight: 600;
+  margin-bottom: var(--space-2);
+}
+.examples pre.code {
+  margin-bottom: var(--space-2);
+}
+.field__hint {
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
 .field__error {
   color: var(--status-danger-fg);
   font-size: 13px;

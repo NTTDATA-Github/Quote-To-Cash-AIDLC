@@ -869,3 +869,11 @@ aidlc-state.md updated. Increment COMPLETE through Build and Test.
 **Context**: Proof of concept outside the product; no product code changed.
 
 ---
+
+## POC: clearer UI wording
+**Timestamp**: 2026-12-10T08:37:01Z
+**User Input**: "wHAT IS CODE AND WHAT IS NAME, WHATS THE DIFFERENCE Code e.g. ACME_ERP Name ?" / "Make the UI obvious, thinks like this will be confusing" / "continue, try it on your end, and prompt me for checkiung the UI"
+**AI Response**: "Name first with hint; code (permanent ID) filled in from the name with hint; instance ID hint; one-line hint on every field; plain labels replacing internal terms on all four pages; examples for instance differences; status inputs show where each value is read from. Checks: ruff clean, pytest 37 passed, tsc and vite build clean. Browser check handed to the user because the shared browser window was being driven by another session."
+**Context**: Proof of concept outside the product; no product code changed.
+
+---

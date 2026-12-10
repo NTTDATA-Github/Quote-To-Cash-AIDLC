@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, describeError, type Instance, type InstanceSummary, type StatusResult } from "./api";
-import { ActionButton, Badge, Issues, PageHeader } from "./components";
+import { ActionButton, Badge, Hint, Issues, PageHeader } from "./components";
 
 interface Effective {
   operations: { fetch_status: { extract: Record<string, unknown> } };
@@ -10,6 +10,7 @@ export function StatusPage({ onGoToInstances }: { onGoToInstances: () => void })
   const [list, setList] = useState<InstanceSummary[]>([]);
   const [instanceId, setInstanceId] = useState("");
   const [inputs, setInputs] = useState<string[]>([]);
+  const [sources, setSources] = useState<Record<string, unknown>>({});
   const [fields, setFields] = useState<Record<string, string>>({});
   const [result, setResult] = useState<StatusResult | null>(null);
   const [issues, setIssues] = useState<string[]>([]);
@@ -30,8 +31,10 @@ export function StatusPage({ onGoToInstances }: { onGoToInstances: () => void })
     api
       .effective(instanceId)
       .then((profile) => {
-        const keys = Object.keys((profile as unknown as Effective).operations.fetch_status.extract);
+        const extract = (profile as unknown as Effective).operations.fetch_status.extract;
+        const keys = Object.keys(extract);
         setInputs(keys);
+        setSources(extract);
         setFields(Object.fromEntries(keys.map((k) => [k, ""])));
       })
       .catch((e) => setIssues(describeError(e)));
@@ -84,9 +87,19 @@ export function StatusPage({ onGoToInstances }: { onGoToInstances: () => void })
             ))}
           </select>
         </label>
+        <p className="field__hint">
+          One box per value the ERP type reads from the ERP&apos;s status answer. Leave a box empty
+          if the ERP would not send it.
+        </p>
         {inputs.map((key) => (
           <label key={key} className="field">
             <span className="field__label mono">{key}</span>
+            <Hint>
+              Read from the answer at{" "}
+              <span className="mono">
+                {typeof sources[key] === "string" ? String(sources[key]) : JSON.stringify(sources[key])}
+              </span>
+            </Hint>
             <input
               className="mono"
               value={fields[key] ?? ""}
@@ -122,7 +135,7 @@ export function StatusPage({ onGoToInstances }: { onGoToInstances: () => void })
                   <th className="num">#</th>
                   <th>When the ERP says</th>
                   <th>Our status</th>
-                  <th>Rule from</th>
+                  <th>Set by</th>
                 </tr>
               </thead>
               <tbody>

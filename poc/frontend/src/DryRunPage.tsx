@@ -2,6 +2,23 @@ import { useEffect, useState } from "react";
 import { api, describeError, type DryRunResult, type Instance, type InstanceSummary, type Json } from "./api";
 import { ActionButton, Badge, Issues, JsonEditor, PageHeader, Pre } from "./components";
 
+function describeSource(source: string) {
+  if (source.startsWith("settings.")) {
+    return (
+      <>
+        instance setting <span className="mono">{source.slice("settings.".length)}</span>
+      </>
+    );
+  }
+  if (source === "today") return "today's date";
+  if (source.startsWith("fixed value") || source.startsWith("template") || source === "—") return source;
+  return (
+    <>
+      order field <span className="mono">{source}</span>
+    </>
+  );
+}
+
 function show(values: unknown[]): string {
   if (values.length === 0) return "—";
   return values.map((v) => (typeof v === "string" ? v : JSON.stringify(v))).join(", ");
@@ -83,7 +100,13 @@ export function DryRunPage({
           </select>
         </label>
         {orderLoaded && (
-          <JsonEditor label="Our order (canonical fields)" initial={orderLoaded} onChange={setOrder} rows={26} />
+          <JsonEditor
+            label="Our order"
+            hint="A sample order in the portal's own field names, the same for every ERP. Change a value, e.g. a product code, and run again."
+            initial={orderLoaded}
+            onChange={setOrder}
+            rows={26}
+          />
         )}
         <div className="actions">
           <ActionButton
@@ -105,7 +128,7 @@ export function DryRunPage({
         )}
         {result?.request && (
           <div className="panel">
-            <h3 className="panel__title">Request</h3>
+            <h3 className="panel__title">The request the portal would send</h3>
             {result.request.steps_before.length > 0 && (
               <ol className="steps">
                 {result.request.steps_before.map((s) => (
@@ -129,7 +152,7 @@ export function DryRunPage({
             <h4 className="panel__subtitle">Body</h4>
             <Pre value={result.request.body} />
             <p className="muted">
-              The ERP order ID will be read from: <span className="mono">{JSON.stringify(result.request.erp_order_id_from)}</span>
+              After the ERP answers, its order number is read from: <span className="mono">{JSON.stringify(result.request.erp_order_id_from)}</span>
             </p>
           </div>
         )}
@@ -137,7 +160,7 @@ export function DryRunPage({
       </div>
         {result && (
           <div className="panel">
-            <h3 className="panel__title">Field mapping</h3>
+            <h3 className="panel__title">Where each value in the request comes from</h3>
             {result.differences.length > 0 && (
               <p className="muted">
                 This instance has {result.differences.length} difference
@@ -147,19 +170,19 @@ export function DryRunPage({
             <table className="table">
               <thead>
                 <tr>
-                  <th>ERP field</th>
-                  <th>Comes from</th>
-                  <th>How</th>
-                  <th>Value</th>
-                  <th>Origin</th>
+                  <th>Field in the request</th>
+                  <th>Taken from (our order or the instance)</th>
+                  <th>Rules applied</th>
+                  <th>Result</th>
+                  <th>Set by</th>
                 </tr>
               </thead>
               <tbody>
                 {result.rows.map((row) => (
                   <tr key={row.target} className={row.origin !== "Standard" ? "is-changed" : ""}>
                     <td className="mono">{row.target}</td>
-                    <td className="mono">{row.source}</td>
-                    <td>{row.how.join("; ") || "copy"}</td>
+                    <td>{describeSource(row.source)}</td>
+                    <td>{row.how.join("; ") || "copied as it is"}</td>
                     <td className="mono">{show(row.values)}</td>
                     <td>
                       <Badge value={row.origin} />

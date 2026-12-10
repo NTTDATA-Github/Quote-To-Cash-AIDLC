@@ -8,7 +8,7 @@ import {
   type Json,
   type ProfileSummary,
 } from "./api";
-import { ActionButton, Issues, JsonEditor, LookupEditor, Notice, PageHeader, Pre } from "./components";
+import { ActionButton, Hint, Issues, JsonEditor, LookupEditor, Notice, PageHeader, Pre } from "./components";
 
 const LOGIN_WORDS: Record<string, string> = {
   NONE: "None",
@@ -56,7 +56,6 @@ function ConnectionForm({
       <td>
         {label}
         {note && <span className="muted"> ({note})</span>}
-        <div className="mono muted">{key}</div>
       </td>
       <td>
         <input
@@ -75,12 +74,13 @@ function ConnectionForm({
     <div className="panel">
       <h3 className="panel__title">Connection details</h3>
       <p className="muted">
-        Generated from the ERP type <span className="mono">{form.erp_type}</span>. Only the login
-        methods it allows can be chosen.
+        This form comes from the ERP type <strong>{form.name}</strong>: it asks for what that ERP
+        needs, and offers only the login methods it allows.
       </p>
       <div className="grid">
         <label className="field">
           <span className="field__label">Name</span>
+          <Hint>What people see, e.g. the customer and the environment. You can change it later.</Hint>
           <input
             placeholder="e.g. Northwind SAP, APAC production"
             value={draft.label}
@@ -94,7 +94,12 @@ function ConnectionForm({
           />
         </label>
         <label className="field">
-          <span className="field__label">Instance ID</span>
+          <span className="field__label">Instance ID (permanent)</span>
+          <Hint>
+            {isNew
+              ? "Filled in from the name. Orders record it, so it cannot be changed after you create the instance."
+              : "Cannot be changed: orders record it."}
+          </Hint>
           <input
             className="mono"
             value={draft.instance_id}
@@ -105,6 +110,7 @@ function ConnectionForm({
         </label>
         <label className="field field--wide">
           <span className="field__label">Web address</span>
+          <Hint>The start of the ERP&apos;s API address. Request paths from the ERP type are added after it.</Hint>
           <input
             className="mono"
             placeholder="https://..."
@@ -114,6 +120,7 @@ function ConnectionForm({
         </label>
         <label className="field">
           <span className="field__label">Login method</span>
+          <Hint>How the portal logs in to this system. Changing it changes the settings asked for below.</Hint>
           <select value={draft.auth_method} onChange={(e) => onChange({ auth_method: e.target.value })}>
             {form.allowed_methods.map((m) => (
               <option key={m} value={m}>
@@ -124,8 +131,8 @@ function ConnectionForm({
           </select>
         </label>
         <div className="field">
-          <span className="field__label">Secret</span>
-          <span className="muted">
+          <span className="field__label">Password or secret</span>
+          <span className="field__hint">
             {secret
               ? `${secret}: kept in the secret store, never in this form. This POC does not ask for it.`
               : "This login method needs no secret."}
@@ -134,12 +141,16 @@ function ConnectionForm({
       </div>
 
       <h4 className="panel__subtitle">Settings</h4>
+      <p className="field__hint">
+        Leave a setting empty to use the default shown on the right. Settings marked required must
+        be filled in.
+      </p>
       <table className="table">
         <thead>
           <tr>
             <th>Setting</th>
             <th>Value for this instance</th>
-            <th>Default from the ERP type</th>
+            <th>Used when left empty</th>
           </tr>
         </thead>
         <tbody>
@@ -378,12 +389,18 @@ export function InstancesPage({
                       variant="primary"
                       onClick={() => onDryRun(draft.instance_id)}
                     />
-                    <ActionButton label="Show what an order uses" onClick={showEffective} />
+                    <ActionButton
+                      label={effective ? "Hide the combined configuration" : "Show the combined configuration"}
+                      onClick={() => (effective ? setEffective(null) : showEffective())}
+                    />
                     <ActionButton label="Delete instance" variant="danger" onClick={remove} />
                   </div>
                   {effective && (
                     <>
-                      <h4 className="panel__subtitle">Effective profile: the ERP type plus this instance&apos;s differences</h4>
+                      <h4 className="panel__subtitle">
+                        What an order to this instance uses: the ERP type with this
+                        instance&apos;s differences applied (as last saved)
+                      </h4>
                       <Pre value={effective} />
                     </>
                   )}
@@ -398,10 +415,11 @@ export function InstancesPage({
               <ConnectionForm draft={draft} form={form} isNew={mode.kind === "new"} onChange={update} />
 
               <div className="panel">
-                <h3 className="panel__title">Product lookup lists</h3>
+                <h3 className="panel__title">Products</h3>
                 <p className="muted">
-                  Our product code to this ERP&apos;s code. A product that is not listed stops the
-                  order instead of being guessed.
+                  Our orders use our own product codes; this ERP has its own. List each product
+                  with both codes. An order with a product that is not listed is stopped, never
+                  guessed.
                 </p>
                 <LookupEditor
                   value={draft.lookups ?? {}}
@@ -411,16 +429,27 @@ export function InstancesPage({
               </div>
 
               <div className="panel">
-                <h3 className="panel__title">Differences from the standard ERP type</h3>
+                <h3 className="panel__title">Differences from the standard (optional, advanced)</h3>
                 <p className="muted">
-                  Only request bodies, query parameters, extracted values and extra status rules
-                  (key <span className="mono">status_rules_extra</span>). Use{" "}
-                  <span className="mono">null</span> to stop sending a field. Leave{" "}
-                  <span className="mono">{"{}"}</span> to use the standard as it is.
+                  Most instances need none: leave <span className="mono">{"{}"}</span>. Use this
+                  only when this one system needs something the ERP type does not do, for example
+                  an extra field. You can add or remove fields that are sent, values that are read,
+                  and extra status rules. Request paths, login and error rules cannot be changed
+                  here.
                 </p>
+                <details className="examples">
+                  <summary>Show examples</summary>
+                  <p className="field__hint">Send one extra field:</p>
+                  <Pre value={{ operations: { submit: { body: { YY1_EndCustomer_SDH: { from: "parties.end_customer_name" } } } } }} />
+                  <p className="field__hint">Stop sending a field (null removes it):</p>
+                  <Pre value={{ operations: { submit: { body: { shipAddress: null } } } }} />
+                  <p className="field__hint">Add a status rule that is checked before the standard ones:</p>
+                  <Pre value={{ status_rules_extra: [{ when: { delivery_block: ["01"] }, then: "NO_CHANGE" }] }} />
+                </details>
+                {mode.kind === "view" && <h4 className="panel__subtitle">What this instance changes now</h4>}
                 {mode.kind === "view" &&
                   (differences.length === 0 ? (
-                    <p>No differences. This instance uses the standard ERP type.</p>
+                    <p>Nothing. This instance uses the ERP type as it is.</p>
                   ) : (
                     <ul className="mono">
                       {differences.map((d) => (
@@ -431,6 +460,7 @@ export function InstancesPage({
                 <JsonEditor
                   key={`override-${mode.kind}-${loadCount}`}
                   label="Differences (JSON)"
+                  hint="Click Validate to check them, then Dry run to see the effect."
                   initial={draft.override ?? {}}
                   onChange={(override) => update({ override: override as Json })}
                   rows={12}
