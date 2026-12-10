@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, describeError, type Json, type ProfileSummary } from "./api";
-import { ActionButton, Badge, Hint, Issues, JsonEditor, Notice, PageHeader } from "./components";
-
-const OPERATION_WORDS: Record<string, string> = {
-  find_existing: "Duplicate check",
-  submit: "Create sales order",
-  fetch_status: "Read status",
-  fetch_shipments: "Read deliveries",
-};
+import { ActionButton, Hint, Issues, JsonEditor, Notice, PageHeader } from "./components";
+import { ProfileForm } from "./ProfileForm";
 
 /** "Acme ERP 2" -> "ACME_ERP_2". Codes must start with a letter. */
 const toCode = (text: string) => {
@@ -19,148 +13,6 @@ const toCode = (text: string) => {
   return /^[0-9]/.test(code) ? `ERP_${code}` : code;
 };
 
-const LOGIN_WORDS: Record<string, string> = {
-  NONE: "None",
-  BASIC: "User name and password",
-  BEARER_TOKEN: "Bearer token",
-  OAUTH2_CLIENT_CREDENTIALS: "OAuth 2 client credentials",
-  OAUTH1_HMAC_SHA256: "Request signing (OAuth 1.0a)",
-};
-
-const API_STYLE_WORDS: Record<string, string> = {
-  REST_JSON: "REST with JSON",
-  SAP_ODATA_V2: "SAP OData V2 (handles SAP's CSRF token, response wrapper and dates)",
-};
-
-const asObject = <T,>(value: unknown): Record<string, T> =>
-  value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, T>) : {};
-
-const describeWhen = (when: unknown) =>
-  Object.entries(asObject<unknown>(when))
-    .map(([field, values]) => `${field} is ${Array.isArray(values) ? values.join(" or ") : String(values)}`)
-    .join(" and ");
-
-/** Read-only tables of a profile. The profile may be half-edited, so read it defensively. */
-function ProfileTables({ profile }: { profile: Json }) {
-  const auth = asObject<unknown>(profile.auth);
-  const methods = Array.isArray(auth.allowed_methods)
-    ? auth.allowed_methods.map((m) => LOGIN_WORDS[String(m)] ?? String(m)).join(", ")
-    : "";
-  const style = String(profile.api_style ?? "");
-  const settings = asObject<Json>(profile.instance_settings);
-  const operations = asObject<Json>(profile.operations);
-  const rules = (Array.isArray(profile.status_rules) ? profile.status_rules : []) as Json[];
-
-  return (
-    <>
-      <div className="panel">
-        <h3 className="panel__title">{String(profile.name ?? "")}</h3>
-        <dl className="facts">
-          <dt>Code (permanent ID)</dt>
-          <dd className="mono">{String(profile.erp_type ?? "")}</dd>
-          <dt>How it talks</dt>
-          <dd>{API_STYLE_WORDS[style] ?? style}</dd>
-          <dt>Login methods its instances may use</dt>
-          <dd>{methods}</dd>
-        </dl>
-      </div>
-
-      <div className="panel">
-        <h3 className="panel__title">Settings each instance fills in</h3>
-        <p className="muted">
-          When someone adds an instance of this ERP type, the form asks for these. A default is
-          used when the instance leaves the setting empty.
-        </p>
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Setting ID</th>
-              <th>Shown as</th>
-              <th>Default</th>
-              <th>Must be filled in</th>
-              <th>Added to every web address as</th>
-            </tr>
-          </thead>
-          <tbody>
-            {Object.keys(settings).length === 0 && (
-              <tr>
-                <td colSpan={5} className="muted">
-                  None. Instances only need a web address and a login.
-                </td>
-              </tr>
-            )}
-            {Object.entries(settings).map(([key, s]) => (
-              <tr key={key}>
-                <td className="mono">{key}</td>
-                <td>{String(s?.label ?? "")}</td>
-                <td className="mono">{String(s?.default ?? "—")}</td>
-                <td>{s?.required ? "Yes" : "No"}</td>
-                <td className="mono">{String(s?.query_param ?? "—")}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="panel">
-        <h3 className="panel__title">What the portal asks this ERP to do</h3>
-        <p className="muted">
-          Each row is one request. Words in {"{braces}"} are filled in from the order or the
-          instance when the request is built.
-        </p>
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Action</th>
-              <th>Request</th>
-              <th>Values it reads from the ERP&apos;s answer</th>
-            </tr>
-          </thead>
-          <tbody>
-            {Object.entries(operations).map(([name, op]) => (
-              <tr key={name}>
-                <td>{OPERATION_WORDS[name] ?? name}</td>
-                <td className="mono">
-                  {String(op?.method ?? "")} {String(op?.path ?? "")}
-                </td>
-                <td className="mono">{Object.keys(asObject(op?.extract)).join(", ") || "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="panel">
-        <h3 className="panel__title">How the ERP&apos;s status becomes our status</h3>
-        <p className="muted">
-          Checked from the top. The first rule that matches decides. If none matches, the order
-          does not move.
-        </p>
-        <table className="table">
-          <thead>
-            <tr>
-              <th className="num">#</th>
-              <th>When the ERP says</th>
-              <th>Our status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rules.map((rule, index) => (
-              <tr key={index}>
-                <td className="num">{index + 1}</td>
-                <td className="mono">{describeWhen(rule?.when)}</td>
-                <td>
-                  <Badge value={String(rule?.then ?? "")} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
-  );
-}
-
 type Mode = { kind: "none" } | { kind: "view"; code: string } | { kind: "new" };
 
 export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: string) => void }) {
@@ -171,6 +23,8 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
   const [loadCount, setLoadCount] = useState(0);
   const [issues, setIssues] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [view, setView] = useState<"form" | "json">("form");
+  const [jsonKey, setJsonKey] = useState(0);
 
   // "Add ERP type" form
   const [start, setStart] = useState<"blank" | "copy">("blank");
@@ -190,15 +44,20 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
     setNotice(null);
   };
 
+  const load = (profile: Json) => {
+    setSaved(profile);
+    setDraft(profile);
+    setView("form");
+    setLoadCount((n) => n + 1);
+  };
+
   const open = (code: string, message: string | null = null) => {
     reset();
     api
       .profile(code)
       .then((profile) => {
         setMode({ kind: "view", code });
-        setSaved(profile);
-        setDraft(profile);
-        setLoadCount((n) => n + 1);
+        load(profile);
         setNotice(message);
       })
       .catch((e) => setIssues(describeError(e)));
@@ -222,9 +81,7 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
     api
       .draftProfile(newCode, newName, start === "copy" ? copyFrom : null)
       .then((profile) => {
-        setSaved(profile);
-        setDraft(profile);
-        setLoadCount((n) => n + 1);
+        load(profile);
         setDraftReady(true);
       })
       .catch((e) => setIssues(describeError(e)));
@@ -234,7 +91,7 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
     reset();
     api
       .validateProfile(draft)
-      .then(() => setNotice("The profile is valid."))
+      .then(() => setNotice("Everything is filled in correctly."))
       .catch((e) => setIssues(describeError(e)));
   };
 
@@ -256,7 +113,7 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
       .saveProfile(mode.code, draft)
       .then((profile) => {
         setSaved(profile);
-        setNotice("Saved. Every instance of this ERP type still validates.");
+        setNotice("Saved. Every instance of this ERP type still works with it.");
         refresh();
       })
       .catch((e) => setIssues(describeError(e)));
@@ -278,14 +135,14 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
       .catch((e) => setIssues(describeError(e)));
   };
 
-  const shown = (draft && typeof draft === "object" ? draft : saved) as Json | null;
+  const shown = (draft && typeof draft === "object" && !Array.isArray(draft) ? draft : saved) as Json | null;
   const current = mode.kind === "view" ? list.find((p) => p.erp_type === mode.code) : undefined;
 
   return (
     <>
       <PageHeader
         title="ERP types"
-        description="Set up once per kind of ERP, for example SAP S/4HANA. It says how to build requests, how our fields map to the ERP's, how its statuses map to ours, and what each instance must fill in."
+        description="Set up once per kind of ERP, for example SAP S/4HANA. It says how the ERP talks, how to log in, what to send and read, how its statuses map to ours, and what each instance must fill in."
       >
         <ActionButton label="Add ERP type" variant="primary" onClick={() => startNew(null)} />
       </PageHeader>
@@ -326,22 +183,23 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
             </>
           )}
 
-          {mode.kind === "new" && (
+          {mode.kind === "new" && !draftReady && (
             <div className="panel">
               <h3 className="panel__title">Add ERP type</h3>
               <ol className="steps">
                 <li>Choose where to start, and give it a name.</li>
-                <li>Click Prepare. A draft appears below: check it and change what you need.</li>
+                <li>Click Prepare. A form appears with starting values: change anything in it.</li>
                 <li>Click Create ERP type. Nothing is saved before that.</li>
               </ol>
               <label className={`choice ${start === "blank" ? "is-active" : ""}`}>
                 <input type="radio" checked={start === "blank"} onChange={() => setStart("blank")} />
                 <span>
-                  <strong>Start from a blank skeleton</strong>
+                  <strong>Start from scratch</strong>
                   <br />
                   <span className="muted">
-                    The smallest working profile: create an order, read its status, three status
-                    rules. Use this for an ERP nothing like the ones you have.
+                    The form is pre-filled with simple example values (a REST API, a bearer token, an
+                    example create and status request) so you can see how each part works. Replace
+                    them with what your ERP needs.
                   </span>
                 </span>
               </label>
@@ -358,7 +216,7 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
                   <span className="muted">
                     {list.length === 0
                       ? "There is no ERP type to copy yet."
-                      : "For a variant of an ERP you already have, e.g. another SAP edition."}
+                      : "The form is pre-filled with everything from the ERP type you pick. Good for a variant, e.g. another SAP edition."}
                   </span>
                 </span>
               </label>
@@ -404,7 +262,7 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
                   />
                 </label>
               </div>
-              {!draftReady && <Issues issues={issues} />}
+              <Issues issues={issues} />
               <div className="actions">
                 <ActionButton
                   label="Prepare"
@@ -445,36 +303,63 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
               )}
               {mode.kind === "new" && (
                 <div className="callout callout--info">
-                  Draft of <strong>{newName}</strong> (<span className="mono">{newCode}</span>),
-                  not saved yet. Check it below, then click Create ERP type at the bottom.
+                  New ERP type <strong>{newName}</strong> (<span className="mono">{newCode}</span>), not
+                  saved yet.{" "}
+                  {start === "copy"
+                    ? "Everything below is copied from the ERP type you chose."
+                    : "Everything below is an example starting point, not a fixed choice."}{" "}
+                  Change what you need, then click Create ERP type at the bottom.
                 </div>
               )}
 
-              <ProfileTables profile={shown} />
+              <div className="view-switch" role="group" aria-label="How to edit">
+                <button
+                  className={`btn ${view === "form" ? "is-active" : ""}`}
+                  aria-pressed={view === "form"}
+                  onClick={() => setView("form")}
+                >
+                  Form
+                </button>
+                <button
+                  className={`btn ${view === "json" ? "is-active" : ""}`}
+                  aria-pressed={view === "json"}
+                  onClick={() => {
+                    setJsonKey((n) => n + 1);
+                    setView("json");
+                  }}
+                >
+                  JSON (advanced)
+                </button>
+                <Hint>Both edit the same ERP type. Use JSON only for rules the form does not show.</Hint>
+              </div>
+
+              {view === "form" ? (
+                <ProfileForm profile={shown} onChange={setDraft} revision={loadCount * 1000 + jsonKey} />
+              ) : (
+                <div className="panel">
+                  <JsonEditor
+                    key={`json-${loadCount}-${jsonKey}`}
+                    label="The whole ERP type as JSON"
+                    hint={
+                      <>
+                        Keep <span className="mono">erp_type</span> as it is: it is the permanent ID.
+                      </>
+                    }
+                    initial={shown}
+                    onChange={setDraft}
+                    rows={30}
+                  />
+                </div>
+              )}
 
               <div className="panel">
-                <h3 className="panel__title">Edit this ERP type</h3>
-                <p className="muted">
-                  Everything above comes from this configuration. Change it here and the tables
-                  above update as you type. Click Validate to check it.
-                  {mode.kind === "view" &&
-                    " Saving is refused if the change would break an existing instance of this ERP type."}
-                </p>
                 <Issues issues={issues} />
                 {mode.kind === "new" && <Notice text={notice} />}
-                <JsonEditor
-                  key={`${mode.kind}-${loadCount}`}
-                  label="Configuration (JSON)"
-                  hint={
-                    <>
-                      Keep <span className="mono">erp_type</span> as it is: it is the permanent ID.
-                      You can change <span className="mono">name</span>.
-                    </>
-                  }
-                  initial={saved}
-                  onChange={setDraft}
-                  rows={24}
-                />
+                <p className="muted">
+                  {mode.kind === "view"
+                    ? "Click Validate to check your changes, then Save changes. Saving is refused if a change would break an existing instance of this ERP type."
+                    : "Click Validate to check it, then Create ERP type. Nothing is saved before that."}
+                </p>
                 <div className="actions">
                   <ActionButton label="Validate" onClick={validate} />
                   {mode.kind === "view" ? (

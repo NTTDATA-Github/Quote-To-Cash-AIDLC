@@ -877,3 +877,11 @@ aidlc-state.md updated. Increment COMPLETE through Build and Test.
 **Context**: Proof of concept outside the product; no product code changed.
 
 ---
+
+## POC: editable ERP type form
+**Timestamp**: 2026-12-10T08:49:30Z
+**User Input**: "How did you auto add these? it can change for each ERP right asnd on adding ERP you added How it talks REST with JSON as default, why? there is no way to edit it, I am confused on seeing the add ERP page"
+**AI Response**: "Replaced the read-only ERP type tables with an editable form (API style, login methods with default, instance settings, requests with paths/parameters/values read, status rules with reorder, error codes); JSON view kept as advanced. Explained that the blank start is example values, not fixed choices."
+**Context**: Proof of concept outside the product; no product code changed.
+
+---

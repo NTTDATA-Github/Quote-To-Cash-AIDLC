@@ -262,6 +262,58 @@ tr.is-match td {
   font-weight: 600;
   font-size: 13px;
 }
+.view-switch {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.view-switch .btn.is-active {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+  font-weight: 600;
+}
+.subpanel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.subpanel__head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  cursor: pointer;
+}
+.subpanel__head input {
+  min-height: 0;
+}
+.subpanel__body {
+  margin-top: var(--space-3);
+}
+.request-row {
+  display: flex;
+  gap: var(--space-3);
+}
+.field--grow {
+  flex: 1;
+}
+.narrow {
+  width: 120px;
+}
+.condition {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-bottom: var(--space-1);
+}
+.condition input {
+  flex: 1;
+}
+.actions--tight {
+  margin-top: 0;
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+}
 .examples {
   margin-bottom: var(--space-3);
 }
@@ -275,6 +327,7 @@ tr.is-match td {
   margin-bottom: var(--space-2);
 }
 .field__hint {
+  display: block;
   color: var(--ink-muted);
   font-size: 12px;
   line-height: 1.4;
