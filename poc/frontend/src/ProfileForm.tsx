@@ -1,6 +1,8 @@
 /* Editable form for one ERP type. The JSON view covers the few rules the form does not show. */
 import { useEffect, useState } from "react";
+import type { LivePreview } from "./api";
 import { Hint, JsonEditor } from "./components";
+import { RequestPreview } from "./RequestPreview";
 
 // Loosely typed on purpose: the profile may be half-edited. The backend validates it.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -226,12 +228,17 @@ export function ProfileForm({
   profile,
   onChange,
   revision,
+  previews = {},
 }: {
   profile: P;
   onChange: (next: P) => void;
+  /** Live example request per operation, built against an example instance. */
+  previews?: Record<string, LivePreview | null>;
   /** Changes when a different profile is loaded, so the request-body editors reload. */
   revision: number;
 }) {
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const usage = previews.submit?.settings_usage ?? {};
   const edit = (fn: (p: P) => void) => {
     const next = structuredClone(profile);
     fn(next);
@@ -366,6 +373,7 @@ export function ProfileForm({
               <th>Default</th>
               <th className="col-action">Required</th>
               <th>Query parameter</th>
+              <th>Used in</th>
               <th className="col-action">
                 <span className="sr-only">Remove</span>
               </th>
@@ -374,7 +382,7 @@ export function ProfileForm({
           <tbody>
             {Object.keys(settings).length === 0 && (
               <tr>
-                <td colSpan={6} className="muted">
+                <td colSpan={7} className="muted">
                   No settings. Instances need only a base URL and credentials.
                 </td>
               </tr>
@@ -393,7 +401,7 @@ export function ProfileForm({
                 putRow(key, v);
               };
               return (
-                <tr key={i}>
+                <tr key={i} onFocusCapture={() => setHighlight(`settings.${key}`)}>
                   <td>
                     <input className="mono" aria-label={`Key ${i + 1}`} placeholder="e.g. sales_org" value={key} onChange={(e) => putRow(e.target.value, s)} />
                   </td>
@@ -422,6 +430,17 @@ export function ProfileForm({
                       value={String(s.query_param ?? "")}
                       onChange={(e) => setField("query_param", e.target.value)}
                     />
+                  </td>
+                  <td className="used-in">
+                    {(usage[key] ?? []).length === 0 ? (
+                      <span>Not used yet</span>
+                    ) : (
+                      <ul>
+                        {usage[key].map((u) => (
+                          <li key={u}>{u}</li>
+                        ))}
+                      </ul>
+                    )}
                   </td>
                   <td className="col-action">
                     <button
@@ -498,7 +517,13 @@ export function ProfileForm({
                 )}
                 {op && (
                   <>
-                    <div className="request-row">
+                    <RequestPreview
+                      compact
+                      title="Example request (example instance, sample order)"
+                      preview={previews[meta.key] ?? null}
+                      highlight={highlight}
+                    />
+                    <div className="request-row" onFocusCapture={() => setHighlight("path")}>
                       <label className="field">
                         <span className="field__label">Method</span>
                         <select value={String(op.method ?? "GET")} onChange={(e) => setOp((o) => (o.method = e.target.value))}>

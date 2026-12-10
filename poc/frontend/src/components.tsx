@@ -204,6 +204,7 @@ export function LookupEditor({
                       <input
                         className="mono"
                         aria-label={`${name} row ${index + 1}, our code`}
+                        data-list={name}
                         placeholder="e.g. NW-LAP-14"
                         value={ours}
                         onChange={(e) => {
@@ -217,6 +218,7 @@ export function LookupEditor({
                       <input
                         className="mono"
                         aria-label={`${name} row ${index + 1}, ERP code`}
+                        data-list={name}
                         placeholder="e.g. TG11-LAP14"
                         value={theirs}
                         onChange={(e) => {

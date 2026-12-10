@@ -9,6 +9,7 @@ import {
   type ProfileSummary,
 } from "./api";
 import { ActionButton, Hint, Issues, JsonEditor, LookupEditor, Notice, PageHeader, Pre } from "./components";
+import { RequestPreview, useLivePreview } from "./RequestPreview";
 
 const LOGIN_WORDS: Record<string, string> = {
   NONE: "None",
@@ -47,11 +48,15 @@ function ConnectionForm({
   form,
   isNew,
   onChange,
+  onFocusSource,
+  usage,
 }: {
   draft: Instance;
   form: InstanceForm;
   isNew: boolean;
   onChange: (change: Partial<Instance>) => void;
+  onFocusSource: (source: string) => void;
+  usage: Record<string, string[]>;
 }) {
   const loginSettings = form.login_settings[draft.auth_method] ?? {};
   const secret = form.login_secret[draft.auth_method];
@@ -67,7 +72,10 @@ function ConnectionForm({
     onChange({ settings });
   };
 
-  const row = (key: string, label: string, note: string | null, fallback?: string | number) => (
+  const row = (key: string, label: string, note: string | null, fallback?: string | number) => {
+    const isLogin = key in loginSettings;
+    const places = isLogin ? ["Authorization header"] : (usage[key] ?? []);
+    return (
     <tr key={key}>
       <td>
         {label}
@@ -77,6 +85,7 @@ function ConnectionForm({
         <input
           className="mono"
           aria-label={label}
+          onFocus={() => onFocusSource(isLogin ? "auth" : `settings.${key}`)}
           value={String(draft.settings?.[key] ?? "")}
           placeholder={
             fallback !== undefined && fallback !== ""
@@ -89,8 +98,20 @@ function ConnectionForm({
         />
       </td>
       <td className="mono">{fallback ?? "—"}</td>
+      <td className="used-in">
+        {places.length === 0 ? (
+          <span>Not used by any operation</span>
+        ) : (
+          <ul>
+            {places.map((u) => (
+              <li key={u}>{u}</li>
+            ))}
+          </ul>
+        )}
+      </td>
     </tr>
-  );
+    );
+  };
 
   return (
     <div className="panel">
@@ -136,13 +157,18 @@ function ConnectionForm({
             className="mono"
             placeholder="e.g. https://my300123-api.s4hana.example.com"
             value={draft.base_url}
+            onFocus={() => onFocusSource("base_url")}
             onChange={(e) => onChange({ base_url: e.target.value })}
           />
         </label>
         <label className="field">
           <span className="field__label">Authentication method</span>
           <Hint>Limited to the methods the ERP type allows. Determines the credential fields below.</Hint>
-          <select value={draft.auth_method} onChange={(e) => onChange({ auth_method: e.target.value })}>
+          <select
+            value={draft.auth_method}
+            onFocus={() => onFocusSource("auth")}
+            onChange={(e) => onChange({ auth_method: e.target.value })}
+          >
             {form.allowed_methods.map((m) => (
               <option key={m} value={m}>
                 {LOGIN_WORDS[m] ?? m}
@@ -171,6 +197,7 @@ function ConnectionForm({
             <th>Setting</th>
             <th>Value for this instance</th>
             <th>Default</th>
+            <th>Used in</th>
           </tr>
         </thead>
         <tbody>
@@ -207,6 +234,12 @@ export function InstancesPage({
   const [loadCount, setLoadCount] = useState(0);
   const [issues, setIssues] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const [previewOp, setPreviewOp] = useState("submit");
+  const live = useLivePreview(
+    draft && form ? () => api.previewInstance(draft, previewOp) : null,
+    { draft, previewOp },
+  );
 
   const refresh = useCallback(() => {
     api.instances().then(setList).catch((e) => setIssues(describeError(e)));
@@ -429,9 +462,24 @@ export function InstancesPage({
                 </div>
               )}
 
-              <ConnectionForm draft={draft} form={form} isNew={mode.kind === "new"} onChange={update} />
+              <div className="editor">
+              <div className="stack">
+              <ConnectionForm
+                draft={draft}
+                form={form}
+                isNew={mode.kind === "new"}
+                onChange={update}
+                onFocusSource={setHighlight}
+                usage={live.preview?.settings_usage ?? {}}
+              />
 
-              <div className="panel">
+              <div
+                className="panel"
+                onFocusCapture={(e) => {
+                  const list = (e.target as HTMLElement).dataset.list;
+                  if (list) setHighlight(`lookup:${list}`);
+                }}
+              >
                 <h3 className="panel__title">Product mapping</h3>
                 <p className="muted">
                   Maps portal product codes to this ERP&apos;s codes. Orders containing an unmapped product are rejected.
@@ -443,7 +491,7 @@ export function InstancesPage({
                 />
               </div>
 
-              <div className="panel">
+              <div className="panel" onFocusCapture={() => setHighlight(null)}>
                 <h3 className="panel__title">Overrides (advanced)</h3>
                 <p className="muted">
                   Instance-specific changes to the ERP type. Leave <span className="mono">{"{}"}</span> if none are needed. Allowed: request body, query parameters, response fields and additional status rules. Paths, authentication and error handling are defined on the ERP type.
@@ -492,6 +540,20 @@ export function InstancesPage({
                     </>
                   )}
                 </div>
+              </div>
+              </div>
+              <aside className="editor__preview">
+                <RequestPreview
+                  preview={live.preview}
+                  error={live.error}
+                  loading={live.loading}
+                  highlight={highlight}
+                  title="Live request preview"
+                  operations={["submit", "fetch_status", "find_existing"]}
+                  operation={previewOp}
+                  onOperation={setPreviewOp}
+                />
+              </aside>
               </div>
             </>
           )}

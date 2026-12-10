@@ -901,3 +901,11 @@ aidlc-state.md updated. Increment COMPLETE through Build and Test.
 **Context**: Proof of concept outside the product; no product code changed.
 
 ---
+
+## POC: live request preview
+**Timestamp**: 2026-12-10T10:51:17Z
+**User Input**: "It is very confusing, what si sap-client, I cannot visualise why these things are requiresd..." / "I want us to build the URL in UI itself, whenever someone types something that mainURL should be changed so we have neat visualisation and I need this kind of visualisation everywhere. you uinderstand right?,"
+**AI Response**: "Added a preview mode to the engine (never fails; missing values become visible markers) and /api/preview endpoints. Instance page: live request preview beside the form, rebuilt as you type, per operation, colour-coded by source with the edited field highlighted; Used in column per setting. ERP type page: example request inside each operation and Used in column per setting. 7 new tests (44 total)."
+**Context**: Proof of concept outside the product; no product code changed.
+
+---

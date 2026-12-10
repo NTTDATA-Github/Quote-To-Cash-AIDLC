@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, describeError, type Json, type ProfileSummary } from "./api";
 import { ActionButton, Hint, Issues, JsonEditor, Notice, PageHeader } from "./components";
 import { ProfileForm } from "./ProfileForm";
+import { useLivePreview } from "./RequestPreview";
 
 /** "Acme ERP 2" -> "ACME_ERP_2". Codes must start with a letter. */
 const toCode = (text: string) => {
@@ -137,6 +138,10 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
 
   const shown = (draft && typeof draft === "object" && !Array.isArray(draft) ? draft : saved) as Json | null;
   const current = mode.kind === "view" ? list.find((p) => p.erp_type === mode.code) : undefined;
+  const editing = shown && (mode.kind === "view" || draftReady) ? shown : null;
+  const submitPreview = useLivePreview(editing ? () => api.previewProfile(editing, "submit") : null, editing);
+  const statusPreview = useLivePreview(editing ? () => api.previewProfile(editing, "fetch_status") : null, editing);
+  const duplicatePreview = useLivePreview(editing ? () => api.previewProfile(editing, "find_existing") : null, editing);
 
   return (
     <>
@@ -327,7 +332,16 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
               </div>
 
               {view === "form" ? (
-                <ProfileForm profile={shown} onChange={setDraft} revision={loadCount * 1000 + jsonKey} />
+                <ProfileForm
+                  profile={shown}
+                  onChange={setDraft}
+                  revision={loadCount * 1000 + jsonKey}
+                  previews={{
+                    submit: submitPreview.preview,
+                    fetch_status: statusPreview.preview,
+                    find_existing: duplicatePreview.preview,
+                  }}
+                />
               ) : (
                 <div className="panel">
                   <JsonEditor

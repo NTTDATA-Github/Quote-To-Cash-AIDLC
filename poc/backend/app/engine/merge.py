@@ -84,7 +84,34 @@ def override_issues(profile: Profile, override: dict[str, Any]) -> list[str]:
 
 
 def effective_profile(profile: Profile, instance: Instance) -> Profile:
-    """The profile an order for this instance actually uses."""
+    """The profile an order for this instance actually uses. Raises ``ConfigError``."""
+    issues = instance_issues(profile, instance)
+    if issues:
+        raise ConfigError(issues)
+    return combine(profile, instance)
+
+
+def combine(profile: Profile, instance: Instance) -> Profile:
+    """Apply the instance's override to the profile, without the completeness checks.
+    Only the parts of the override that are allowed are applied."""
+    ops_patch = {
+        name: {k: v for k, v in patch.items() if k in _OVERRIDABLE_OPERATION_KEYS}
+        for name, patch in (instance.override.get("operations") or {}).items()
+        if name in profile.operations and isinstance(patch, dict)
+    }
+    merged = merge_patch(profile.model_dump(), {"operations": ops_patch})
+    extra_rules = instance.override.get("status_rules_extra") or []
+    extra = [
+        StatusRule.model_validate({**rule, "origin": "instance"})
+        for rule in (extra_rules if isinstance(extra_rules, list) else [])
+    ]
+    result = Profile.model_validate(merged)
+    result.status_rules = [*extra, *result.status_rules]
+    return result
+
+
+def instance_issues(profile: Profile, instance: Instance) -> list[str]:
+    """Everything that stops this instance from being used with this profile."""
     issues: list[str] = []
     if instance.erp_type != profile.erp_type:
         issues.append(
@@ -111,19 +138,7 @@ def effective_profile(profile: Profile, instance: Instance) -> Profile:
                 f"lookup list '{table}' is used by the ERP profile but missing on this instance"
             )
     issues += override_issues(profile, instance.override)
-    if issues:
-        raise ConfigError(issues)
-
-    merged = merge_patch(
-        profile.model_dump(), {"operations": instance.override.get("operations", {})}
-    )
-    extra = [
-        StatusRule.model_validate({**rule, "origin": "instance"})
-        for rule in instance.override.get("status_rules_extra", [])
-    ]
-    result = Profile.model_validate(merged)
-    result.status_rules = [*extra, *result.status_rules]
-    return result
+    return issues
 
 
 def describe_differences(override: dict[str, Any]) -> list[str]:

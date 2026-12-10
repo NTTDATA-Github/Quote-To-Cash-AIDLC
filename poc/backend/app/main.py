@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
 from . import store
+from .engine.live import live_request
 from .engine.mapping import MappingError
 from .engine.merge import describe_differences, effective_profile
 from .engine.preview import build_request, map_status, mapping_rows, status_inputs
@@ -207,6 +208,47 @@ def dry_run(body: DryRun) -> dict[str, Any]:
         "rows": mapping_rows(profile, instance, request["body"]),
         "differences": describe_differences(instance.override),
     }
+
+
+class InstancePreview(BaseModel):
+    instance: dict[str, Any]
+    operation: str = "submit"
+    order: dict[str, Any] | None = None
+
+
+class ProfilePreview(BaseModel):
+    profile: dict[str, Any]
+    operation: str = "submit"
+    order: dict[str, Any] | None = None
+
+
+@app.post("/api/preview/instance")
+def preview_instance(body: InstancePreview) -> dict[str, Any]:
+    """Live preview for the instance form: works on a half-filled, unsaved instance."""
+    profile = store.get_profile(str(body.instance.get("erp_type", "")))
+    order = body.order or store.sample_order()
+    return live_request(
+        profile, body.instance, order, operation=body.operation, today=date.today().isoformat()
+    )
+
+
+@app.post("/api/preview/profile")
+def preview_profile(body: ProfilePreview) -> dict[str, Any]:
+    """Live preview for the ERP type form, against an example instance with default settings."""
+    try:
+        profile = store.parse_profile(body.profile)
+    except store.Invalid as exc:
+        return {"operation": body.operation, "available": False, "issues": exc.issues}
+    example = {"base_url": "https://erp.example.com", "auth_method": profile.auth.default}
+    return live_request(
+        profile,
+        example,
+        body.order or store.sample_order(),
+        operation=body.operation,
+        today=date.today().isoformat(),
+        sample_lookups=True,
+        check_instance=False,
+    )
 
 
 @app.post("/api/status-test")

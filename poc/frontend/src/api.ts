@@ -100,7 +100,32 @@ export interface InstanceForm {
   lookups: string[];
 }
 
+export interface UrlPart {
+  text: string;
+  source: string;
+  missing?: string;
+}
+
+export interface LivePreview {
+  operation: string;
+  available: boolean;
+  method?: string;
+  url?: string;
+  url_parts?: UrlPart[];
+  headers?: { name: string; value: string; source: string }[];
+  body?: unknown;
+  body_fields?: { target: string; source: string; lookup: string | null }[];
+  reads?: Record<string, unknown>;
+  steps_before?: string[];
+  settings_usage?: Record<string, string[]>;
+  issues: string[];
+}
+
 export const api = {
+  previewInstance: (instance: Instance, operation: string, order?: unknown) =>
+    call<LivePreview>("POST", "/api/preview/instance", { instance, operation, order }),
+  previewProfile: (profile: unknown, operation: string) =>
+    call<LivePreview>("POST", "/api/preview/profile", { profile, operation }),
   profiles: () => call<ProfileSummary[]>("GET", "/api/profiles"),
   profile: (code: string) => call<Json>("GET", `/api/profiles/${code}`),
   validateProfile: (profile: unknown) => call<Json>("POST", "/api/profiles/validate", profile),
