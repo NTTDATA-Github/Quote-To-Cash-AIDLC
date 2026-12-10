@@ -52,8 +52,8 @@ export function StatusPage({ onGoToInstances }: { onGoToInstances: () => void })
 
   const header = (
     <PageHeader
-      title="Status rules"
-      description="Type what the ERP would return and see which rule matches and which status the order gets. Case and spaces are ignored."
+      title="Status test"
+      description="Enter the values an ERP returns to see which rule matches and the resulting order status."
     />
   );
 
@@ -62,7 +62,7 @@ export function StatusPage({ onGoToInstances }: { onGoToInstances: () => void })
       <>
         {header}
         <div className="panel empty">
-          <p className="muted">There is no ERP instance to test yet.</p>
+          <p className="muted">No instances available.</p>
           <button className="btn btn--primary" onClick={onGoToInstances}>
             Go to ERP instances
           </button>
@@ -76,9 +76,9 @@ export function StatusPage({ onGoToInstances }: { onGoToInstances: () => void })
     {header}
     <div className="split">
       <aside className="panel">
-        <h3 className="panel__title">What the ERP returns</h3>
+        <h3 className="panel__title">ERP response values</h3>
         <label className="field">
-          <span className="field__label">ERP instance</span>
+          <span className="field__label">Instance</span>
           <select value={instanceId} onChange={(e) => setInstanceId(e.target.value)}>
             {list.map((i) => (
               <option key={i.instance_id} value={i.instance_id}>
@@ -88,14 +88,13 @@ export function StatusPage({ onGoToInstances }: { onGoToInstances: () => void })
           </select>
         </label>
         <p className="field__hint">
-          One box per value the ERP type reads from the ERP&apos;s status answer. Leave a box empty
-          if the ERP would not send it.
+          Response fields read by Read status. Leave a field empty if the ERP does not return it.
         </p>
         {inputs.map((key) => (
           <label key={key} className="field">
             <span className="field__label mono">{key}</span>
             <Hint>
-              Read from the answer at{" "}
+              Response path:{" "}
               <span className="mono">
                 {typeof sources[key] === "string" ? String(sources[key]) : JSON.stringify(sources[key])}
               </span>
@@ -112,7 +111,7 @@ export function StatusPage({ onGoToInstances }: { onGoToInstances: () => void })
             label="Test"
             variant="primary"
             onClick={() => void test()}
-            disabledReason={!instanceId ? "Choose an instance." : null}
+            disabledReason={!instanceId ? "Select an instance." : null}
           />
         </div>
       </aside>
@@ -126,16 +125,16 @@ export function StatusPage({ onGoToInstances }: { onGoToInstances: () => void })
             </h3>
             <p className="muted">
               {result.result.rule_number === null
-                ? "No rule matched, so the order would not move. An operator would be warned."
+                ? "No rule matched. The order status is unchanged and an operator alert is raised."
                 : `Rule ${result.result.rule_number} matched.`}
             </p>
             <table className="table">
               <thead>
                 <tr>
                   <th className="num">#</th>
-                  <th>When the ERP says</th>
-                  <th>Our status</th>
-                  <th>Set by</th>
+                  <th>Condition</th>
+                  <th>Status</th>
+                  <th>Defined in</th>
                 </tr>
               </thead>
               <tbody>

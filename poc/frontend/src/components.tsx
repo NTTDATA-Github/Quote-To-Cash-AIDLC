@@ -40,11 +40,11 @@ const WORD: Record<string, string> = {
   CLOSED: "Closed",
   CANCELLED: "Cancelled",
   NO_CHANGE: "No change",
-  instance: "This instance",
+  instance: "Override",
   standard: "ERP type",
   Standard: "ERP type",
-  Overridden: "This instance",
-  Removed: "Removed for this instance",
+  Overridden: "Override",
+  Removed: "Removed",
 };
 
 export function Badge({ value }: { value: string }) {
@@ -166,7 +166,7 @@ export function LookupEditor({
     onChange({ ...value, [name]: Object.fromEntries(rows) });
 
   if (names.length === 0) {
-    return <p className="muted">This ERP type does not use lookup lists.</p>;
+    return <p className="muted">This ERP type does not use product mapping.</p>;
   }
 
   return (
@@ -177,14 +177,14 @@ export function LookupEditor({
         return (
           <div key={name}>
             <h4 className="panel__subtitle">
-              List <span className="mono">{name}</span>
-              {isRequired && <span className="muted"> (the ERP type needs this list)</span>}
+              <span className="mono">{name}</span>
+              {isRequired && <span className="muted"> (required by ERP type)</span>}
             </h4>
             <table className="table">
               <thead>
                 <tr>
-                  <th>Our product code (in orders)</th>
-                  <th>The same product in this ERP</th>
+                  <th>Portal product code</th>
+                  <th>ERP product code</th>
                   <th className="col-action">
                     <span className="sr-only">Remove</span>
                   </th>
@@ -194,8 +194,7 @@ export function LookupEditor({
                 {rows.length === 0 && (
                   <tr>
                     <td colSpan={3} className="muted">
-                      No products yet. Click Add product. An order with a product that is not
-                      listed is stopped.
+                      No products mapped.
                     </td>
                   </tr>
                 )}
@@ -245,12 +244,12 @@ export function LookupEditor({
           </div>
         );
       })}
-      <Hint>Most instances need only the lists above. Add another only if you changed the ERP type to use it.</Hint>
+      <Hint>Additional lists are only needed if the ERP type references them.</Hint>
       <div className="inline-form">
         <input
           className="mono"
           aria-label="New lookup list name"
-          placeholder="name of another list"
+          placeholder="list name"
           value={newList}
           onChange={(e) => setNewList(e.target.value.trim())}
         />
@@ -262,7 +261,7 @@ export function LookupEditor({
             setNewList("");
           }}
         >
-          Add lookup list
+          Add list
         </button>
       </div>
     </div>

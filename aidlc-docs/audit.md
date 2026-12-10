@@ -885,3 +885,11 @@ aidlc-state.md updated. Increment COMPLETE through Build and Test.
 **Context**: Proof of concept outside the product; no product code changed.
 
 ---
+
+## POC: collapsible operations and copy review
+**Timestamp**: 2026-12-10T08:58:19Z
+**User Input**: "I want 4. What the portal asks this ERP to do each option to be collapsable, each box are too big asnd revew every text and explanations and headers. make it proffesional and relevant"
+**AI Response**: "Operations render as collapsed rows (status badge, method, path, fields read) that expand on click. Rewrote headings, hints, labels, buttons and messages on all pages in concise, consistent terminology (General, Authentication, Instance settings, Operations, Status mapping, Error handling; Base URL, Product mapping, Overrides). Checks: tsc and build clean, pytest 37 passed."
+**Context**: Proof of concept outside the product; no product code changed.
+
+---

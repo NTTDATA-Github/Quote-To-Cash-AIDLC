@@ -91,7 +91,7 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
     reset();
     api
       .validateProfile(draft)
-      .then(() => setNotice("Everything is filled in correctly."))
+      .then(() => setNotice("Validation passed."))
       .catch((e) => setIssues(describeError(e)));
   };
 
@@ -101,7 +101,7 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
       .createProfile(draft)
       .then((profile) => {
         refresh();
-        open(String(profile.erp_type), "ERP type created. Next: add its first instance.");
+        open(String(profile.erp_type), "ERP type created. Add an instance to connect a system.");
       })
       .catch((e) => setIssues(describeError(e)));
   };
@@ -113,7 +113,7 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
       .saveProfile(mode.code, draft)
       .then((profile) => {
         setSaved(profile);
-        setNotice("Saved. Every instance of this ERP type still works with it.");
+        setNotice("Changes saved. All instances of this type remain valid.");
         refresh();
       })
       .catch((e) => setIssues(describeError(e)));
@@ -142,7 +142,7 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
     <>
       <PageHeader
         title="ERP types"
-        description="Set up once per kind of ERP, for example SAP S/4HANA. It says how the ERP talks, how to log in, what to send and read, how its statuses map to ours, and what each instance must fill in."
+        description="An ERP type defines how the portal integrates with one ERP product, such as SAP S/4HANA: API type, authentication, operations, status mapping and error handling. Instances of the type inherit this definition."
       >
         <ActionButton label="Add ERP type" variant="primary" onClick={() => startNew(null)} />
       </PageHeader>
@@ -177,29 +177,24 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
             <>
               <Notice text={notice} />
               <Issues issues={issues} title="Something went wrong" />
-              <p className="muted">
-                Choose an ERP type on the left to see and edit it, or click Add ERP type.
-              </p>
+              <p className="muted">Select an ERP type to view or edit it.</p>
             </>
           )}
 
           {mode.kind === "new" && !draftReady && (
             <div className="panel">
               <h3 className="panel__title">Add ERP type</h3>
-              <ol className="steps">
-                <li>Choose where to start, and give it a name.</li>
-                <li>Click Prepare. A form appears with starting values: change anything in it.</li>
-                <li>Click Create ERP type. Nothing is saved before that.</li>
-              </ol>
+              <p className="muted">
+                Choose a starting point and a name, then select Continue to review the full
+                definition. Nothing is saved until you select Create ERP type.
+              </p>
               <label className={`choice ${start === "blank" ? "is-active" : ""}`}>
                 <input type="radio" checked={start === "blank"} onChange={() => setStart("blank")} />
                 <span>
-                  <strong>Start from scratch</strong>
-                  <br />
-                  <span className="muted">
-                    The form is pre-filled with simple example values (a REST API, a bearer token, an
-                    example create and status request) so you can see how each part works. Replace
-                    them with what your ERP needs.
+                  <strong>Start from a template</strong>
+                  <span className="field__hint">
+                    A minimal REST definition with sample values for every section. Replace them
+                    with the details of your ERP.
                   </span>
                 </span>
               </label>
@@ -212,11 +207,10 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
                 />
                 <span>
                   <strong>Copy an existing ERP type</strong>
-                  <br />
-                  <span className="muted">
+                  <span className="field__hint">
                     {list.length === 0
-                      ? "There is no ERP type to copy yet."
-                      : "The form is pre-filled with everything from the ERP type you pick. Good for a variant, e.g. another SAP edition."}
+                      ? "No ERP types are available to copy."
+                      : "Starts with the full definition of the selected type. Suited to variants, such as another edition of the same ERP."}
                   </span>
                 </span>
               </label>
@@ -235,7 +229,7 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
               <div className="grid">
                 <label className="field">
                   <span className="field__label">Name</span>
-                  <Hint>What people see in lists and menus. You can change it later.</Hint>
+                  <Hint>Display name. Can be changed later.</Hint>
                   <input
                     placeholder="e.g. Acme ERP"
                     value={newName}
@@ -246,10 +240,10 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
                   />
                 </label>
                 <label className="field">
-                  <span className="field__label">Code (permanent ID)</span>
+                  <span className="field__label">Code</span>
                   <Hint>
-                    Filled in from the name. Instances use it to point at this ERP type, so it
-                    cannot be changed after you create it. Capitals, digits and _ only.
+                    Permanent identifier, generated from the name. Cannot be changed after creation.
+                    Uppercase letters, digits and underscores.
                   </Hint>
                   <input
                     className="mono"
@@ -265,10 +259,10 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
               <Issues issues={issues} />
               <div className="actions">
                 <ActionButton
-                  label="Prepare"
+                  label="Continue"
                   variant="primary"
                   onClick={prepareDraft}
-                  disabledReason={!newName.trim() ? "Give it a name first." : !newCode ? "The code is empty." : null}
+                  disabledReason={!newName.trim() ? "Enter a name." : !newCode ? "Enter a code." : null}
                 />
                 <ActionButton label="Cancel" onClick={() => setMode({ kind: "none" })} />
               </div>
@@ -279,22 +273,22 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
             <>
               {mode.kind === "view" && (
                 <div className="panel">
-                  <h3 className="panel__title">What you can do with this ERP type</h3>
+                  <h3 className="panel__title">Actions</h3>
                   <Notice text={notice} />
                   <div className="actions">
                     <ActionButton
-                      label="Add an instance of this type"
+                      label="Add instance"
                       variant="primary"
                       onClick={() => onAddInstance(mode.code)}
                     />
-                    <ActionButton label="Copy this type" onClick={() => startNew(mode.code)} />
+                    <ActionButton label="Duplicate" onClick={() => startNew(mode.code)} />
                     <ActionButton
                       label="Delete ERP type"
                       variant="danger"
                       onClick={remove}
                       disabledReason={
                         current && current.instances > 0
-                          ? `Used by ${current.instances} instance${current.instances === 1 ? "" : "s"}. Delete them first.`
+                          ? `In use by ${current.instances} instance${current.instances === 1 ? "" : "s"}. Delete ${current.instances === 1 ? "it" : "them"} first.`
                           : null
                       }
                     />
@@ -303,12 +297,11 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
               )}
               {mode.kind === "new" && (
                 <div className="callout callout--info">
-                  New ERP type <strong>{newName}</strong> (<span className="mono">{newCode}</span>), not
-                  saved yet.{" "}
+                  Draft: <strong>{newName}</strong> (<span className="mono">{newCode}</span>).{" "}
                   {start === "copy"
-                    ? "Everything below is copied from the ERP type you chose."
-                    : "Everything below is an example starting point, not a fixed choice."}{" "}
-                  Change what you need, then click Create ERP type at the bottom.
+                    ? "Values are copied from the selected ERP type."
+                    : "Values are template samples and can all be changed."}{" "}
+                  Not saved until you select Create ERP type.
                 </div>
               )}
 
@@ -330,7 +323,7 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
                 >
                   JSON (advanced)
                 </button>
-                <Hint>Both edit the same ERP type. Use JSON only for rules the form does not show.</Hint>
+                <Hint>Both views edit the same definition. Use JSON for rules not shown in the form.</Hint>
               </div>
 
               {view === "form" ? (
@@ -339,10 +332,10 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
                 <div className="panel">
                   <JsonEditor
                     key={`json-${loadCount}-${jsonKey}`}
-                    label="The whole ERP type as JSON"
+                    label="Definition (JSON)"
                     hint={
                       <>
-                        Keep <span className="mono">erp_type</span> as it is: it is the permanent ID.
+                        Do not change <span className="mono">erp_type</span>; it is the permanent code.
                       </>
                     }
                     initial={shown}
@@ -357,8 +350,8 @@ export function ProfilesPage({ onAddInstance }: { onAddInstance: (erpType: strin
                 {mode.kind === "new" && <Notice text={notice} />}
                 <p className="muted">
                   {mode.kind === "view"
-                    ? "Click Validate to check your changes, then Save changes. Saving is refused if a change would break an existing instance of this ERP type."
-                    : "Click Validate to check it, then Create ERP type. Nothing is saved before that."}
+                    ? "Changes that would invalidate an existing instance are rejected on save."
+                    : "Validate checks the definition without saving it."}
                 </p>
                 <div className="actions">
                   <ActionButton label="Validate" onClick={validate} />

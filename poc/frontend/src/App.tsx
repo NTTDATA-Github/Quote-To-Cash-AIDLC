@@ -7,10 +7,10 @@ import { StatusPage } from "./StatusPage";
 type Tab = "profiles" | "instances" | "dry-run" | "status";
 
 const TABS: { id: Tab; label: string; hint: string }[] = [
-  { id: "profiles", label: "1. ERP types", hint: "Add or edit a kind of ERP" },
-  { id: "instances", label: "2. ERP instances", hint: "Add or edit one real system" },
-  { id: "dry-run", label: "3. Dry run", hint: "See the request an order produces" },
-  { id: "status", label: "4. Status rules", hint: "See which status an ERP answer gives" },
+  { id: "profiles", label: "ERP types", hint: "Integration definitions" },
+  { id: "instances", label: "Instances", hint: "Connected systems" },
+  { id: "dry-run", label: "Dry run", hint: "Preview a request" },
+  { id: "status", label: "Status test", hint: "Test status mapping" },
 ];
 
 export function App() {
@@ -23,11 +23,8 @@ export function App() {
     <div className="app" data-theme={theme}>
       <header className="topbar">
         <div>
-          <h1 className="topbar__title">ERP configuration</h1>
-          <p className="topbar__sub">
-            Proof of concept: connect ERPs by configuration, without adapter code. Nothing is sent to
-            any ERP.
-          </p>
+          <h1 className="topbar__title">ERP integration settings</h1>
+          <p className="topbar__sub">Proof of concept. No requests are sent to any ERP.</p>
         </div>
         <button className="btn" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>
           {theme === "light" ? "Dark theme" : "Light theme"}

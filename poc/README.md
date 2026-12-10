@@ -44,10 +44,10 @@ status polling and no notifications. "Dry run" shows the request that would be s
 
 | Page | Actions (always visible; a button that cannot be used says why) |
 |---|---|
-| 1. ERP types | **Add ERP type** (blank skeleton or copy of an existing type) · **Add an instance of this type** · **Copy this type** · **Delete ERP type** (only when it has no instances) · Validate · Save changes |
-| 2. ERP instances | Choose an ERP type, then **Add instance**: the form is generated from that type (allowed login methods, the login's settings, the type's settings with defaults, the lookup lists it uses) · **Dry run an order** · **Show what an order uses** · **Delete instance** · Validate · Save changes |
-| 3. Dry run | Pick an instance, edit the order, **Run dry run** |
-| 4. Status rules | Pick an instance, type the ERP's values, **Test** |
+| ERP types | **Add ERP type** (from a template or a copy) · **Add instance** · **Duplicate** · **Delete ERP type** (only when it has no instances) · edit every section in a form (General, Authentication, Instance settings, Operations, Status mapping, Error handling) or as JSON · Validate · Save changes |
+| Instances | Select an ERP type, then **Add instance**: the form is generated from that type (allowed authentication methods, credential fields, instance settings with defaults, product mapping lists) · **Dry run** · **Show effective configuration** · **Delete** · Validate · Save changes |
+| Dry run | Select an instance, edit the sample order, **Run dry run** |
+| Status test | Select an instance, enter the ERP's response values, **Test** |
 
 The sample SAP and NetSuite configuration is there to try things with. To start with
 nothing, point the backend at an empty folder:
@@ -55,17 +55,17 @@ nothing, point the backend at an empty folder:
 
 ## Try the operator journey
 
-1. **1. ERP types** → open SAP S/4HANA → **Copy this type**. Code `SAP_S4_APAC`, name
-   `SAP S/4HANA, APAC edition` → **Prepare the profile** → **Create ERP type**.
-2. **Add an instance of this type**. Name `Northwind SAP, APAC production` (the ID fills in),
-   web address `https://apac.example.com`, user name `PORTAL`.
+1. **ERP types** → open SAP S/4HANA → **Duplicate**. Name `SAP S/4HANA, APAC edition` (the
+   code fills in) → **Continue** → **Create ERP type**.
+2. **Add instance**. Name `Northwind SAP, APAC production` (the ID fills in), base URL
+   `https://apac.example.com`, user name `PORTAL`.
 3. Click **Validate** before filling in the rest. Expected: sales organization is required.
-4. Fill in sales organization `2010`. Under `materials`, **Add row**: `NW-LAP-14` →
+4. Fill in sales organization `2010`. Under `materials`, **Add product**: `NW-LAP-14` →
    `TG11-LAP14`, and `NW-DOCK-U4` → `TG12-DOCKU4` → **Create instance**.
-5. **Dry run an order**. Expected: a request to `https://apac.example.com/...` with
+5. **Dry run**. Expected: a request to `https://apac.example.com/...` with
    `SalesOrganization` `2010`.
-6. Back on the instance, **Delete instance**; then on the ERP type, **Delete ERP type**
-   (it is disabled while the type still has instances).
+6. On the instance, **Delete**; then on the ERP type, **Delete ERP type** (disabled while the
+   type still has instances).
 
 ## Run it
 
