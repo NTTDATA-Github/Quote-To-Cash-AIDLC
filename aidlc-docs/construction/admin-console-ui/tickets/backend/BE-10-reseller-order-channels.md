@@ -1,10 +1,26 @@
 ---
 id: BE-10
-title: Reseller "order channels" (API client, file upload, auto-create) don't exist on the backend
+title: "DECIDED: stay file/email-only (no reseller Order API) — remaining scope is the smaller, independent fixes"
 category: backend
 severity: Medium
-source: schema-gap-analysis (ui/src/data/resellers/types.ts vs src/api/graphql/operator/schema.py)
+source: schema-gap-analysis (ui/src/data/resellers/types.ts vs src/api/graphql/operator/schema.py); decided 2026-12-24
 ---
+
+## Decision (2026-12-24)
+
+**No reseller Order API, file-upload channel, or auto-create — stay file/email-only.**
+BE-14's quote-out/PO-in(PDF+LLM)/status-out email loop is the one and only channel a
+realistic, non-integrated reseller gets; there is no authenticated API caller, keeping
+ADR-0008 ("resellers are reached only through outbound webhooks, never as authenticated
+GraphQL callers") fully intact with no extension. This resolves this ticket's biggest,
+most speculative piece (the "Order API" decision below) — **do not build the Order API
+key-issuance, file-ingestion-channel, or auto-create-after-N-clean-orders pieces.**
+
+**What's left, and still worth doing regardless of that decision** (flagged as such when
+this ticket was first written): the smaller `ResellerType`/`registerResellerWebhook` gaps
+below. [BE-14](BE-14-reseller-email-communication-loop.md) specifically needs
+`contactEmail` to exist before it can send anything — this part is not optional filler,
+it's a real dependency.
 
 ## Area
 
@@ -62,40 +78,24 @@ operator, acting on the reseller's behalf, can today. An inbound "Order API" tha
 reseller authenticate and submit directly is the opposite of ADR-0008's decision, not an
 extension of it.
 
-## Recommended fix
+## Recommended fix — remaining scope only (Order API/file-channel/auto-create are out)
 
-- Confirm this is in scope before building it, and if so, treat it as an explicit decision
-  to add to or override ADR-0008, not a routine schema addition — it's the biggest
-  net-new surface in this whole gap analysis, and may be a deliberate "later" item.
-- If it's needed, an inbound Order API almost certainly should **not** be GraphQL (keeping
-  ADR-0008's "never an authenticated GraphQL caller" intact): a narrow, API-key-authenticated
-  HTTP endpoint that resellers call directly, separate from `/graphql/operator`, landing in
-  the same order-intake path `submitOrder` already uses once past auth.
-- File-based PO ingestion needs a defined file format and a parser/validator, plus
-  somewhere to land rejected rows for operator review.
-- "Auto-create after N clean orders" is a policy flag plus a worker-side rule, not a
-  synchronous mutation — fits the existing worker's reconciliation-sweeper pattern.
-- Separately from the above (and worth doing regardless of the Order API decision): add
-  `status`/`contactEmail` to `ResellerType`, surface per-endpoint health instead of just
-  `is_active`, add an `event_types` argument to `registerResellerWebhook` so a reseller's
-  chosen update types can be passed through instead of always sending `None`, and either
-  add `subsidiary_id` to `BindingType` or otherwise resolve how one ERP instance serves
-  customer IDs for more than one subsidiary. The quote shape mismatch is really a
-  frontend-side scoping question for FE work once this ticket's channels decision is made,
-  not a backend gap by itself — `issueQuote` already supports multi-line, end-customer,
-  ship-to quotes; the UI model just doesn't use that range yet.
+- Add `status` and `contactEmail` to `ResellerType`/`ResellerDetail` — `contactEmail` is a
+  real BE-14 dependency, not speculative.
+- Surface per-endpoint health (`EndpointState`'s `failing`/`queued`/`nextRetryAt`) instead
+  of just `is_active`, plus a connection test.
+- Add an `event_types` argument to `registerResellerWebhook` so a reseller's chosen update
+  types are passed through instead of the mutation always sending `None`.
+- Resolve the binding/customer-ID keying mismatch: either add `subsidiary_id` to
+  `BindingType`, or otherwise decide how one ERP instance serves correct per-subsidiary
+  customer IDs when more than one subsidiary routes through it.
+- The quote shape mismatch (`QuoteInput` vs. `issueQuote`'s real multi-line/end-customer/
+  ship-to shape) is a frontend-side scoping question once BE-14's UI exists, not a backend
+  gap — `issueQuote` already supports the fuller range; the UI model just doesn't use it.
 
 ## Acceptance criteria
 
-- [ ] Scope decision recorded for the Order API channel: build now (with an ADR update),
-      or defer.
-- [ ] If building: a reseller can be issued an Order API key via a non-GraphQL endpoint,
-      shown to the operator once (same "shown once" pattern the webhook signing secret
-      already uses).
-- [ ] If building: an uploaded PO file in the agreed format creates an order the same way
-      `submitOrder` does today.
-- [ ] If building: the auto-create threshold is configurable per reseller and enforced by
-      the worker, not the operator console itself.
+- [x] Order API / file-upload channel / auto-create: decided — not building these.
 - [ ] `ResellerType` exposes status and contact email; webhook endpoints expose health
       detail beyond `is_active`.
 - [ ] `registerResellerWebhook` accepts an `event_types` argument, and a reseller's chosen

@@ -44,10 +44,15 @@ the whole domain.
 
 ## Suggested order
 
+**Decisions made 2026-12-24** (see each ticket for the full reasoning): BE-11/BE-16
+(products) → no catalog, redesign the UI ([FE-20](frontend/FE-20-remove-product-matching-ui.md));
+BE-10 → stay file/email-only, no reseller Order API; BE-15's SAP question → stays
+read-only/MCP-only. These narrow what's left to build; the open items below reflect that.
+
 1. **Quick wins first** (design/ in full, plus FE-10, FE-11, FE-12, FE-13, FE-15, FE-16, FE-18) — small, isolated, no open product decisions.
 2. **Wire it up early** (FE-19) — the GraphQL client, Keycloak sign-in, and role guards need no backend work at all (they're a port from `main`'s `ui/`), so there's no reason to wait on the BE-0x tickets to start this. Doing it early also means each BE-0x ticket can be checked against the real app as it lands, via the `VITE_DATA_SOURCE` switch, instead of all at once at the end.
-3. **Medium-effort frontend** (FE-01 through FE-07, FE-14, FE-17) — real UI work, still no backend dependency.
-4. **Decide, then build** (FE-08, FE-09 + BE-01 through BE-17) — these need a product/design decision or backend work before or alongside the frontend change. Rough dependency order: BE-08's config-engine-vs-codegen decision and BE-12's connection-health decision first (several others read off them), then BE-01 (the shared approval workflow), then BE-06 and BE-09 (which build on BE-01's approval state). BE-10 and BE-11 each need a decision before any code at all. BE-13 depends on BE-08 (no mapping data model to write into otherwise). BE-15 depends on BE-08's Postgres persistence work (don't duplicate the storage layer). **BE-16 should be decided before or alongside BE-11** — BE-11 poses a per-entity, one-off choice that BE-16 reframes as one reusable pattern; deciding BE-11 first risks a decision BE-16 then has to undo. **BE-17 is the direct completion of BE-08** — the document model and UI are real, but nothing in delivery or status reconciliation reads them yet; do it right after BE-08, before trusting the Field Mapping screen as a real control.
+3. **Medium-effort frontend** (FE-01 through FE-07, FE-14, FE-17, FE-20) — real UI work, still no backend dependency.
+4. **Backend build order** (no decisions left pending): BE-12 (connection health — several others read off it) → BE-01 (shared approval workflow) → BE-06, BE-09 (build on BE-01's approval state) → BE-07 → BE-14 (reseller email loop) → BE-15's remaining `poc/`/MCP-parity scope → BE-10's remaining small fixes (status/contactEmail/`event_types`/binding-keying) → BE-03, BE-04, BE-05 (independent, slot in anywhere). BE-13 (closed) and BE-17 (closed) already sit before this list, BE-08 (closed) before both. BE-02 is in progress.
 
 **BE-13 through BE-17 were added after the original gap analysis**, from hands-on conversation that followed it (testing the field-mapping chat panel live, walking the reseller order/quote lifecycle end to end, auditing what the config-engine migration itself left unfinished, naming the master-data-vs-O2C-flow distinction the backend never made explicit, and resolving — see [ADR-0028](../../../../docs/adr/0028-order-origin-push-draft-erp-confirms.md) — a real, undocumented contradiction between two shipped commits over where an order originates). This backlog was scoped from a UX audit plus a schema-field-by-field comparison — both bounded exercises — so treat it as the best list known so far, not a closed one; further hands-on use, especially of BE-06 through BE-12 once built, should keep surfacing gaps the same way these five did.
 
@@ -85,6 +90,7 @@ the whole domain.
 | [FE-17](frontend/FE-17-wizard-step-mismatch.md) | Wizard allows continuing past unmatched products, then blocks go-live | Medium |
 | [FE-18](frontend/FE-18-assistant-nav-stub-cleanup.md) | "Assistant" nav stub and nested `<main>` | Low |
 | [FE-19](frontend/FE-19-wire-ui-to-real-backend.md) | Wire the revamped UI to the real backend | High |
+| [FE-20](frontend/FE-20-remove-product-matching-ui.md) | Remove the wizard's product-matching step and SubsidiaryDetail's products summary (no catalog, by decision) | Medium |
 
 ## Backend
 
@@ -99,11 +105,11 @@ the whole domain.
 | [BE-07](backend/BE-07-order-timeline-projection.md) | Orders query has no filtering/pagination or narrative timeline | High |
 | [BE-08](backend/BE-08-field-mapping-configuration-model.md) | Field Mapping's data model doesn't exist yet — but a POC engine covers most of it | High |
 | [BE-09](backend/BE-09-subsidiary-pending-move-approval.md) | SubsidiaryType is missing most fields, including pending-move approval | Medium |
-| [BE-10](backend/BE-10-reseller-order-channels.md) | Reseller order channels (API/files/auto-create) — conflicts with ADR-0008 | Medium |
-| [BE-11](backend/BE-11-product-catalog.md) | No product catalog — was deliberately removed; confirm before rebuilding | Medium |
+| [BE-10](backend/BE-10-reseller-order-channels.md) | DECIDED: file/email-only, no reseller Order API — remaining scope is small fixes | Medium |
+| [BE-11](backend/BE-11-product-catalog.md) | DECIDED: no product catalog — see [FE-20](frontend/FE-20-remove-product-matching-ui.md) | Medium |
 | [BE-12](backend/BE-12-connection-health-and-detail.md) | ErpInstanceType covers almost none of what Connection detail needs | High |
 | [BE-13](backend/BE-13-mapping-chat-real-extraction.md) | Field Mapping's chat panel has no understanding at all — it echoes, it doesn't extract | High |
 | [BE-14](backend/BE-14-reseller-email-communication-loop.md) | No channel reaches the realistic reseller — quote-out, PO-in, status-out | High |
-| [BE-15](backend/BE-15-finish-adapter-retirement.md) | Finish the ERP adapter retirement (SAP, poc/ deletion, MCP parity) | Medium |
-| [BE-16](backend/BE-16-master-data-sync-layer.md) | No master-data-sync layer — products, customers, price lists, UOM/tax each handled differently or not at all | High |
+| [BE-15](backend/BE-15-finish-adapter-retirement.md) | DECIDED: SAP stays read-only/MCP-only — remaining scope is poc/ deletion, MCP parity | Medium |
+| [BE-16](backend/BE-16-master-data-sync-layer.md) | DECIDED (products): no sync layer — customer/price-list/UOM-tax sub-questions still open | Medium |
 | [BE-17](backend/BE-17-mapping-document-not-wired-to-delivery.md) | Field-mapping/status-rule documents (BE-08) don't drive live delivery yet — request-building still reads the static builtin profiles | High |

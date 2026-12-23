@@ -1,12 +1,19 @@
 ---
 id: BE-15
-title: Finish the ERP adapter retirement (SAP, poc/ deletion, MCP parity)
+title: "DECIDED: SAP stays read-only/MCP-only — finish adapter retirement without it (poc/ deletion, MCP parity)"
 category: backend
 severity: Medium
-source: follow-up on the config-engine migration (commit dd6a97b)
+source: follow-up on the config-engine migration (commit dd6a97b); SAP question decided 2026-12-24
 ---
 
 # Finish the ERP adapter retirement
+
+## Decision (2026-12-24)
+
+**SAP stays read-only/MCP-only.** No SAP profile for the config engine, no write-capable
+SAP delivery — matches the existing ADR-0021/0022/0026 design, and `registry.py`'s own
+comment already says this is deliberate, not unfinished. This ticket's remaining scope is
+the `poc/` deletion and MCP parity work, which doesn't depend on that question either way.
 
 **Related**: [BE-08](BE-08-field-mapping-configuration-model.md) — covers persisting and
 exposing the config engine's *mapping/document* side through the operator schema; this
@@ -47,28 +54,27 @@ places to look" outcome the engine migration was meant to avoid for the ERPs it 
 
 ## Recommended fix
 
-- Get the ADR-0021/0022 decision first: should SAP become a registered, write-capable
-  delivery target at all, or stay read-only/MCP-only by design? `test_sap_differential.py`
-  and `test_sap_engine_against_mock.py` already exist and suggest someone anticipated
-  building a SAP profile — confirm whether that decision was actually made or the tests are
-  speculative, before treating "migrate SAP" as settled scope.
-- If the decision is yes: write a SAP profile under
-  `config_engine/infrastructure/builtin_profiles/`, proven via the same
-  differential-testing approach used for NetSuite/Odoo.
+- **Do not write a SAP profile or register it for delivery** — decided, out of scope.
+  `test_sap_differential.py`/`test_sap_engine_against_mock.py`, if they exist, were
+  speculative; leave them as-is or remove them if they assume SAP will be registered,
+  rather than treating them as a mandate to finish that work.
 - Give the config engine a `list_items`/`list_customers` read capability (or equivalent)
-  so `scripts/mcp_erp.py` can be ported onto it instead of building its own adapters.
-- Once all three ERPs are served by the engine and the MCP server no longer needs the old
-  classes: delete `NetSuiteAdapter`, `OdooAdapter`, `SapAdapter`, and the `poc/` folder
-  entirely (`poc/backend`, `poc/frontend`, `poc/docs`, `poc/README.md`).
+  for NetSuite/Odoo so `scripts/mcp_erp.py` can be ported onto it instead of building its
+  own adapters — SAP's MCP server access stays on `SapAdapter` directly, unaffected by
+  this, since SAP was never going through the engine.
+- Delete `NetSuiteAdapter` and `OdooAdapter` once the MCP server no longer needs them
+  (per the point above) and the `poc/` folder entirely (`poc/backend`, `poc/frontend`,
+  `poc/docs`, `poc/README.md`). **Keep `SapAdapter`** — it's still the real, live,
+  read-only implementation the MCP server uses; it isn't being retired, only the two
+  classes the engine migration actually replaced are.
 - This also needs the Postgres persistence BE-08 is building for profiles/overrides —
   don't duplicate that storage work here; depend on it.
 
 ## Acceptance criteria
 
-- [ ] SAP order delivery runs through the config engine, proven via differential testing
-      against the old `SapAdapter`, the same way NetSuite/Odoo were.
-- [ ] `scripts/mcp_erp.py` no longer constructs any of the three old adapter classes
-      directly.
-- [ ] `NetSuiteAdapter`, `OdooAdapter`, `SapAdapter`, and `poc/` are deleted from the
-      repository.
+- [x] SAP order delivery via the config engine: decided — not building this.
+- [ ] `scripts/mcp_erp.py` no longer constructs `NetSuiteAdapter`/`OdooAdapter` directly
+      (it keeps constructing `SapAdapter` — that's still the real implementation).
+- [ ] `NetSuiteAdapter`, `OdooAdapter`, and `poc/` are deleted from the repository.
+      `SapAdapter` is **kept** — it is not being retired.
 - [ ] Full test suite and import-linter contracts stay clean after deletion.

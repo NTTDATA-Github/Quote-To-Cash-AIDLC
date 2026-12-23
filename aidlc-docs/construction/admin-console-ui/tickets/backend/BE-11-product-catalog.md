@@ -1,10 +1,18 @@
 ---
 id: BE-11
-title: No product catalog or per-connection ERP product-code mapping on the backend
+title: "DECIDED: no product catalog — redesign the wizard/subsidiary UI instead (see FE-20)"
 category: backend
 severity: Medium
-source: schema-gap-analysis (ui/src/data/connections/types.ts, subsidiaries/types.ts vs backend)
+source: schema-gap-analysis (ui/src/data/connections/types.ts, subsidiaries/types.ts vs backend); decided 2026-12-24
 ---
+
+## Decision (2026-12-24)
+
+**No catalog, stored or live-queried.** The wizard's product-matching step and
+`SubsidiaryDetail.products`' matched/unmatched summary are being redesigned away, not
+backed by a new module. **No backend work is needed for this ticket** — the actual work is
+[FE-20](../frontend/FE-20-remove-product-matching-ui.md), which removes/redesigns the two
+UI surfaces that currently assume a catalog exists. Keep this file as the record of why.
 
 ## Area
 
@@ -33,56 +41,36 @@ from," and `quoting/domain/models.py:50` has each quote line carry its own `name
 separate sanity check that an order's `product_key` is a real SKU *in that ERP* — not in a
 portal catalog (`netsuite_adapter.py:445-446`: "catalog drift worth a human looking at").
 So today, pricing and product identity come from the quote itself, per subsidiary, with no
-shared catalog in between.
+shared catalog in between — **and the decision above keeps it that way.**
 
 ## Why it matters
 
-Reintroducing a shared catalog isn't just new backend surface, it's walking back Increment
-7's design — worth a conscious decision, not an assumed restore. Today, regardless of that
-decision, the wizard's product-matching step and the subsidiary detail page's "products: N
-matched, M unmatched" summary have no real data to show; they're pure fixture with nothing
-to wire to. Reintroducing the catalog is what would give them something real — the
-decision above is about whether that's the right fix, versus redesigning those two UI
-pieces around the no-catalog model instead.
+Reintroducing a shared catalog would have been walking back Increment 7's design — worth a
+conscious decision, not an assumed restore. That decision has now been made: don't walk it
+back. The wizard's product-matching step and the subsidiary detail page's "products: N
+matched, M unmatched" summary have no real data behind them and never will under this
+decision; FE-20 removes them rather than giving them something to show.
 
-## Recommended fix
+## Why not the other two options (for the record)
 
-- First, confirm with whoever made the Increment 7 call whether reintroducing a catalog is
-  actually wanted, or whether the wizard/subsidiary UI should instead be redesigned around
-  the per-quote-line model that replaced it (no catalog, no matching step at all). This
-  ticket assumes the former only because the UI was built that way; it may be the UI that
-  needs to change instead.
-- **A third option worth weighing before committing to a stored catalog**: `list_items`/
-  `list_customers` exist and work, but **only on the old `NetSuiteAdapter` class**
-  (`src/modules/integration/erp/infrastructure/netsuite_adapter.py`) — checked directly:
-  `ConfigEngineAdapter`, which the registry now actually builds for NetSuite's real
-  delivery, has no `list_items`/`list_customers` at all. So "reuse the existing
-  capability" isn't free: either add an equivalent read operation to the config engine
-  (new work, not reuse), or call the old, no-longer-used-for-delivery `NetSuiteAdapter`
-  class just for this one read — which re-creates the exact "two adapter implementations
-  for one ERP" problem BE-15 is trying to retire. Decide this alongside BE-15, not
-  separately from it. The underlying idea — query the ERP's real item list on demand
-  instead of storing a copy — is still sound and worth comparing against a stored catalog;
-  it just needs a real home in the engine, not an assumed drop-in.
-- If reintroducing a stored catalog instead: add a product catalog as a new, small
-  reference-data module (same shape as `src/modules/reference/` already is for
-  connections/tenancy): `product_id`, `name`, `code`, `unit`.
-- Add a per-connection mapping table from `product_id` to that ERP connection's item code
-  (what `DraftProduct.erpCode` and `ConnectionSubsidiary`'s shared product codes already
-  assume exists).
-- The file-upload match path (`ProductMatchResult`) needs a defined input format and
-  row-level validation, matching rows by portal `code` and reporting `skippedRows` for
-  anything that didn't match — same shape as the sample-file handling the mapping jobs
-  already do (`SampleFileInput`), reusable pattern.
+- **Live-query the ERP** (`list_items`/`list_customers`) was real and working — but only on
+  the retired `NetSuiteAdapter` class, not on `ConfigEngineAdapter` (what the registry
+  actually builds for NetSuite delivery today). Making this work would mean adding the
+  capability to the engine fresh, for a UI step the quote-per-line model doesn't actually
+  need. Not worth building for a step that's being removed.
+- **A stored, synced catalog** (BE-16's broader framing) has the same problem one level up:
+  real backend work, for UI that shouldn't exist under the quote-per-line pricing model.
 
 ## Acceptance criteria
 
-- [ ] Portal products can be listed and queried by connection.
-- [ ] A connection's product-to-ERP-code mapping can be read and updated, one at a time
-      and via a bulk file upload.
-- [ ] `SubsidiaryDetail.products` (`matched`/`unmatched`) is computed from real mapping
-      data, not a fixture count.
+- [x] Decided: no catalog, no backend module, no live-query integration for this purpose.
+- [ ] See [FE-20](../frontend/FE-20-remove-product-matching-ui.md) for the UI-side
+      acceptance criteria — this ticket's own backend criteria no longer apply.
 
 ## Related
 
+- [FE-20](../frontend/FE-20-remove-product-matching-ui.md) — the actual work this decision
+  produces.
+- [BE-16](BE-16-master-data-sync-layer.md) — same decision, for the broader master-data
+  question (customers, price lists, UOM/tax).
 - [FE-04](../frontend/FE-04-wizard-odoo-option.md) — same wizard, different (ERP picker) gap.

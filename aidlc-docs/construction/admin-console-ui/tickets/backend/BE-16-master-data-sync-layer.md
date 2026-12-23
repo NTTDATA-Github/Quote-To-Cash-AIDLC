@@ -1,17 +1,26 @@
 ---
 id: BE-16
-title: No master-data-sync layer — products, customers, price lists, UOM/tax are each handled differently, or not at all
+title: "DECIDED (products): no general sync layer being built — customer/price-list/UOM-tax sub-questions still open"
 category: backend
-severity: High
-source: conversation follow-up (master data vs. O2C flow terms)
+severity: Medium
+source: conversation follow-up (master data vs. O2C flow terms); decided (products only) 2026-12-24
 ---
 
 # No master-data-sync layer
 
-**Related**: [BE-11](BE-11-product-catalog.md) — product catalog is the first, already-
-identified instance of this gap; its three options (stored catalog / live query / redesign
-the UI) should be decided as *this* pattern, not catalog-by-catalog. This ticket supersedes
-BE-11's framing without replacing BE-11 itself — close them together.
+## Decision (2026-12-24) — products only
+
+The "build one reusable sync mechanism" direction is **rejected for products**: per
+[BE-11](BE-11-product-catalog.md)'s decision, the wizard/subsidiary UI is being redesigned
+to not need a product catalog at all ([FE-20](../frontend/FE-20-remove-product-matching-ui.md)),
+so there's no sync job to build for that entity. **This does not resolve the other three
+sub-questions below (customer master completeness, price lists, UOM/tax general exposure)
+— they remain genuinely open.** Don't treat the products answer as having settled them;
+revisit each on its own before building anything for it.
+
+**Related**: [BE-11](BE-11-product-catalog.md) — product catalog, now decided (no catalog).
+This ticket is what's left: the customer/price-list/UOM-tax questions BE-11's framing
+originally bundled in, still unresolved.
 
 ## Problem
 
@@ -80,37 +89,33 @@ quote is priced. BE-11's catalog decision, customer-master completeness (flagged
 separately in BE-10's binding/subsidiary-keying mismatch), and any future price-list or
 tax/UOM need all deserve the same answer, decided once.
 
-## Recommended fix
+## Recommended fix — what's left after the products decision
 
-- Name the distinction explicitly (an ADR is the right vehicle): master/reference data is
-  synced from the ERP and cached, never authored directly in this system; O2C documents
-  (Quote/Order/Shipment/Invoice) are authored here and are this system's own record.
-- Design one sync mechanism, reused for every master-data entity, not one each:
-  a job (on-demand first; scheduled later, same shape as `ReconcileSweeper`'s role for
-  transactional data) that calls each ERP connection's adapter read capability
-  (`list_items`/`list_customers`, extended to cover price lists/UOM/tax codes as adapters
-  gain the capability) and refreshes a locally cached copy per connection.
-- Decide per entity, using that one mechanism, instead of BE-11's isolated three-way
-  choice: for products specifically, weigh "cache via this sync job" against "query live,
-  no cache" against "redesign the UI around no catalog" — the same three options BE-11
-  named, but now as instances of one pattern, not a one-off call.
-- Extend `list_items`/`list_customers` (or an equivalent) to Odoo and SAP's adapters if
-  any master-data entity needs to be synced from them — today only NetSuite implements it.
-- Customer master: decide whether `BindingType` grows real attributes (name, address,
-  credit terms) via this same sync mechanism, or whether customer identity stays
-  intentionally thin (a routing pointer only) because nothing in the product actually
-  needs more than that yet — don't leave it undecided by omission, the way it is today.
+- **Customer master**: decide whether `BindingType` grows real attributes (name, address,
+  credit terms), or whether customer identity stays intentionally thin (a routing pointer
+  only) because nothing in the product actually needs more than that yet. Given products
+  just went the "redesign the UI, don't add data" way, check first whether anything
+  *actually* needs a fuller customer master today, or whether this is the same answer
+  again — don't build it speculatively.
+- **Price lists**: still genuinely unscoped. Decide in or out, with reasoning — likely the
+  same "no, operators type a price into the quote, that's the product" answer as products,
+  but confirm rather than assume.
+- **UOM/tax codes**: the narrow, per-submission live lookup NetSuite's engine profile
+  already does (`resolve_unit`/`resolve_tax` via SuiteQL) stays as-is — it's scoped to one
+  order's submission, not a general-purpose read, and nothing here suggests generalizing
+  it is actually needed. Decide explicitly that this stays narrow, rather than leaving it
+  an open question by omission.
+- If any of these three turns up a real, current need (not a hypothetical one), build it
+  as its own on-demand read against the connection's adapter — don't resurrect the "one
+  general sync mechanism" idea just because three different entities exist; that framing
+  is what led to over-scoping products in the first place.
 
 ## Acceptance criteria
 
-- [ ] A documented distinction between master/reference data and O2C transactional data
-      exists (recommend an ADR).
-- [ ] One sync mechanism exists and is used for at least one master-data entity end to end
-      (recommend products, closing BE-11 through it) — not a bespoke one-off.
-- [ ] The sync mechanism reuses the adapter's existing read capability
-      (`list_items`/`list_customers`) rather than inventing a second way to read from an
-      ERP.
+- [x] Products: decided — no catalog, no sync mechanism (see BE-11/FE-20).
 - [ ] Customer master completeness (thin binding vs. real attributes) is an explicit
-      decision, not an accident of what `submitOrder` happened to need.
-- [ ] Price lists and UOM/tax codes are each explicitly scoped in or out of this sync
-      layer for now, with the reasoning recorded — not silently left unmodeled.
+      decision, checked against an actual current need, not an accident of what
+      `submitOrder` happened to need.
+- [ ] Price lists are explicitly scoped in or out, with the reasoning recorded.
+- [ ] UOM/tax codes' current narrow, submission-time-only scope is confirmed as
+      intentional, not left an open question.
