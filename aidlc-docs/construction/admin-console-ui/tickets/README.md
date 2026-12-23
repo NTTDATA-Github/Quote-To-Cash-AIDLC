@@ -91,7 +91,7 @@ the whole domain.
 | ID | Title | Severity |
 |---|---|---|
 | [BE-01](backend/BE-01-approval-workflow-auth.md) | Pending state + approve/reject for drafts and moves (roles/audit already exist) | High |
-| [BE-02](backend/BE-02-assistant-real-nlu.md) | Replace the assistant's keyword matcher with real extraction | Medium |
+| [BE-02](backend/BE-02-assistant-real-nlu.md) | Replace both remaining fake assistant boxes (Connections, Overview) with real extraction | Medium |
 | [BE-03](backend/BE-03-search-ask-backend.md) | Real search/ask backend for the top nav box | Medium |
 | [BE-04](backend/BE-04-rejected-order-po-number-datamodel.md) | Expose whether an order's reference is a real PO or an ERP-native fallback | Low |
 | [BE-05](backend/BE-05-wizard-draft-persistence.md) | Persist wizard drafts server-side | Medium |
