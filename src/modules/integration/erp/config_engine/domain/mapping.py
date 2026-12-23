@@ -16,6 +16,27 @@ A mapping rule is an object with one of these keys:
 Optional keys on a rule: ``default``, ``required``, ``value_map``, ``multiply``,
 ``format`` (``text``, ``number``, ``upper``, ``sap_date``) and ``max_length``.
 
+- ``unset``: (any truthy value) always produces ``MISSING`` — BE-08's ``unset`` transform,
+  for a field the document explicitly never sends (as opposed to one that just has no rule
+  at all, which the UI would show as not mapped rather than mapped-to-nothing).
+- ``cases``: a list of ``{"when": {path: [allowed, ...]}, "then": <spec>}``, checked in
+  order against *this* rule's own resolved scope (same ``when`` shape ``status.py`` uses —
+  every named path's value, lower-cased and stripped, must be one of its allowed values,
+  also lower-cased/stripped); the first match's ``then`` is built and returned. An optional
+  ``otherwise`` key is a fallback ``<spec>`` built when nothing matches; with no
+  ``otherwise`` and no match, the value is ``MISSING`` (dropped, same as any other optional
+  value with no data) — this is the engine's BE-08 ``condition`` transform.
+
+Missing-value policy: with no value (and no ``default``/``required``, see below), a
+``missing`` key names what to do instead of silently dropping the field — BE-08's
+``leave_empty | hold | use_connection_setting`` (dropping *is* ``leave_empty``, so it needs
+no key at all). ``"hold"`` raises `HoldForReview` (non-terminal: the order is left to retry,
+not rejected — a human is expected to fix the connection setting or the source data, not
+have the order bounce). ``"use_connection_setting"`` reads ``settings.<missing_setting>``
+instead. ``missing`` is mutually exclusive with ``default``/``required`` — a rule's own
+business is to resolve a value one way, not several; the document service's ``schema``
+check enforces this at authoring time, not here.
+
 A value resolved live against the ERP (an item id, a tax code) is not a mapping-rule
 concern — it's a `domain.models.Resolution`, run per order line before the mapping runs,
 which attaches the resolved value directly onto the line. A rule just reads it with an
@@ -34,7 +55,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-RULE_KEYS = frozenset({"from", "const", "template", "each"})
+RULE_KEYS = frozenset({"from", "const", "template", "each", "cases", "unset"})
 MISSING: Any = object()
 
 _PLACEHOLDER = re.compile(r"\{([A-Za-z0-9_.]+)(?:\|(raw|url|odata|sql|int))?\}")
@@ -44,6 +65,16 @@ class MappingError(ValueError):
     """A value could not be produced. Always terminal — see `errors.py`: a broken profile
     or an order that doesn't fit it must reject that one order, not retry it forever, and
     never silently drop the field."""
+
+
+class HoldForReview(Exception):
+    """A field's ``missing: "hold"`` policy fired: unlike `MappingError`, this is NOT
+    terminal — `engine_adapter._terminal()` reads `.terminal` off a non-`MappingError`
+    exception, same as a transient HTTP error, so the order keeps retrying instead of being
+    rejected outright. There is no "paused, waiting on a human" lane in this codebase yet
+    (BE-08 report); retrying is the closest honest behavior until one exists."""
+
+    terminal = False
 
 
 def is_rule(spec: Any) -> bool:
@@ -117,6 +148,10 @@ def build(spec: Any, scope: Scope, target: str = "body") -> Any:
 
 
 def _build_rule(spec: dict[str, Any], scope: Scope, target: str) -> Any:
+    if "unset" in spec:
+        return MISSING  # BE-08's `unset` transform: the field is never sent, deliberately
+    if "cases" in spec:
+        return _build_cases(spec, scope, target)
     if "each" in spec:
         items = scope.resolve(spec["each"])
         if not isinstance(items, list):
@@ -140,10 +175,10 @@ def _build_rule(spec: dict[str, Any], scope: Scope, target: str) -> Any:
     if raw is MISSING or raw is None or raw == "":
         if "default" in spec:
             raw = spec["default"]
-        elif spec.get("required", False):
-            raise MappingError(f"{target}: required value '{spec.get('from')}' is missing")
         else:
-            return MISSING
+            raw = _missing_fallback(spec, scope, target)
+            if raw is MISSING:
+                return MISSING
 
     if "value_map" in spec:
         mapping = spec["value_map"]
@@ -161,6 +196,48 @@ def _build_rule(spec: dict[str, Any], scope: Scope, target: str) -> Any:
             f"{target}: '{raw}' is {len(str(raw))} characters; the ERP accepts at most {limit}"
         )
     return raw
+
+
+def _missing_fallback(spec: dict[str, Any], scope: Scope, target: str) -> Any:
+    """What to do about a value that resolved to nothing and has no ``default``: ``required``
+    (unchanged, pre-BE-08 behavior) or a ``missing`` policy. Returns ``MISSING`` for
+    ``leave_empty`` (the old, implicit behavior — dropping the field)."""
+    if spec.get("required", False):
+        raise MappingError(f"{target}: required value '{spec.get('from', 'cases')}' is missing")
+    policy = spec.get("missing")
+    if policy is None:
+        return MISSING
+    if policy == "hold":
+        raise HoldForReview(f"{target}: holding for review — value is missing")
+    if policy == "use_connection_setting":
+        key = spec.get("missing_setting")
+        value = scope.resolve(f"settings.{key}")
+        if value is MISSING or value is None or value == "":
+            raise MappingError(f"{target}: connection setting '{key}' is not configured")
+        return value
+    if policy == "leave_empty":
+        return MISSING
+    raise MappingError(f"{target}: unknown missing policy '{policy}'")
+
+
+def _build_cases(spec: dict[str, Any], scope: Scope, target: str) -> Any:
+    """BE-08's ``condition`` transform: ``cases`` is a list of ``{"when": ..., "then":
+    ...}``, checked in order (first match wins, same convention as `status.py`'s rules)."""
+    for index, case in enumerate(spec["cases"]):
+        if _matches_when(case.get("when", {}), scope):
+            return build(case.get("then"), scope, f"{target}.cases[{index}]")
+    if "otherwise" in spec:
+        return build(spec["otherwise"], scope, f"{target}.otherwise")
+    return _missing_fallback(spec, scope, target)
+
+
+def _matches_when(when: dict[str, list[str]], scope: Scope) -> bool:
+    for path, allowed in when.items():
+        value = scope.resolve(path)
+        text = "" if value is MISSING or value is None else str(value)
+        if text.strip().lower() not in {str(v).strip().lower() for v in allowed}:
+            return False
+    return True
 
 
 def _decimal(value: Any, target: str) -> Decimal:

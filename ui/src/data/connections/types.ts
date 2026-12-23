@@ -36,7 +36,10 @@ export interface ConnectionCheck {
 
 // ---------- The connection's own changes ----------
 
-export type ChangeKind = "field_mapping" | "status_rule" | "error_rule";
+// BE-08: error rules/retry policy are type-level only, never a connection's own change —
+// `ErrorRule`/`ErrorSettings` (data/types.ts) carry no connection/scope concept at all,
+// unlike `StatusRule`'s `scope`, so there is nothing for a connection to "own" here.
+export type ChangeKind = "field_mapping" | "status_rule";
 
 export interface OwnChange {
   id: Id;

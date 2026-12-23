@@ -474,3 +474,109 @@ class UserType:
     first_name: str
     last_name: str
     role: str | None
+
+
+# --- BE-08: the ERP type document (Field Mapping / Status Rules / Error Handling) ---
+
+
+@strawberry.type
+class DocumentCheckType:
+    id: str
+    label: str
+    state: str  # pass | fail | waiting
+    detail: str | None
+
+
+@strawberry.type
+class DocumentViewType:
+    erp_type: str
+    version: int
+    status: str  # draft | live | retired
+    text: str
+    changed_lines: list[int]
+    changes: list[str]
+    checks: list[DocumentCheckType]
+    merged_connection_id: str | None
+    merged_text: str | None
+    merged_changed_lines: list[int]
+
+
+@strawberry.type
+class SaveDocumentResultType:
+    saved: bool
+    checks: list[DocumentCheckType]
+    view: DocumentViewType
+
+
+@strawberry.type
+class FieldMappingType:
+    id: str
+    direction: str
+    target: str
+    technical_name: str
+    transform: str
+    rule: JSON
+    missing: JSON | None
+    examples: JSON
+    connection_id: str | None  # set when this row is one connection's own override
+    replaces: str | None  # the type-level mapping id it replaces, when connection_id is set
+
+
+@strawberry.type
+class StatusRuleType:
+    id: str
+    name: str
+    when: JSON
+    then: str
+    why: str
+
+
+@strawberry.type
+class ErrorRuleType:
+    id: str
+    match: JSON
+    action: str
+    reseller_message: str | None
+    silent_note: str | None
+    built_in: bool
+
+
+@strawberry.type
+class RetryPolicyType:
+    schedule_minutes: list[int]
+    then_every_minutes: int
+    give_up_after_hours: int
+    message_path: str
+
+
+@strawberry.type
+class ErrorSettingsType:
+    erp_type: str
+    rules: list[ErrorRuleType]
+    retry: RetryPolicyType
+
+
+@strawberry.type
+class FieldTestResultType:
+    value: str | None
+    error: str | None
+
+
+@strawberry.type
+class ExampleRunType:
+    example_id: str
+    actual: str | None
+    passed: bool
+
+
+@strawberry.type
+class StatusTrialTraceType:
+    rule_id: str
+    outcome: str  # matched | no_match | not_checked
+
+
+@strawberry.type
+class StatusTrialType:
+    outcome: str
+    matched_rule_id: str | None
+    trace: list[StatusTrialTraceType]

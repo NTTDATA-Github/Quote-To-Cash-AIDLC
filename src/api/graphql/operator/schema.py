@@ -46,6 +46,11 @@ from src.modules.integration.deadletters.domain.models import (
     Investigation,
     ResendPurgeRecord,
 )
+from src.modules.integration.erp.type_document.domain.errors import (
+    InvalidDocument,
+    StaleVersion,
+    TypeDocumentNotFound,
+)
 from src.modules.integration.mapping.domain.canonical_order_schema import (
     build_canonical_order_fields_csv,
 )
@@ -89,10 +94,17 @@ from .types import (
     DeadLetterActionOutcomeType,
     DeadLetterClusterType,
     DeadLetterType,
+    DocumentCheckType,
+    DocumentViewType,
     ErpFieldType,
     ErpInstanceType,
     ErpRouteType,
     ErpTypeType,
+    ErrorRuleType,
+    ErrorSettingsType,
+    ExampleRunType,
+    FieldMappingType,
+    FieldTestResultType,
     HealthPointType,
     InvestigationType,
     MappingEntryType,
@@ -112,9 +124,14 @@ from .types import (
     QuoteType,
     ResellerType,
     ResendPurgeRecordType,
+    RetryPolicyType,
     SampleFileInput,
     SampleRequestInput,
+    SaveDocumentResultType,
     SeverityRuleType,
+    StatusRuleType,
+    StatusTrialTraceType,
+    StatusTrialType,
     SubsidiaryType,
     SuggestedRequestType,
     UserType,
@@ -127,6 +144,14 @@ if TYPE_CHECKING:
 
     from strawberry.types import Info
 
+    from src.modules.integration.erp.type_document.application.service import (
+        DocumentView as DocumentServiceView,
+    )
+    from src.modules.integration.erp.type_document.application.service import (
+        MergedFieldMapping,
+    )
+    from src.modules.integration.erp.type_document.domain.checks import DocumentCheck
+    from src.modules.integration.erp.type_document.domain.models import FieldMapping, StatusRuleSpec
     from src.modules.integration.mapping.domain.models import (
         AdapterRunResult,
         MappingJob,
@@ -450,6 +475,73 @@ def _require_user_admin(ctx: GraphQLContext) -> Any:
             "User management isn't available: Keycloak's admin-api client secret isn't configured."
         )
     return ctx.container.user_admin
+
+
+# --- BE-08: ERP type document ---
+
+
+def _check_to_gql(check: DocumentCheck) -> DocumentCheckType:
+    return DocumentCheckType(id=check.id, label=check.label, state=check.state, detail=check.detail)
+
+
+def _document_view_to_gql(view: DocumentServiceView) -> DocumentViewType:
+    return DocumentViewType(
+        erp_type=view.erp_type,
+        version=view.version,
+        status=view.status,
+        text=view.text,
+        changed_lines=view.changed_lines,
+        changes=view.changes,
+        checks=[_check_to_gql(c) for c in view.checks],
+        merged_connection_id=view.merged_connection_id,
+        merged_text=view.merged_text,
+        merged_changed_lines=view.merged_changed_lines,
+    )
+
+
+def _field_mapping_to_gql(
+    field: FieldMapping, *, connection_id: str | None, replaces: str | None
+) -> FieldMappingType:
+    return FieldMappingType(
+        id=field.id,
+        direction=field.direction,
+        target=field.target,
+        technical_name=field.technical_name,
+        transform=field.transform,
+        rule=field.rule,
+        missing=field.missing.model_dump() if field.missing else None,
+        examples=[e.model_dump() for e in field.examples],
+        connection_id=connection_id,
+        replaces=replaces,
+    )
+
+
+def _merged_field_to_gql(row: MergedFieldMapping) -> FieldMappingType:
+    return _field_mapping_to_gql(row.field, connection_id=row.connection_id, replaces=row.replaces)
+
+
+def _status_rule_to_gql(rule: StatusRuleSpec) -> StatusRuleType:
+    return StatusRuleType(id=rule.id, name=rule.name, when=rule.when, then=rule.then, why=rule.why)
+
+
+def _error_rule_to_gql(rule) -> ErrorRuleType:
+    return ErrorRuleType(
+        id=rule.id,
+        match=rule.match.model_dump(),
+        action=rule.action,
+        reseller_message=rule.reseller_message,
+        silent_note=rule.silent_note,
+        built_in=rule.built_in,
+    )
+
+
+def _retry_policy_to_gql(retry) -> RetryPolicyType:
+    return RetryPolicyType(
+        schedule_minutes=retry.schedule_minutes,
+        then_every_minutes=retry.then_every_minutes,
+        give_up_after_hours=retry.give_up_after_hours,
+        message_path=retry.message_path,
+    )
 
 
 @strawberry.type
@@ -781,6 +873,108 @@ class Query:
         except MappingJobNotFound as e:
             raise Exception(f"mapping job not found: {e}") from e
         return _adapter_run_to_gql(run) if run is not None else None
+
+    # --- BE-08: ERP type document (Field Mapping / Status Rules / Error Handling) ---
+    @strawberry.field
+    def type_document(
+        self, info: Info[GraphQLContext, None], erp_type: str, connection_id: str | None = None
+    ) -> DocumentViewType:
+        """The draft-if-one-exists-else-live document for this erp_type, as text, with its
+        diff since the previous version and the named checks. `connectionId`, if given,
+        also fills `merged*` — that connection's own changes over the LIVE document only
+        (a draft isn't running anywhere yet)."""
+        ctx = info.context
+        ctx.require_role(*BACK_OFFICE_ROLES)
+        return _document_view_to_gql(
+            ctx.container.type_document_service.get_document_view(erp_type, connection_id)
+        )
+
+    @strawberry.field
+    def field_mappings(
+        self, info: Info[GraphQLContext, None], erp_type: str, connection_id: str | None = None
+    ) -> list[FieldMappingType]:
+        ctx = info.context
+        ctx.require_role(*BACK_OFFICE_ROLES)
+        rows = ctx.container.type_document_service.get_merged_fields(erp_type, connection_id)
+        return [_merged_field_to_gql(row) for row in rows]
+
+    @strawberry.field
+    def status_rule_set(
+        self, info: Info[GraphQLContext, None], erp_type: str, connection_id: str | None = None
+    ) -> list[StatusRuleType]:
+        ctx = info.context
+        ctx.require_role(*BACK_OFFICE_ROLES)
+        rules = ctx.container.type_document_service.get_merged_status_rules(erp_type, connection_id)
+        return [_status_rule_to_gql(r) for r in rules]
+
+    @strawberry.field
+    def error_settings(self, info: Info[GraphQLContext, None], erp_type: str) -> ErrorSettingsType:
+        ctx = info.context
+        ctx.require_role(*BACK_OFFICE_ROLES)
+        rules, retry = ctx.container.type_document_service.get_error_settings(erp_type)
+        return ErrorSettingsType(
+            erp_type=erp_type,
+            rules=[_error_rule_to_gql(r) for r in rules],
+            retry=_retry_policy_to_gql(retry),
+        )
+
+    @strawberry.field
+    def run_field_mapping_test(
+        self,
+        info: Info[GraphQLContext, None],
+        erp_type: str,
+        field_id: str,
+        inputs: JSON,
+        connection_id: str | None = None,
+    ) -> FieldTestResultType:
+        """The Live Test calculator: runs `fieldId`'s stored rule against ad-hoc typed
+        `inputs`, through the same `mapping.py` path real delivery uses."""
+        ctx = info.context
+        ctx.require_role(*BACK_OFFICE_ROLES)
+        result = ctx.container.type_document_service.run_live_test(
+            erp_type, connection_id, field_id, dict(inputs)
+        )
+        return FieldTestResultType(value=result.value, error=result.error)
+
+    @strawberry.field
+    def run_saved_example(
+        self,
+        info: Info[GraphQLContext, None],
+        erp_type: str,
+        field_id: str,
+        example_id: str,
+        connection_id: str | None = None,
+    ) -> ExampleRunType:
+        ctx = info.context
+        ctx.require_role(*BACK_OFFICE_ROLES)
+        try:
+            run = ctx.container.type_document_service.run_saved_example(
+                erp_type, connection_id, field_id, example_id
+            )
+        except TypeDocumentNotFound as e:
+            raise Exception(str(e)) from e
+        return ExampleRunType(example_id=run.example_id, actual=run.actual, passed=run.passed)
+
+    @strawberry.field
+    def run_status_trial(
+        self,
+        info: Info[GraphQLContext, None],
+        erp_type: str,
+        sample: JSON,
+        connection_id: str | None = None,
+    ) -> StatusTrialType:
+        ctx = info.context
+        ctx.require_role(*BACK_OFFICE_ROLES)
+        trial = ctx.container.type_document_service.run_status_trial(
+            erp_type, connection_id, dict(sample)
+        )
+        return StatusTrialType(
+            outcome=trial.outcome,
+            matched_rule_id=trial.matched_rule_id,
+            trace=[
+                StatusTrialTraceType(rule_id=rid, outcome=outcome) for rid, outcome in trial.trace
+            ],
+        )
 
     @strawberry.field
     def users(self, info: Info[GraphQLContext, None]) -> list[UserType]:
@@ -1560,6 +1754,79 @@ class Mutation:
         except MappingNotReady as e:
             raise Exception(str(e)) from e
         return _mapping_job_to_gql(job)
+
+    # --- BE-08: ERP type document ---
+    @strawberry.mutation
+    def save_type_document_draft(
+        self, info: Info[GraphQLContext, None], erp_type: str, base_version: int, content_text: str
+    ) -> SaveDocumentResultType:
+        """Saves a new draft version (`baseVersion` must be the current highest version —
+        a stale value means someone else saved first; re-read and retry). Always returns
+        the computed checks; `saved` is false (nothing persisted) when `syntax`/`schema`
+        fails."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        try:
+            result = ctx.container.type_document_service.save_draft(
+                erp_type, content_text, base_version, ctx.username
+            )
+        except StaleVersion as e:
+            raise Exception(str(e)) from e
+        return SaveDocumentResultType(
+            saved=result.saved,
+            checks=[_check_to_gql(c) for c in result.checks],
+            view=_document_view_to_gql(result.view),
+        )
+
+    @strawberry.mutation
+    def approve_type_document_version(
+        self, info: Info[GraphQLContext, None], erp_type: str, version: int
+    ) -> DocumentViewType:
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        try:
+            view = ctx.container.type_document_service.approve_version(
+                erp_type, version, ctx.username
+            )
+        except TypeDocumentNotFound as e:
+            raise Exception(str(e)) from e
+        return _document_view_to_gql(view)
+
+    @strawberry.mutation
+    def save_connection_override_draft(
+        self,
+        info: Info[GraphQLContext, None],
+        erp_instance_id: str,
+        erp_type: str,
+        content_text: str,
+    ) -> bool:
+        """`contentText` is an `InstanceOverrideContent` JSON blob — `fieldOverrides`/
+        `statusRuleOverrides` keyed by the type-level id each replaces (see
+        `InstanceOverrideContent`'s docstring); a fresh key with no matching type-level id
+        is a connection-only addition."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        try:
+            ctx.container.type_document_service.save_instance_override_draft(
+                erp_instance_id, erp_type, content_text, ctx.username
+            )
+        except InvalidDocument as e:
+            raise Exception(str(e)) from e
+        return True
+
+    @strawberry.mutation
+    def approve_connection_override(
+        self, info: Info[GraphQLContext, None], erp_instance_id: str
+    ) -> bool:
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        try:
+            ctx.container.type_document_service.approve_instance_override(
+                erp_instance_id, ctx.username
+            )
+        except TypeDocumentNotFound as e:
+            raise Exception(str(e)) from e
+        return True
 
     @strawberry.mutation
     def create_user(

@@ -102,7 +102,6 @@ export function checkDetail(check: ConnectionCheck, method: SignInMethod, now: D
 const CHANGE_KIND: Record<ChangeKind, string> = {
   field_mapping: "Field mapping",
   status_rule: "Status rule",
-  error_rule: "Error rule",
 };
 
 /** "Field mapping · added 4 Mar by a.rao". */
