@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button, Caption, Field, Select } from "@/components";
+import { useAuth } from "@/auth/AuthContext";
 import { queries } from "@/data/queries";
 import styles from "./ProfileMenu.module.css";
 import { useAppearance } from "./theme";
@@ -8,6 +9,7 @@ import { useAppearance } from "./theme";
 /** The avatar button: who is signed in, theme and brand colour. */
 export function ProfileMenu() {
   const user = useQuery(queries.currentUser());
+  const { username, roles, signOut } = useAuth();
   const { theme, brand, toggleTheme, setBrand } = useAppearance();
   const [open, setOpen] = useState(false);
   const menuId = useId();
@@ -41,16 +43,14 @@ export function ProfileMenu() {
           setOpen((o) => !o);
         }}
       >
-        {user.data?.initials ?? "··"}
+        {username ? username.slice(0, 2).toUpperCase() : (user.data?.initials ?? "··")}
       </button>
       {open && (
         <div id={menuId} className={styles.menu}>
-          {user.data && (
-            <div>
-              <div className={styles.name}>{user.data.name}</div>
-              <Caption>{user.data.roles.join(", ")}</Caption>
-            </div>
-          )}
+          <div>
+            <div className={styles.name}>{username ?? user.data?.name}</div>
+            <Caption>{roles.join(", ") || "No role"}</Caption>
+          </div>
           <Button onClick={toggleTheme}>{theme === "dark" ? "Light theme" : "Dark theme"}</Button>
           <Field label="Brand colour">
             <Select
@@ -63,6 +63,7 @@ export function ProfileMenu() {
               <option value="blue">Blue</option>
             </Select>
           </Field>
+          <Button onClick={signOut}>Sign out</Button>
         </div>
       )}
     </div>

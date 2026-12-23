@@ -8,10 +8,12 @@ import {
   type RouterHistory,
 } from "@tanstack/react-router";
 import { AppShell } from "./app/AppShell";
+import { RequireRole } from "./auth/RequireRole";
 import { NotBuilt, RouteError } from "./components";
 import { queries } from "./data/queries";
 import { AssistantPage } from "./features/assistant/AssistantPage";
 import { validateAssistantSearch } from "./features/assistant/search";
+import { LoginPage } from "./features/auth/LoginPage";
 import { ConflictsPage } from "./features/conflicts/ConflictsPage";
 import { validateConflictsSearch } from "./features/conflicts/search";
 import { OrderDetailPage, OrdersPage } from "./features/orders/OrdersPage";
@@ -47,10 +49,18 @@ function PageNotFound() {
   return <NotBuilt title="Page not found" design="README.md" />;
 }
 
+// AppShell is this route's component, so it wraps every child below, /login included -
+// AppShell itself skips the chrome and the auth redirect while on /login (see AppShell.tsx).
 const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: AppShell,
   errorComponent: RouteError,
   notFoundComponent: PageNotFound,
+});
+
+const loginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "login",
+  component: LoginPage,
 });
 
 const indexRoute = createRoute({
@@ -66,11 +76,23 @@ const indexRoute = createRoute({
 const conflictsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "conflicts",
-  component: ConflictsPage,
+  component: () => (
+    <RequireRole roles={["ORDER_OPS"]}>
+      <ConflictsPage />
+    </RequireRole>
+  ),
   validateSearch: validateConflictsSearch,
 });
 
-const ordersRoute = createRoute({ getParentRoute: () => rootRoute, path: "orders", component: Outlet });
+const ordersRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "orders",
+  component: () => (
+    <RequireRole roles={["ORDER_OPS"]}>
+      <Outlet />
+    </RequireRole>
+  ),
+});
 
 const ordersIndexRoute = createRoute({
   getParentRoute: () => ordersRoute,
@@ -94,8 +116,18 @@ const assistantRoute = createRoute({
 });
 
 // ---------- Setup ----------
+// Every setup page manages ERP types, connections, subsidiaries or resellers - all
+// INTEGRATION-only mutations on the backend - so the whole section is gated at once.
 
-const setupRoute = createRoute({ getParentRoute: () => rootRoute, path: "setup", component: Outlet });
+const setupRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "setup",
+  component: () => (
+    <RequireRole roles={["INTEGRATION"]}>
+      <Outlet />
+    </RequireRole>
+  ),
+});
 
 const setupIndexRoute = createRoute({
   getParentRoute: () => setupRoute,
@@ -203,6 +235,7 @@ const resellersChildren = [
 ] as const;
 
 const routeTree = rootRoute.addChildren([
+  loginRoute,
   indexRoute,
   conflictsRoute,
   ordersRoute.addChildren([ordersIndexRoute, orderRoute]),

@@ -1,0 +1,698 @@
+export interface ErpInstance {
+  erpInstanceId: string;
+  erpType: string;
+  label: string;
+  baseUrl: string;
+  credentials: Record<string, string>;
+  authType: string;
+  status: string;
+  secretRef: string;
+  hasWebhookSecret: boolean;
+  // Derived from the adapter registry (ADR-0021), never stored — whether this erp_type
+  // has working delivery code, not just an ERP instance row.
+  hasAdapter: boolean;
+  // ADR-0022: NEEDS_MAPPING | MAPPING_IN_PROGRESS | AWAITING_ADAPTER | ADAPTER_READY — what
+  // hasAdapter alone can't say, e.g. whether a mapping has already been approved and is
+  // just waiting on adapter code to land.
+  mappingStatus: string;
+}
+
+export interface Binding {
+  bindingId: string;
+  tenantId: string;
+  erpInstanceId: string;
+  erpCustomerId: string;
+  status: string;
+}
+
+export interface Money {
+  // string, not number: the server sends Decimal-exact money as a string (fixed
+  // 2026-10-04 — float couldn't represent e.g. 19.99 exactly). Parse with Number()
+  // only for display formatting, never for further arithmetic.
+  amount: string;
+  currency: string;
+}
+
+export interface Subsidiary {
+  subsidiaryId: string;
+  name: string;
+  country: string;
+  language: string;
+}
+
+export interface Reseller {
+  tenantId: string;
+  name: string;
+  webhookUrls: string[];
+}
+
+export interface OperatorOrderLine {
+  lineId: string;
+  productKey: string;
+  quantity: number;
+  unitOfMeasure: string;
+  kind: string;
+  unitPrice: Money | null;
+  lineTotal: Money | null;
+  shippedQuantity: number;
+  deliveredQuantity: number;
+  invoicedQuantity: number;
+  scheduledDate: string | null;
+}
+
+export interface OperatorOrder {
+  orderId: string;
+  tenantId: string;
+  clientReference: string;
+  status: string;
+  owningErpInstanceId: string | null;
+  erpOrderId: string | null;
+  lines: OperatorOrderLine[];
+  timeline: { status: string; occurredAt: string }[];
+  subtotal: Money | null;
+  fulfillmentStatus: string;
+  deliveryStatus: string;
+  invoiceStatus: string;
+  parties: { endCustomerName: string; shipTo: string; subsidiaryId: string; quoteId: string };
+}
+
+// One field the add/edit ERP instance form asks for. `target` says where the value goes:
+// LABEL, BASE_URL, CREDENTIAL (a non-secret parameter) or SECRET (stored, never returned).
+export interface ErpField {
+  key: string;
+  label: string;
+  hint: string;
+  target: "LABEL" | "BASE_URL" | "CREDENTIAL" | "SECRET";
+  secret: boolean;
+}
+
+// An ERP type the operator can connect without a developer. The form is built from this.
+export interface ErpType {
+  code: string;
+  name: string;
+  authType: string;
+  fields: ErpField[];
+}
+
+export const ERP_TYPES_QUERY = /* GraphQL */ `
+  query ErpTypes {
+    erpTypes { code name authType fields { key label hint target secret } }
+  }
+`;
+
+export const ERP_INSTANCES_QUERY = /* GraphQL */ `
+  query ErpInstances {
+    erpInstances { erpInstanceId erpType label baseUrl credentials authType status secretRef hasWebhookSecret hasAdapter mappingStatus }
+  }
+`;
+
+export const BINDINGS_QUERY = /* GraphQL */ `
+  query Bindings {
+    bindings { bindingId tenantId erpInstanceId erpCustomerId status }
+  }
+`;
+
+export const SUBSIDIARIES_QUERY = /* GraphQL */ `
+  query Subsidiaries {
+    subsidiaries { subsidiaryId name country language }
+  }
+`;
+
+export const RESELLERS_QUERY = /* GraphQL */ `
+  query Resellers {
+    resellers { tenantId name webhookUrls }
+  }
+`;
+
+export const ERP_ROUTE_QUERY = /* GraphQL */ `
+  query ErpRoute($subsidiaryId: String!) {
+    erpRoute(subsidiaryId: $subsidiaryId) { erpInstanceId erpCompanyId }
+  }
+`;
+
+const OPERATOR_ORDER_FIELDS = /* GraphQL */ `
+  orderId
+  tenantId
+  clientReference
+  status
+  owningErpInstanceId
+  erpOrderId
+  fulfillmentStatus
+  deliveryStatus
+  invoiceStatus
+  parties { endCustomerName shipTo subsidiaryId quoteId }
+  lines {
+    lineId productKey quantity unitOfMeasure kind
+    unitPrice { amount currency } lineTotal { amount currency }
+    shippedQuantity deliveredQuantity invoicedQuantity scheduledDate
+  }
+  timeline { status occurredAt }
+  subtotal { amount currency }
+`;
+
+export const OPERATOR_ORDER_QUERY = /* GraphQL */ `
+  query OperatorOrder($orderId: String!) { order(orderId: $orderId) { ${OPERATOR_ORDER_FIELDS} } }
+`;
+
+export const OPERATOR_ORDERS_QUERY = /* GraphQL */ `
+  query OperatorOrders { orders { ${OPERATOR_ORDER_FIELDS} } }
+`;
+
+export const REGISTER_ERP_INSTANCE_MUTATION = /* GraphQL */ `
+  mutation RegisterErpInstance(
+    $erpType: String!
+    $label: String!
+    $baseUrl: String!
+    $credentials: JSON!
+    $auth: AuthConfigInput!
+    $webhookSecretRef: String
+  ) {
+    registerErpInstance(
+      erpType: $erpType
+      label: $label
+      baseUrl: $baseUrl
+      credentials: $credentials
+      auth: $auth
+      webhookSecretRef: $webhookSecretRef
+    ) {
+      erpInstanceId
+      hasAdapter
+      mappingStatus
+    }
+  }
+`;
+
+export const UPDATE_ERP_INSTANCE_MUTATION = /* GraphQL */ `
+  mutation UpdateErpInstance(
+    $erpInstanceId: String!
+    $label: String!
+    $baseUrl: String!
+    $credentials: JSON!
+    $secret: String
+  ) {
+    updateErpInstance(
+      erpInstanceId: $erpInstanceId
+      label: $label
+      baseUrl: $baseUrl
+      credentials: $credentials
+      secret: $secret
+    ) { erpInstanceId label baseUrl status }
+  }
+`;
+
+// Adds a webhook URL for a reseller. `signingSecret` comes back once, so the operator
+// must copy it to the reseller straight away.
+export const REGISTER_RESELLER_WEBHOOK_MUTATION = /* GraphQL */ `
+  mutation RegisterResellerWebhook(
+    $tenantId: String!
+    $name: String!
+    $url: String!
+    $authType: String!
+    $authParams: JSON
+    $authSecret: String
+  ) {
+    registerResellerWebhook(
+      tenantId: $tenantId
+      name: $name
+      url: $url
+      authType: $authType
+      authParams: $authParams
+      authSecret: $authSecret
+    ) {
+      endpoint { endpointId name url isActive authType }
+      signingSecret
+    }
+  }
+`;
+
+// A delivery that failed or was rejected, waiting for an operator. View-only for now.
+// The kind of problem behind a conflict. Computed by the API from the ERP's message.
+export type ConflictCategory =
+  | "CUSTOMER_ON_HOLD"
+  | "PRODUCT_NOT_FOUND"
+  | "PRICE_MISMATCH"
+  | "ADDRESS_PROBLEM"
+  | "DUPLICATE_ORDER"
+  | "ERP_UNREACHABLE"
+  | "OTHER";
+
+export interface OrderConflict {
+  conflictId: string;
+  tenantId: string;
+  orderId: string;
+  reasonCode: string;
+  reason: string;
+  severity: "HIGH" | "MEDIUM" | "LOW";
+  status: "OPEN" | "IN_REVIEW" | "RESOLVED" | "DISMISSED";
+  attempts: number;
+  openedAt: string;
+  slaDueAt: string;
+  resolvedAt: string | null;
+  resolution: "ACCEPT_ERP" | "ACCEPT_RESELLER" | "DISMISS" | null;
+  resolutionNote: string;
+  // Who manually resolved/dismissed it. Null for an open conflict, and also null for
+  // one closed by the automatic retry-succeeded path — that's the system, not a person.
+  resolvedBy: string | null;
+  category: ConflictCategory;
+  categorySource: "RULE" | "AI" | "UNRECOGNISED";
+  // The operator who claimed it (also moved it to IN_REVIEW). Null while unassigned.
+  assignedTo: string | null;
+  // Fields the platform and the ERP disagree on — empty unless this is a value mismatch.
+  conflictingFields: { field: string; platform: string; erp: string }[];
+}
+
+// An AI summary of one conflict. `text` is set when one was written; otherwise `unavailable`
+// says why not.
+export interface ConflictExplanation {
+  text: string | null;
+  unavailable: string | null;
+}
+
+// How urgent one cause is, by whether the ERP refused the order or delivery is retrying.
+export interface SeverityRule {
+  category: ConflictCategory;
+  label: string;
+  whenRejected: "HIGH" | "MEDIUM" | "LOW";
+  whenRetrying: "HIGH" | "MEDIUM" | "LOW";
+}
+
+export const SEVERITY_RULES_QUERY = /* GraphQL */ `
+  query SeverityRules {
+    conflictSeverityRules { category label whenRejected whenRetrying }
+  }
+`;
+
+export const SET_SEVERITY_RULE_MUTATION = /* GraphQL */ `
+  mutation SetSeverityRule($category: String!, $whenRejected: String!, $whenRetrying: String!) {
+    setConflictSeverityRule(category: $category, whenRejected: $whenRejected, whenRetrying: $whenRetrying) {
+      category label whenRejected whenRetrying
+    }
+  }
+`;
+
+export const CONFLICT_EXPLANATION_QUERY = /* GraphQL */ `
+  query ConflictExplanation($conflictId: String!) {
+    conflictExplanation(conflictId: $conflictId) { text unavailable }
+  }
+`;
+
+// The fields every conflict query/mutation selects — kept in one place so they stay in sync.
+const CONFLICT_FIELDS = /* GraphQL */ `
+  conflictId tenantId orderId reasonCode reason severity status attempts
+  openedAt slaDueAt resolvedAt resolution resolutionNote resolvedBy category categorySource
+  assignedTo conflictingFields { field platform erp }
+`;
+
+export const ORDER_CONFLICTS_QUERY = /* GraphQL */ `
+  query OrderConflicts($status: String) {
+    orderConflicts(status: $status) { ${CONFLICT_FIELDS} }
+  }
+`;
+
+export const RESOLVE_CONFLICT_MUTATION = /* GraphQL */ `
+  mutation ResolveConflict($conflictId: String!, $resolution: String!, $note: String!) {
+    resolveConflict(conflictId: $conflictId, resolution: $resolution, note: $note) { ${CONFLICT_FIELDS} }
+  }
+`;
+
+export const ASSIGN_CONFLICT_MUTATION = /* GraphQL */ `
+  mutation AssignConflict($conflictId: String!) {
+    assignConflict(conflictId: $conflictId) { ${CONFLICT_FIELDS} }
+  }
+`;
+
+export const RETRY_DELIVERY_MUTATION = /* GraphQL */ `
+  mutation RetryDelivery($orderId: String!) {
+    retryDelivery(orderId: $orderId)
+  }
+`;
+
+// The webhook URLs of one reseller, paused ones included, with the auth type (never the secret).
+export interface WebhookEndpoint {
+  endpointId: string;
+  name: string;
+  url: string;
+  isActive: boolean;
+  authType: string;
+}
+
+export const WEBHOOK_ENDPOINTS_QUERY = /* GraphQL */ `
+  query WebhookEndpoints($tenantId: String!) {
+    webhookEndpoints(tenantId: $tenantId) { endpointId name url isActive authType }
+  }
+`;
+
+export const PAUSE_WEBHOOK_ENDPOINT_MUTATION = /* GraphQL */ `
+  mutation PauseWebhookEndpoint($tenantId: String!, $endpointId: String!) {
+    pauseWebhookEndpoint(tenantId: $tenantId, endpointId: $endpointId) { endpointId isActive }
+  }
+`;
+
+export const RESUME_WEBHOOK_ENDPOINT_MUTATION = /* GraphQL */ `
+  mutation ResumeWebhookEndpoint($tenantId: String!, $endpointId: String!) {
+    resumeWebhookEndpoint(tenantId: $tenantId, endpointId: $endpointId) { endpointId isActive }
+  }
+`;
+
+export const CANCEL_ORDER_MUTATION = /* GraphQL */ `
+  mutation CancelOrder($orderId: String!, $reason: String!) {
+    cancelOrder(orderId: $orderId, reason: $reason)
+  }
+`;
+
+export const CREATE_BINDING_MUTATION = /* GraphQL */ `
+  mutation CreateBinding($tenantId: String!, $erpInstanceId: String!, $erpCustomerId: String!, $name: String!) {
+    createBinding(tenantId: $tenantId, erpInstanceId: $erpInstanceId, erpCustomerId: $erpCustomerId, name: $name) {
+      bindingId
+    }
+  }
+`;
+
+export const VERIFY_BINDING_MUTATION = /* GraphQL */ `
+  mutation VerifyBinding($bindingId: String!) {
+    verifyBinding(bindingId: $bindingId) { bindingId status }
+  }
+`;
+
+export const RENAME_RESELLER_MUTATION = /* GraphQL */ `
+  mutation RenameReseller($tenantId: String!, $name: String!) {
+    renameReseller(tenantId: $tenantId, name: $name) { tenantId name }
+  }
+`;
+
+export const SET_ERP_ROUTE_MUTATION = /* GraphQL */ `
+  mutation SetErpRoute($subsidiaryId: String!, $erpInstanceId: String!, $erpCompanyId: String!) {
+    setErpRoute(subsidiaryId: $subsidiaryId, erpInstanceId: $erpInstanceId, erpCompanyId: $erpCompanyId) {
+      subsidiaryId
+    }
+  }
+`;
+
+// A quote an operator issued to a reseller — the reseller then places an order against
+// it with submitOrder, each line priced from here. ISSUED = open for an order; ACCEPTED =
+// an order has already been placed against it (one quote, one order).
+export interface QuoteLine {
+  productKey: string;
+  name: string;
+  kind: string;
+  unitPrice: Money;
+  unitOfMeasure: string;
+}
+
+export interface Quote {
+  quoteId: string;
+  tenantId: string;
+  subsidiaryId: string;
+  endCustomerName: string;
+  shipTo: string;
+  currency: string;
+  validFrom: string;
+  validUntil: string;
+  status: "DRAFT" | "ISSUED" | "EXPIRED" | "ACCEPTED";
+  lines: QuoteLine[];
+}
+
+const QUOTE_FIELDS = /* GraphQL */ `
+  quoteId tenantId subsidiaryId endCustomerName shipTo currency validFrom validUntil status
+  lines { productKey name kind unitPrice { amount currency } unitOfMeasure }
+`;
+
+export const QUOTES_QUERY = /* GraphQL */ `
+  query Quotes { quotes { ${QUOTE_FIELDS} } }
+`;
+
+export const ISSUE_QUOTE_MUTATION = /* GraphQL */ `
+  mutation IssueQuote(
+    $tenantId: String!
+    $subsidiaryId: String!
+    $endCustomerName: String!
+    $shipTo: String!
+    $currency: String!
+    $validFrom: String!
+    $validUntil: String!
+    $lines: [QuoteLineInput!]!
+  ) {
+    issueQuote(
+      tenantId: $tenantId
+      subsidiaryId: $subsidiaryId
+      endCustomerName: $endCustomerName
+      shipTo: $shipTo
+      currency: $currency
+      validFrom: $validFrom
+      validUntil: $validUntil
+      lines: $lines
+    ) { ${QUOTE_FIELDS} }
+  }
+`;
+
+export const SUBMIT_ORDER_MUTATION = /* GraphQL */ `
+  mutation SubmitOrder($quoteId: String!, $clientReference: String!, $lines: [OrderLineRequestInput!]!) {
+    submitOrder(quoteId: $quoteId, clientReference: $clientReference, lines: $lines) {
+      orderId status
+    }
+  }
+`;
+
+export const PAUSE_ERP_INSTANCE_MUTATION = /* GraphQL */ `
+  mutation PauseErpInstance($erpInstanceId: String!) {
+    pauseErpInstance(erpInstanceId: $erpInstanceId) { erpInstanceId status }
+  }
+`;
+
+export const RESUME_ERP_INSTANCE_MUTATION = /* GraphQL */ `
+  mutation ResumeErpInstance($erpInstanceId: String!) {
+    resumeErpInstance(erpInstanceId: $erpInstanceId) { erpInstanceId status }
+  }
+`;
+
+// Pulls in any order placed directly in the ERP (not pushed out from here) and applies
+// its current status — the on-demand stand-in for the scheduled reconcile sweep.
+export const DISCOVER_ORDERS_MUTATION = /* GraphQL */ `
+  mutation DiscoverOrders($erpInstanceId: String!) {
+    discoverOrders(erpInstanceId: $erpInstanceId)
+  }
+`;
+
+// Reachability + auth check against an existing ERP instance's stored base URL/credentials
+// (ADR-0021). Unlike probeErpSamples it works for any ERP instance, adapter or not — it's a
+// plain "can we reach it", not part of the mapping-onboarding flow.
+export const TEST_ERP_ENDPOINT_MUTATION = /* GraphQL */ `
+  mutation TestErpEndpoint($erpInstanceId: String!, $path: String!) {
+    testErpEndpoint(erpInstanceId: $erpInstanceId, path: $path) { label text error }
+  }
+`;
+
+export const REMOVE_BINDING_MUTATION = /* GraphQL */ `
+  mutation RemoveBinding($bindingId: String!) {
+    removeBinding(bindingId: $bindingId) { bindingId status }
+  }
+`;
+
+export const CREATE_SUBSIDIARY_MUTATION = /* GraphQL */ `
+  mutation CreateSubsidiary($name: String!, $country: String!, $language: String!) {
+    createSubsidiary(name: $name, country: $country, language: $language) {
+      subsidiaryId
+    }
+  }
+`;
+
+export interface NotificationDelivery {
+  deliveryId: string;
+  tenantId: string;
+  endpointId: string;
+  orderId: string;
+  eventType: string;
+  occurredAt: string;
+  status: string;
+  attempts: number;
+  lastResponse: string | null;
+}
+
+export const NOTIFICATIONS_QUERY = /* GraphQL */ `
+  query Notifications {
+    notifications {
+      deliveryId tenantId endpointId orderId eventType occurredAt status attempts lastResponse
+    }
+  }
+`;
+
+// A message Service Bus gave up delivering. Read live, not stored — there is no history
+// for one beyond what's currently stuck.
+export interface DeadLetter {
+  id: string;
+  source: string;
+  eventId: string;
+  eventType: string;
+  streamId: string;
+  reason: string;
+  description: string | null;
+  deliveryCount: number;
+  enqueuedAt: string;
+  deadLetteredAt: string;
+}
+
+export type ClusterVerdict = "SAFE_TO_RESEND" | "NEEDS_HUMAN" | "PURGE";
+
+export interface DeadLetterCluster {
+  clusterId: string;
+  label: string;
+  verdict: ClusterVerdict;
+  memberIds: string[];
+  verdictSource: "RULE" | "AI";
+}
+
+export interface DeadLetterActionOutcome {
+  deadLetterId: string;
+  status: "RESENT" | "PURGED" | "NOT_FOUND" | "FAILED";
+  error: string | null;
+}
+
+export interface ResendPurgeRecord {
+  recordId: string;
+  deadLetterId: string;
+  source: string;
+  eventType: string;
+  action: "RESENT" | "PURGED";
+  performedBy: string;
+  performedAt: string;
+  verdictAtTime: ClusterVerdict | null;
+  bulk: boolean;
+}
+
+// Azure Monitor's API traffic signal (or a local stand-in) — its own independent read,
+// correlated with dead-letter timing in the UI, never joined server-side. `totalCount`
+// is the request volume the errors sit within, so a rate can be shown, not just a count.
+export interface HealthPoint {
+  timestamp: string;
+  errorCount: number;
+  totalCount: number;
+}
+
+export interface Investigation {
+  available: boolean;
+  explanation: string;
+}
+
+const DEAD_LETTER_FIELDS = `
+  id source eventId eventType streamId reason description deliveryCount enqueuedAt deadLetteredAt
+`;
+const DEAD_LETTER_CLUSTER_FIELDS = `clusterId label verdict memberIds verdictSource`;
+
+export const DEAD_LETTERS_QUERY = /* GraphQL */ `
+  query DeadLetters {
+    deadLetters { ${DEAD_LETTER_FIELDS} }
+  }
+`;
+
+export const DEAD_LETTER_CLUSTERS_QUERY = /* GraphQL */ `
+  query DeadLetterClusters {
+    deadLetterClusters { ${DEAD_LETTER_CLUSTER_FIELDS} }
+  }
+`;
+
+// Slower, lazier, and smarter than deadLetterClusters — groups by likely meaning, not
+// exact string match. Asked for only when the operator opts in.
+export const DEAD_LETTER_AI_CLUSTERS_QUERY = /* GraphQL */ `
+  query DeadLetterAiClusters {
+    deadLetterAiClusters { ${DEAD_LETTER_CLUSTER_FIELDS} }
+  }
+`;
+
+export const DEAD_LETTER_HISTORY_QUERY = /* GraphQL */ `
+  query DeadLetterHistory {
+    deadLetterHistory {
+      recordId deadLetterId source eventType action performedBy performedAt verdictAtTime bulk
+    }
+  }
+`;
+
+export const INTEGRATION_HEALTH_QUERY = /* GraphQL */ `
+  query IntegrationHealth {
+    integrationHealth { timestamp errorCount totalCount }
+  }
+`;
+
+export const INTEGRATION_HEALTH_SOURCE_QUERY = /* GraphQL */ `
+  query IntegrationHealthSource {
+    integrationHealthSource
+  }
+`;
+
+// A lazy, operator-initiated explanation for one cluster — like deadLetterAiClusters,
+// asked for only on an explicit "Investigate" click, never during first paint.
+export const INVESTIGATE_DEAD_LETTER_CLUSTER_QUERY = /* GraphQL */ `
+  query InvestigateDeadLetterCluster($ids: [String!]!, $label: String!, $verdict: String!) {
+    investigateDeadLetterCluster(ids: $ids, label: $label, verdict: $verdict) {
+      available explanation
+    }
+  }
+`;
+
+export const RESEND_DEAD_LETTERS_MUTATION = /* GraphQL */ `
+  mutation ResendDeadLetters($ids: [String!]!, $verdictAtTime: String, $bulk: Boolean) {
+    resendDeadLetters(ids: $ids, verdictAtTime: $verdictAtTime, bulk: $bulk) {
+      deadLetterId status error
+    }
+  }
+`;
+
+export const PURGE_DEAD_LETTERS_MUTATION = /* GraphQL */ `
+  mutation PurgeDeadLetters($ids: [String!]!, $verdictAtTime: String, $bulk: Boolean) {
+    purgeDeadLetters(ids: $ids, verdictAtTime: $verdictAtTime, bulk: $bulk) {
+      deadLetterId status error
+    }
+  }
+`;
+
+// --- User Settings (ADMIN only) ---
+
+export type BackOfficeRole = "ADMIN" | "INTEGRATION" | "ORDER_OPS";
+
+export interface AdminUser {
+  userId: string;
+  username: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: BackOfficeRole | null;
+}
+
+export const USERS_QUERY = /* GraphQL */ `
+  query Users {
+    users { userId username email firstName lastName role }
+  }
+`;
+
+export const CREATE_USER_MUTATION = /* GraphQL */ `
+  mutation CreateUser(
+    $username: String!
+    $email: String!
+    $firstName: String!
+    $lastName: String!
+    $password: String!
+    $role: String!
+  ) {
+    createUser(
+      username: $username
+      email: $email
+      firstName: $firstName
+      lastName: $lastName
+      password: $password
+      role: $role
+    ) {
+      userId username email firstName lastName role
+    }
+  }
+`;
+
+export const REMOVE_USER_MUTATION = /* GraphQL */ `
+  mutation RemoveUser($userId: String!) {
+    removeUser(userId: $userId)
+  }
+`;
+
+export const SET_USER_ROLE_MUTATION = /* GraphQL */ `
+  mutation SetUserRole($userId: String!, $role: String!) {
+    setUserRole(userId: $userId, role: $role)
+  }
+`;
