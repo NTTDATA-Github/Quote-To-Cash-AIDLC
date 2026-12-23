@@ -64,6 +64,15 @@ per-field "where did this value come from" tracking (`base_url`, `settings.<key>
 preview/live modes also line up with `live.py`'s "never fails, shows a marker" vs.
 `preview.build_request`'s "raises on a real problem" split.
 
+## Decision (2026-12-24): `oauth_client_credentials` sign-in
+
+Drop it from the UI's `SignInMethod` rather than adding it to the real `AuthType` enum.
+`src/shared/erp_auth/types.py`'s own docstring already defers OAuth2 client-credentials as
+"a separate, later strategy" — a deliberate prior decision, same pattern as BE-11/15/16:
+the UI assumed a capability the backend never built on purpose. No real connection in this
+app's current scope (NetSuite/Odoo via the config engine; SAP read-only) needs it today.
+Revisit only if a specific ERP connection genuinely requires it.
+
 ## Why it matters
 
 The Connections list and detail pages are close to unusable against the real schema today
@@ -88,9 +97,8 @@ resolved before those.
   separate work — they're facets of the same underlying document/engine.
 - Sign-in invite is genuinely new: an emailed, time-limited link that lets someone other
   than the requesting operator complete OAuth sign-in for a connection being set up.
-- Resolve the `oauth_client_credentials` sign-in mismatch: either add that auth type to the
-  real `AuthType` enum (it's explicitly deferred as "a separate, later strategy," so this
-  is real scope, not a one-line enum add) or change the UI's assumption.
+- `oauth_client_credentials`: decided above — remove it from the UI's `SignInMethod`, not
+  the backend's scope.
 - Build the Request Tester on `live.py`'s origin-tracking rather than inventing a second
   mechanism for "where did this value come from."
 
@@ -106,7 +114,7 @@ resolved before those.
 - [ ] Dry run reuses the POC engine's preview logic (tracked jointly with BE-08).
 - [ ] The Request Tester can build and show an origin-tagged request for any operation
       against any connection, in preview or live mode, reusing `live.py`'s tracking.
-- [ ] A decision is recorded on `oauth_client_credentials` sign-in support.
+- [x] `oauth_client_credentials` sign-in: decided — removed from the UI, not added to the backend.
 - [ ] Sign-in invite: a teammate can be emailed a link to complete sign-in on an in-progress
       connection.
 
