@@ -22,12 +22,19 @@ class ErpTarget:
     `credentials` is a generic, per-adapter-interpreted bag of non-secret erp_instance
     parameters (Odoo: `{"database", "username"}`; a token-auth ERP might need an account
     id, or nothing here at all). `secret` stays its own field, resolved via Secrets
-    Manager — never put in `credentials`."""
+    Manager — never put in `credentials`.
+
+    `erp_instance_id` is the connection this target was resolved for — `None` for a target
+    built outside a real erp_instance (a connection-health probe, most tests). `ConfigEngine
+    Adapter.submit` reads it to resolve that connection's own live field-mapping document
+    (BE-17); `None` just means "no connection override", same as before this field existed.
+    """
 
     erp_type: str
     base_url: str
     credentials: dict[str, str]
     secret: str
+    erp_instance_id: str | None = None
 
 
 @dataclass(frozen=True)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from src.modules.integration.erp.domain.status_mapping import map_native_status
 from src.modules.sales.ordering.application.adapters import StatusApplyResult
@@ -65,6 +65,7 @@ class InboundWebhookService:
         order_status: OrderStatusPort,
         refresh: Callable[[ErpInstanceId, str, str], None] | None = None,
         divergences: DivergenceSink | None = None,
+        status_resolver: Callable[[str, str, dict[str, str]], Any] | None = None,
     ) -> None:
         self._secrets = secrets
         self._dedup = dedup
@@ -75,6 +76,12 @@ class InboundWebhookService:
         # After the order is known: pull shipments and invoices. A NetSuite ping
         # carries an id, not the fulfillment lines. None in tests that only check status.
         self._refresh = refresh
+        # Same connection-aware resolver `ReconcileSweeper` takes (BE-17) — injected from
+        # composition.py as the SAME bound `TypeDocumentService.resolve_canonical_status`,
+        # so a webhook and a reconcile sweep can never disagree on the same order's status.
+        self._status_resolver = status_resolver or (
+            lambda erp_type, _cid, fields: map_native_status(erp_type, fields)
+        )
 
     def handle(self, webhook: InboundWebhook) -> IngressOutcome:
         # 1. authenticate
@@ -104,7 +111,9 @@ class InboundWebhookService:
             return IngressOutcome.UNATTRIBUTABLE
 
         # 4. map + apply (only now do we mark the delivery processed)
-        status = map_native_status(webhook.erp_type, webhook.native_fields)
+        status = self._status_resolver(
+            webhook.erp_type, str(webhook.erp_instance_id), webhook.native_fields
+        )
         if status is not None:
             result = self._order_status.apply_status(order_id, status)
             if result is StatusApplyResult.REJECTED and self._divergences is not None:

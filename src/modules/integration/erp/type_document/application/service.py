@@ -13,6 +13,10 @@ from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
+from src.modules.integration.erp.config_engine.domain.models import StatusRule
+from src.modules.integration.erp.config_engine.domain.status import evaluate
+from src.modules.integration.erp.domain.status_mapping import map_native_status
+
 from ..domain.checks import DocumentCheck, compute_checks
 from ..domain.diff import changed_line_numbers
 from ..domain.errors import InvalidDocument, StaleVersion, TypeDocumentNotFound
@@ -28,6 +32,8 @@ from ..domain.models import (
 )
 
 if TYPE_CHECKING:
+    from src.shared.canonical_status import CanonicalStatus
+
     from .ports import InstanceOverrideRepository, TypeDocumentRepository
 
 _EMPTY_CONTENT_TEXT = TypeDocumentContent().model_dump_json(indent=2, by_alias=True)
@@ -173,6 +179,89 @@ class TypeDocumentService:
                 continue  # dropped (None) or already emitted above (override)
             rows.append(rule)
         return rows
+
+    # ---------- live delivery (BE-17) ----------
+    #
+    # `get_merged_fields`/`get_merged_status_rules` above read `_effective_for_edit`
+    # (draft-or-live) and apply an override regardless of its own status — exactly right
+    # for the editor and `runFieldMappingTest`/`runStatusTrial`'s preview, which must show
+    # the thing being edited. Real delivery must never do that: an unapproved draft (type
+    # or override) would change what a real order sends/how its status resolves before
+    # anyone approved it. These two accessors are live-only, both levels, for that reason —
+    # callers that build a request or resolve a status use these, never the pair above.
+
+    def get_live_fields(self, erp_type: str, connection_id: str | None) -> list[FieldMapping]:
+        """The live, `direction == "send"` field mappings a real request should use. A
+        field a live connection override removes (a `None` override row) becomes an
+        explicit `unset` rule here rather than just disappearing — so the static profile's
+        pre-document default for that same wire path doesn't quietly reappear once a
+        document governs it, matching what the removal looks like in the editor."""
+        content = self._live_content(erp_type)
+        override = self._live_override(erp_type, connection_id)
+        field_overrides = override.content.field_overrides if override else {}
+        replaced_ids: set[str] = set()
+        rows: list[FieldMapping] = []
+        for field in content.fields:
+            if field.id in field_overrides:
+                replaced_ids.add(field.id)
+                replacement = field_overrides[field.id]
+                rows.append(
+                    replacement
+                    if replacement is not None
+                    else field.model_copy(update={"rule": {"unset": True}})
+                )
+            else:
+                rows.append(field)
+        for override_id, replacement in field_overrides.items():
+            if override_id not in replaced_ids and replacement is not None:
+                rows.append(replacement)
+        return [row for row in rows if row.direction == "send"]
+
+    def get_live_status_rules(
+        self, erp_type: str, connection_id: str | None
+    ) -> list[StatusRuleSpec]:
+        """The live status rules a real status resolution should evaluate — same live-only
+        rule as `get_live_fields` above."""
+        content = self._live_content(erp_type)
+        override = self._live_override(erp_type, connection_id)
+        rule_overrides = override.content.status_rule_overrides if override else {}
+        rows: list[StatusRuleSpec] = []
+        for new_rule in rule_overrides.values():
+            if new_rule is not None:
+                rows.append(new_rule)
+        for rule in content.status_rules:
+            if rule.id not in rule_overrides:
+                rows.append(rule)
+        return rows
+
+    def resolve_canonical_status(
+        self, erp_type: str, connection_id: str | None, native_fields: dict[str, str]
+    ) -> CanonicalStatus | None:
+        """The live path's status resolver: the live Status Rules document is authoritative,
+        with no fall-through to the hardcoded registry, once it has at least one rule (same
+        `evaluate()` `run_status_trial` already uses — `NO_CHANGE` suppresses a transition
+        here exactly as it does there). With no live rule at all — nothing has been
+        authored for this erp_type yet — this falls back to `STATUS_MAPPERS`, unchanged,
+        so every connection with no document keeps working exactly as before BE-17."""
+        rules = self.get_live_status_rules(erp_type, connection_id)
+        if not rules:
+            return map_native_status(erp_type, native_fields)
+        engine_rules = [StatusRule(when=rule.when, then=rule.then) for rule in rules]
+        return evaluate(engine_rules, native_fields)
+
+    def _live_content(self, erp_type: str) -> TypeDocumentContent:
+        live = self._documents.get_live(erp_type)
+        return live.content if live is not None else TypeDocumentContent()
+
+    def _live_override(self, erp_type: str, connection_id: str | None) -> InstanceOverride | None:
+        if connection_id is None:
+            return None
+        override = self._overrides.get(connection_id)
+        if override is None or override.status != "live":
+            # A pending draft override must never reach delivery (BE-17) — it reverts this
+            # connection to the type-level document until the draft is itself approved.
+            return None
+        return override
 
     def get_error_settings(self, erp_type: str) -> tuple[list, object]:
         current = self._effective_for_edit(erp_type)

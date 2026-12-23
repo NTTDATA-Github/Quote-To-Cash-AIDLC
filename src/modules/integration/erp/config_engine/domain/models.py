@@ -8,9 +8,11 @@ check, then live id resolution, then create), a `JSON_RPC` api_style for Odoo, a
 per-line `Resolution` with an `on_missing` policy (`fail` for a SKU — catalog drift is worth
 a human looking at; `omit` for UoM/tax — a naming mismatch shouldn't block the order).
 
-No per-instance override model: `ErpTarget` (the resolved connection) carries no instance id
-for an adapter to look up overrides with, and nothing in the product uses them yet — out of
-scope until a real connection-level override feature is built on top of this engine.
+No per-instance override model here: a `Profile` stays the static, erp_type-level shape this
+module declares. Connection-level overrides (BE-17) live one layer up, in `type_document`'s
+`DocumentBackedProfileRepository`, which patches a live Field Mapping document's rows onto a
+`Profile` fetched from here before `ConfigEngineAdapter` runs it — see `ErpTarget.erp_instance_id`
+for how the connection id reaches that resolution.
 """
 
 from __future__ import annotations

@@ -235,7 +235,9 @@ log = logging.getLogger(__name__)
 
 
 # --- bridge adapters: other modules' repos -> the ports ordering/integration expect ---
-def _memory_erp_adapter(settings: Settings) -> Callable[[str], ErpAdapter]:
+def _memory_erp_adapter(
+    settings: Settings, type_document_service: TypeDocumentService | None = None
+) -> Callable[[str], ErpAdapter]:
     """The memory profile's ERP dispatch. `erp_adapter_mode="stub"` (tests, and anything
     with no live ERP to call) keeps the deterministic in-memory stub — with
     DEMO_REJECT_ERP_CUSTOMERS also set, the listed customers' orders are rejected so
@@ -251,7 +253,7 @@ def _memory_erp_adapter(settings: Settings) -> Callable[[str], ErpAdapter]:
             else stub
         )
         return lambda _erp_type: demo_adapter
-    return _resolve_adapter_for(settings)
+    return _resolve_adapter_for(settings, type_document_service)
 
 
 def _conflict_explainer(settings: Settings, secrets: SecretStore) -> ConflictExplainer:
@@ -534,6 +536,7 @@ class ErpInstancesResolver:
             base_url=erp_instance.base_url,
             credentials=dict(erp_instance.credentials),
             secret=self._secrets.get_secret(erp_instance.secret_ref),
+            erp_instance_id=str(erp_instance_id),
         )
 
 
@@ -909,7 +912,12 @@ def _build_memory_container(settings: Settings) -> Container:
     projections = OrderProjectionStore()
     locator = InMemoryOrderLocator()
 
-    adapter_for = _memory_erp_adapter(settings)
+    type_document_service = TypeDocumentService(
+        MemoryTypeDocumentRepository(),
+        MemoryInstanceOverrideRepository(),
+        secret_ref_lookup=_secret_refs_for_erp_type(erp_instances),
+    )
+    adapter_for = _memory_erp_adapter(settings, type_document_service)
 
     processor = OrderProcessor(repo, TenancyBindingQuery(bindings))
     conflicts = ConflictService(
@@ -974,6 +982,7 @@ def _build_memory_container(settings: Settings) -> Container:
             _erp_shipment_sync(repo, shipment_service),
             _erp_invoice_sync(repo, invoice_service),
         ),
+        status_resolver=type_document_service.resolve_canonical_status,
     )
 
     # Same knob as _memory_erp_adapter: "stub" keeps everything fake and offline (tests),
@@ -1006,11 +1015,6 @@ def _build_memory_container(settings: Settings) -> Container:
     sample_request_suggestion = SampleRequestSuggestionService(
         mapping_service, StubSampleRequestSuggester()
     )
-    type_document_service = TypeDocumentService(
-        MemoryTypeDocumentRepository(),
-        MemoryInstanceOverrideRepository(),
-        secret_ref_lookup=_secret_refs_for_erp_type(erp_instances),
-    )
     order_service = OrderService(repo)
     quote_order_intake = QuoteOrderIntake(order_service, quote_service)
 
@@ -1041,6 +1045,7 @@ def _build_memory_container(settings: Settings) -> Container:
         value_divergences=ValueConflictRecorder(
             conflicts, projections, OrderReaderAdapter(projections)
         ),
+        status_resolver=type_document_service.resolve_canonical_status,
     )
 
     container = Container(
@@ -1095,7 +1100,9 @@ def _build_memory_container(settings: Settings) -> Container:
     return container
 
 
-def _resolve_adapter_for(settings: Settings) -> Callable[[str], ErpAdapter]:
+def _resolve_adapter_for(
+    settings: Settings, type_document_service: TypeDocumentService | None = None
+) -> Callable[[str], ErpAdapter]:
     """`erp_adapter_mode="stub"` overrides every ERP type with the deterministic stub
     (local dev/testing, no real HTTP). Otherwise dispatch through the adapter registry —
     see `integration/infrastructure/registry.py` for how a new ERP gets added here."""
@@ -1103,7 +1110,7 @@ def _resolve_adapter_for(settings: Settings) -> Callable[[str], ErpAdapter]:
         stub = StubErpAdapter()
         return lambda _erp_type: stub
 
-    registry = build_adapter_registry(settings)
+    registry = build_adapter_registry(settings, type_document_service)
 
     def resolve(erp_type: str) -> ErpAdapter:
         adapter = registry.get(erp_type)
@@ -1297,7 +1304,12 @@ def _build_postgres_container(settings: Settings) -> Container:
     projections = PostgresOrderProjectionStore(session_factory)
     locator = PostgresOrderLocator(session_factory)
 
-    adapter_for = _resolve_adapter_for(settings)
+    type_document_service = TypeDocumentService(
+        PostgresTypeDocumentRepository(session_factory),
+        PostgresInstanceOverrideRepository(session_factory),
+        secret_ref_lookup=_secret_refs_for_erp_type(erp_instances),
+    )
+    adapter_for = _resolve_adapter_for(settings, type_document_service)
 
     erp_instances_resolver = ErpInstancesResolver(erp_instances, secrets)
     status_applier = StatusApplier(repo)
@@ -1340,6 +1352,7 @@ def _build_postgres_container(settings: Settings) -> Container:
             _erp_shipment_sync(repo, shipment_service),
             _erp_invoice_sync(repo, invoice_service),
         ),
+        status_resolver=type_document_service.resolve_canonical_status,
     )
 
     order_service = OrderService(repo)
@@ -1367,6 +1380,7 @@ def _build_postgres_container(settings: Settings) -> Container:
         value_divergences=ValueConflictRecorder(
             conflicts, projections, OrderReaderAdapter(projections)
         ),
+        status_resolver=type_document_service.resolve_canonical_status,
     )
 
     webhook_endpoints = PostgresWebhookEndpointRepository(session_factory)
@@ -1397,11 +1411,6 @@ def _build_postgres_container(settings: Settings) -> Container:
     )
     sample_request_suggestion = SampleRequestSuggestionService(
         mapping_service, LlmSampleRequestSuggester(_llm_client(settings, secrets))
-    )
-    type_document_service = TypeDocumentService(
-        PostgresTypeDocumentRepository(session_factory),
-        PostgresInstanceOverrideRepository(session_factory),
-        secret_ref_lookup=_secret_refs_for_erp_type(erp_instances),
     )
 
     return Container(

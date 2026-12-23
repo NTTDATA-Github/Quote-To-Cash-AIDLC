@@ -7,9 +7,22 @@ Deliberately its own schema, not a serialized `config_engine.domain.models.Profi
 document describes how to *translate* canonical fields into/out of one, for an operator to
 read and approve. `rule` on a `FieldMapping` is a `config_engine.domain.mapping` rule dict
 (`from`/`const`/`template`/`each`/`cases`/...) so the same `build()`/`Scope` evaluate it for
-a live test — but nothing here regenerates a live `Profile`'s request steps from it (see the
-BE-08 report: the Field Mapping document is not yet wired into live delivery; Status Rules
-are, via `DocumentBackedProfileRepository`).
+a live test.
+
+BE-17 wires both halves into live delivery, from `TypeDocumentService`'s live-only
+accessors (`get_live_fields`/`get_live_status_rules` — never the draft-aware
+`get_merged_fields`/`get_merged_status_rules` the editor/preview use): a live Field Mapping
+row's `rule` patches the matching `<operation>.body.<path>`/`<operation>.args.<path>`
+position in a `Profile` fetched via `infrastructure.document_backed_profiles.
+DocumentBackedProfileRepository` (a `ProfileRepository` `ConfigEngineAdapter.submit` reads
+instead of the static builtin one directly); a live Status Rules row is evaluated via
+`TypeDocumentService.resolve_canonical_status`, which falls back to the hardcoded
+`status_mapping.STATUS_MAPPERS` registry when no document has been authored yet. Nothing
+regenerates a `Profile`'s steps, resolutions or extracts from a document — only the one
+declared request position per field mapping is patched, so the static profile still
+supplies everything a document doesn't (BE-17's own report has the detail, including the
+gaps it left for later: error-settings wiring, and instance-override drafts clobbering a
+live override).
 """
 
 from __future__ import annotations

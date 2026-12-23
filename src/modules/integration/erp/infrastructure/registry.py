@@ -24,11 +24,18 @@ from typing import TYPE_CHECKING
 from ..config_engine.application.engine_adapter import ConfigEngineAdapter
 from ..config_engine.infrastructure.builtin_profiles import BuiltinProfileRepository
 from ..config_engine.infrastructure.http_executor import OdooJsonRpcSender, RestHttpSender
+from ..type_document.infrastructure.document_backed_profiles import (
+    DocumentBackedProfileRepository,
+)
 
 if TYPE_CHECKING:
+    from src.modules.integration.erp.type_document.application.service import (
+        TypeDocumentService,
+    )
     from src.shared.config import Settings
 
     from ..application.ports import ErpAdapter
+    from ..config_engine.application.ports import ProfileRepository
 
 # ADR-0015: both old hand-written adapters declared this same set — carried over
 # unchanged so a capability check sees no difference after the registry swap.
@@ -37,16 +44,28 @@ _LEGACY_CAPABILITIES = frozenset(
 )
 
 
-def build_adapter_registry(settings: Settings) -> dict[str, ErpAdapter]:
+def build_adapter_registry(
+    settings: Settings, type_document_service: TypeDocumentService | None = None
+) -> dict[str, ErpAdapter]:
     """One real adapter instance per known ERP type, built once at composition time
     (not per-call — adapters are stateless enough to share, and this avoids
     reconstructing an HTTP-client-equivalent on every delivery/reconcile call).
+
+    `type_document_service`, when given, overlays each erp_type's live Field Mapping
+    document (BE-17) onto the static profile — omit it (as every direct
+    `ConfigEngineAdapter(...)` construction in the test suite still does) to get the
+    static-profile-only behavior unchanged.
 
     SAP has a real `SapAdapter` (read-only, used by the MCP server — ADR-0026) but is
     deliberately NOT registered here: that would flip it from "mapping-eligible via
     generic onboarding" to "has adapter" and change platform routing semantics
     (ADR-0021/0022), which is a separate decision this registry doesn't get to make."""
-    profiles = BuiltinProfileRepository()
+    builtin = BuiltinProfileRepository()
+    profiles: ProfileRepository = (
+        DocumentBackedProfileRepository(builtin, type_document_service)
+        if type_document_service is not None
+        else builtin
+    )
     sender = RestHttpSender()
     jsonrpc = OdooJsonRpcSender()
     return {

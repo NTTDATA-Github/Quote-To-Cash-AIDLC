@@ -40,6 +40,7 @@ class ReconcileSweeper:
         discover: Callable[[ErpInstanceId], list[str]] | None = None,
         divergences: DivergenceSink | None = None,
         value_divergences: ValueDivergenceSink | None = None,
+        status_resolver: Callable[[str, str, dict[str, Any]], Any] | None = None,
     ) -> None:
         self._erp_instances = erp_instances
         self._adapter_for = adapter_for
@@ -50,6 +51,13 @@ class ReconcileSweeper:
         self._discover = discover
         self._divergences = divergences
         self._value_divergences = value_divergences
+        # (erp_type, erp_instance_id, native_fields) -> CanonicalStatus | None. Defaults to
+        # the hardcoded `STATUS_MAPPERS` registry, ignoring the connection id — BE-17 wires
+        # in `TypeDocumentService.resolve_canonical_status` so an approved Status Rules
+        # document actually drives a real sweep, not just `runStatusTrial`'s preview.
+        self._status_resolver = status_resolver or (
+            lambda erp_type, _cid, fields: map_native_status(erp_type, fields)
+        )
 
     def run(self, erp_instance_id: ErpInstanceId, erp_order_ids: list[str]) -> int:
         """Poll each ERP order; apply any canonical transition. Returns #transitions applied.
@@ -71,7 +79,7 @@ class ReconcileSweeper:
             order_id = self._locator.find_order(erp_instance_id, erp_order_id)
             if order_id is None:
                 continue
-            status = map_native_status(target.erp_type, native_fields)
+            status = self._status_resolver(target.erp_type, str(erp_instance_id), native_fields)
             if status is not None:
                 result = self._order_status.apply_status(order_id, status)
                 if result is StatusApplyResult.REJECTED and self._divergences is not None:

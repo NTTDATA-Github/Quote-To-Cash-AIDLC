@@ -19,7 +19,7 @@ from src.modules.integration.erp.application.ports import (
 )
 
 from ..domain.errors import ProfileHttpError
-from ..domain.mapping import MISSING, MappingError, Scope
+from ..domain.mapping import MISSING, HoldForReview, MappingError, Scope
 from .executor import run_operation, run_steps
 from .order_lines import normalize_order_lines
 from .reads import _records, run_list_operation
@@ -66,8 +66,13 @@ class ConfigEngineAdapter:
         if "fetch_order" in profile.operations:
             self.fetch_order = self._fetch_order
 
-    def _profile(self) -> Profile | None:
-        return self._profiles.get(self._erp_type)
+    def _profile(self, connection_id: str | None = None) -> Profile | None:
+        # The 1-arg call shape every pre-BE-17 `ProfileRepository` fake/implementation
+        # already has keeps working with no connection in play — only a real connection
+        # id needs the 2-arg form a document-aware repository actually reads.
+        if connection_id is None:
+            return self._profiles.get(self._erp_type)
+        return self._profiles.get(self._erp_type, connection_id)
 
     def _scope(self, profile: Profile, target: ErpTarget, root: dict[str, Any]) -> Scope:
         settings: dict[str, Any] = {
@@ -147,15 +152,21 @@ class ConfigEngineAdapter:
 
     # --- ErpAdapter port ---
     def submit(self, target: ErpTarget, order_payload: dict[str, Any]) -> SubmissionResult:
-        profile = self._profile()
-        if profile is None:
-            return SubmissionResult(
-                success=False, error=f"no ERP profile for '{self._erp_type}'", terminal=True
-            )
-        root = dict(order_payload)
-        root["lines"] = normalize_order_lines(order_payload)
-        scope = self._scope(profile, target, root)
         try:
+            # Resolved per connection (BE-17): a live Field Mapping document for this
+            # erp_type, with this connection's own live override applied, patches the
+            # static profile's request body before it's built — inside the `try` so a
+            # badly-authored document (an unplaceable `technical_name`, a `missing: "hold"`
+            # policy) is reported the same way any other mapping problem is, not an
+            # unhandled exception.
+            profile = self._profile(target.erp_instance_id)
+            if profile is None:
+                return SubmissionResult(
+                    success=False, error=f"no ERP profile for '{self._erp_type}'", terminal=True
+                )
+            root = dict(order_payload)
+            root["lines"] = normalize_order_lines(order_payload)
+            scope = self._scope(profile, target, root)
             # The idempotency check runs before any live resolution: a redelivered order
             # that already exists in the ERP must short-circuit here even if its SKU has
             # since been renamed — matching every hand-written adapter's own check-then-
@@ -168,7 +179,7 @@ class ConfigEngineAdapter:
             _check_required(profile, root)
             self._resolve_lines(profile, scope, target, root["lines"])
             result, saved = self._run(profile, "submit", scope, target)
-        except (MappingError, ProfileHttpError) as exc:
+        except (MappingError, ProfileHttpError, HoldForReview) as exc:
             return SubmissionResult(success=False, error=str(exc), terminal=_terminal(exc))
         erp_order_id = result.get("erp_order_id") if isinstance(result, dict) else None
         if not erp_order_id:

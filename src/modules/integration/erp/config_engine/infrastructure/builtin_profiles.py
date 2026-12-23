@@ -26,5 +26,5 @@ class BuiltinProfileRepository:
     """`ProfileRepository` over the shipped JSON profiles — every `erp_type` this engine
     knows about, with no database involved."""
 
-    def get(self, erp_type: str) -> Profile | None:
+    def get(self, erp_type: str, connection_id: str | None = None) -> Profile | None:
         return _load(erp_type)
