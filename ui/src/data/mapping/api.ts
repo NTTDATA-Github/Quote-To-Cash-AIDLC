@@ -1,15 +1,49 @@
 /*
  * Field mapping operations. Each becomes one operator GraphQL operation when its backend
  * lands; until then `fixtureMappingApi` serves fictional samples from an in-memory store.
+ *
+ * `chat`/`applyChatChange` are the one exception (BE-13): they always call the real
+ * operator GraphQL API's Field Mapping chat extraction, against the real ERP type document
+ * for `typeId`-as-`erpType` — not gated by `usesGraphql` like the rest of this file, and
+ * not reading or writing the fixture store above. Real extraction has nothing to extract
+ * from in a fixture, and the document it writes into is BE-08's real, versioned one, kept
+ * entirely apart from this page's fixture `FieldMapping` rows.
  */
+import { graphqlRequest } from "@/api/client";
+import {
+  APPLY_FIELD_MAPPING_CHAT_CHANGE_MUTATION,
+  type ChatProposalReply,
+  PROPOSE_FIELD_MAPPING_CHANGE_MUTATION,
+  TYPE_DOCUMENT_VERSION_QUERY,
+} from "@/api/queries/admin";
+import { getIdToken } from "@/auth/AuthContext";
 import { newId } from "@/lib/ids";
 import { NotFoundError, RejectedError, respond } from "../client";
 import type { Id } from "../types";
 import { mappingFixtures, type MappingFixture } from "./fixtures";
-import type { ChatMessage, FieldMapping, MappingSet, MissingChoice, Transform } from "./types";
+import type {
+  ChatMessage,
+  ChatReply,
+  FieldMapping,
+  MappingSet,
+  MissingChoice,
+  ProposedFieldChange,
+  Transform,
+} from "./types";
 import { assertEditable, findVersion, type VersionRef } from "./versionGuard";
 
 export type { VersionRef };
+
+function request<TData>(query: string, variables: Record<string, unknown>): Promise<TData> {
+  return graphqlRequest<TData>("operator", query, variables, getIdToken());
+}
+
+/** A rule dict in plain words, for the chat message and the proposal's before/after. */
+export function describeRule(transform: string, rule: Record<string, unknown>): string {
+  if (transform === "copy" && typeof rule.from === "string") return `copy from "${rule.from}"`;
+  if (transform === "fixed" && "const" in rule) return `always "${String(rule.const)}"`;
+  return `${transform} (${JSON.stringify(rule)})`;
+}
 
 export interface FieldMappingChange {
   fieldId: Id;
@@ -20,7 +54,9 @@ export interface FieldMappingChange {
 
 export interface MappingApi {
   mapping: (ref: VersionRef) => Promise<MappingSet>;
-  /** Sends the conversation so far plus a new message; returns the assistant's reply. */
+  /** Sends the conversation so far plus a new message to the real chat extraction (BE-13);
+   * returns the assistant's reply and, when it could resolve one, a proposed change to
+   * review — never applied until `applyChatChange` is called on it. */
   chat: (
     input: VersionRef & {
       history: ChatMessage[];
@@ -28,7 +64,11 @@ export interface MappingApi {
       /** The field open in the detail pane, if any, so the reply can speak to it. */
       fieldLabel: string | null;
     },
-  ) => Promise<ChatMessage>;
+  ) => Promise<ChatReply>;
+  /** Accepts a chat-proposed change: saves it straight to the real ERP type document's
+   * draft (the same versioned document the manual editor will eventually write to —
+   * see this file's header comment for why that's not `saveFieldMapping` below). */
+  applyChatChange: (input: { typeId: Id; change: ProposedFieldChange }) => Promise<void>;
   /**
    * Saves one field to the draft. "type" changes the ERP type standard; "connection" saves it
    * as the scope connection's own change. A field that is already a connection's own change
@@ -85,12 +125,63 @@ function applyChange(target: FieldMapping, change: FieldMappingChange): FieldMap
 
 export const fixtureMappingApi: MappingApi = {
   mapping: async (ref) => respond(mappingSet(ref)),
-  chat: async ({ message, fieldLabel }) =>
-    respond<ChatMessage>({
-      id: newId("chat"),
-      role: "assistant",
-      text: `Drafted from: "${fieldLabel ? `${fieldLabel}: ${message}` : message}". Review the change on the JSON (advanced) tab before it goes into the draft.`,
-    }),
+  // Real extraction (BE-13) — see this file's header comment for why this one call isn't
+  // a fixture, unlike everything else here.
+  chat: async ({ typeId, message, fieldLabel, history }) => {
+    const data = await request<{ proposeFieldMappingChange: ChatProposalReply }>(
+      PROPOSE_FIELD_MAPPING_CHANGE_MUTATION,
+      {
+        erpType: typeId,
+        message: fieldLabel ? `Regarding "${fieldLabel}": ${message}` : message,
+        history: history.map((m) => ({ role: m.role, text: m.text })),
+      },
+    );
+    const reply = data.proposeFieldMappingChange;
+    if (reply.change) {
+      const c = reply.change;
+      const text = `${c.target}: ${describeRule(c.oldTransform, c.oldRule)} \u2192 ${describeRule(c.newTransform, c.newRule)}. ${c.why}`;
+      return {
+        message: { id: newId("chat"), role: "assistant", text },
+        proposal: {
+          fieldId: c.fieldId,
+          target: c.target,
+          oldTransform: c.oldTransform as Transform,
+          oldRule: c.oldRule,
+          newTransform: c.newTransform as Transform,
+          newRule: c.newRule,
+          why: c.why,
+          confidence: c.confidence,
+        },
+      };
+    }
+    return {
+      message: {
+        id: newId("chat"),
+        role: "assistant",
+        text: reply.clarification ?? "I couldn't make sense of that — could you rephrase it?",
+      },
+      proposal: null,
+    };
+  },
+  applyChatChange: async ({ typeId, change }) => {
+    const current = await request<{ typeDocument: { version: number } }>(
+      TYPE_DOCUMENT_VERSION_QUERY,
+      { erpType: typeId },
+    );
+    const result = await request<{ applyFieldMappingChatChange: { saved: boolean } }>(
+      APPLY_FIELD_MAPPING_CHAT_CHANGE_MUTATION,
+      {
+        erpType: typeId,
+        fieldId: change.fieldId,
+        newTransform: change.newTransform,
+        newRule: change.newRule,
+        baseVersion: current.typeDocument.version,
+      },
+    );
+    if (!result.applyFieldMappingChatChange.saved) {
+      throw new RejectedError("Couldn't save that change to the draft — it may need another look.");
+    }
+  },
   saveFieldMapping: async ({ scope, change, ...ref }) => {
     assertEditable(ref);
     const fx = stored(ref);

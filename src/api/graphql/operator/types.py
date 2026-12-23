@@ -580,3 +580,30 @@ class StatusTrialType:
     outcome: str
     matched_rule_id: str | None
     trace: list[StatusTrialTraceType]
+
+
+# --- BE-13: Field Mapping chat ---
+@strawberry.input
+class ChatHistoryEntryInput:
+    role: str  # "user" | "assistant"
+    text: str
+
+
+@strawberry.type
+class ProposedFieldChangeType:
+    field_id: str
+    target: str
+    old_transform: str
+    old_rule: JSON
+    new_transform: str
+    new_rule: JSON
+    why: str
+    confidence: int
+
+
+@strawberry.type
+class ChatProposalReplyType:
+    """Exactly one of the two is set — a change to review, or a question to ask back."""
+
+    change: ProposedFieldChangeType | None
+    clarification: str | None

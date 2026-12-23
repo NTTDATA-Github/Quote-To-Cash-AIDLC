@@ -696,3 +696,74 @@ export const SET_USER_ROLE_MUTATION = /* GraphQL */ `
     setUserRole(userId: $userId, role: $role)
   }
 `;
+
+// --- BE-13: Field Mapping chat (real extraction) ---
+
+export interface ProposedFieldChange {
+  fieldId: string;
+  target: string;
+  oldTransform: string;
+  oldRule: Record<string, unknown>;
+  newTransform: string;
+  newRule: Record<string, unknown>;
+  why: string;
+  confidence: number;
+}
+
+export interface ChatProposalReply {
+  change: ProposedFieldChange | null;
+  clarification: string | null;
+}
+
+export const PROPOSE_FIELD_MAPPING_CHANGE_MUTATION = /* GraphQL */ `
+  mutation ProposeFieldMappingChange(
+    $erpType: String!
+    $message: String!
+    $history: [ChatHistoryEntryInput!]
+  ) {
+    proposeFieldMappingChange(erpType: $erpType, message: $message, history: $history) {
+      change {
+        fieldId
+        target
+        oldTransform
+        oldRule
+        newTransform
+        newRule
+        why
+        confidence
+      }
+      clarification
+    }
+  }
+`;
+
+export const TYPE_DOCUMENT_VERSION_QUERY = /* GraphQL */ `
+  query TypeDocumentVersion($erpType: String!) {
+    typeDocument(erpType: $erpType) {
+      version
+    }
+  }
+`;
+
+export const APPLY_FIELD_MAPPING_CHAT_CHANGE_MUTATION = /* GraphQL */ `
+  mutation ApplyFieldMappingChatChange(
+    $erpType: String!
+    $fieldId: String!
+    $newTransform: String!
+    $newRule: JSON!
+    $baseVersion: Int!
+  ) {
+    applyFieldMappingChatChange(
+      erpType: $erpType
+      fieldId: $fieldId
+      newTransform: $newTransform
+      newRule: $newRule
+      baseVersion: $baseVersion
+    ) {
+      saved
+      view {
+        version
+      }
+    }
+  }
+`;

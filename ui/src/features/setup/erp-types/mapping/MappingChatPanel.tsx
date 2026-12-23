@@ -1,8 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Button, Caption, ErrorText, Panel } from "@/components";
-import { mappingApi } from "@/data/mapping/api";
-import type { ChatMessage } from "@/data/mapping/types";
+import { Button, Caption, Cluster, Code, ErrorText, Panel } from "@/components";
+import { describeRule, mappingApi } from "@/data/mapping/api";
+import type { ChatMessage, ProposedFieldChange } from "@/data/mapping/types";
 import type { Id } from "@/data/types";
 import { newId } from "@/lib/ids";
 import styles from "./MappingChatPanel.module.css";
@@ -18,7 +18,11 @@ interface MappingChatPanelProps {
   fieldLabel: string | null;
 }
 
-/** A running conversation about this mapping draft, open beside the field list and detail. */
+/** A running conversation about this mapping draft, open beside the field list and detail.
+ * Real extraction (BE-13): every message goes to the operator GraphQL API's Field Mapping
+ * chat extraction, which resolves it to a structured, reviewable proposed change — shown
+ * below, never applied until "Add to the draft" is clicked — or an honest clarifying
+ * question when it can't. */
 export function MappingChatPanel({
   typeId,
   version,
@@ -27,6 +31,8 @@ export function MappingChatPanel({
   fieldLabel,
 }: MappingChatPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [proposal, setProposal] = useState<ProposedFieldChange | null>(null);
+  const [appliedNote, setAppliedNote] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const messagesRef = useRef<HTMLDivElement>(null);
 
@@ -34,7 +40,17 @@ export function MappingChatPanel({
     mutationFn: (message: string) =>
       mappingApi.chat({ typeId, version, history: messages, message, fieldLabel }),
     onSuccess: (reply) => {
-      setMessages((prev) => [...prev, reply]);
+      setMessages((prev) => [...prev, reply.message]);
+      setProposal(reply.proposal);
+      setAppliedNote(null);
+    },
+  });
+
+  const accept = useMutation({
+    mutationFn: (change: ProposedFieldChange) => mappingApi.applyChatChange({ typeId, change }),
+    onSuccess: (_result, change) => {
+      setAppliedNote(`Saved "${change.target}" to the draft. It waits for approval before connections use it.`);
+      setProposal(null);
     },
   });
 
@@ -50,6 +66,9 @@ export function MappingChatPanel({
     const mine: ChatMessage = { id: newId("chat"), role: "user", text };
     setMessages((prev) => [...prev, mine]);
     setDraft("");
+    setProposal(null);
+    setAppliedNote(null);
+    accept.reset();
     send.mutate(text);
   }
 
@@ -73,10 +92,51 @@ export function MappingChatPanel({
           {send.isPending && <p className={styles.pending}>Thinking…</p>}
           {send.isError && (
             <p role="alert">
-              <ErrorText>Couldn't send. {send.error.message}</ErrorText>
+              <ErrorText>Couldn't reach the assistant. {send.error.message}</ErrorText>
             </p>
           )}
         </div>
+        {proposal && (
+          <section className={styles.proposal} aria-label="Proposed change">
+            <p className={styles.proposalText}>
+              Change <Code>{proposal.target}</Code> for all {erpShortName} connections: from{" "}
+              <Code>{describeRule(proposal.oldTransform, proposal.oldRule)}</Code> to{" "}
+              <Code>{describeRule(proposal.newTransform, proposal.newRule)}</Code>.
+            </p>
+            <Caption as="p">
+              {proposal.why} (confidence {proposal.confidence}%)
+            </Caption>
+            {accept.isError && (
+              <p role="alert">
+                <ErrorText>Couldn't save it. {accept.error.message}</ErrorText>
+              </p>
+            )}
+            <Cluster gap="xs">
+              <Button
+                variant="primary"
+                disabled={accept.isPending}
+                onClick={() => {
+                  accept.mutate(proposal);
+                }}
+              >
+                {accept.isPending ? "Saving…" : "Add to the draft"}
+              </Button>
+              <Button
+                disabled={accept.isPending}
+                onClick={() => {
+                  setProposal(null);
+                }}
+              >
+                Discard
+              </Button>
+            </Cluster>
+          </section>
+        )}
+        {appliedNote && (
+          <p role="status" className={styles.appliedNote}>
+            {appliedNote}
+          </p>
+        )}
         <form
           className={styles.form}
           onSubmit={(e) => {

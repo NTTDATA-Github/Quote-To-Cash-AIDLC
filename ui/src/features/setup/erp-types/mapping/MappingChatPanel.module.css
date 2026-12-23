@@ -94,3 +94,23 @@
 .readOnlyNote {
   padding: 0 16px 12px;
 }
+
+.proposal {
+  margin: 0 16px 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+}
+
+.proposalText {
+  margin: 0 0 4px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.appliedNote {
+  margin: 0 16px 12px;
+  color: var(--muted);
+  font-size: 13px;
+}

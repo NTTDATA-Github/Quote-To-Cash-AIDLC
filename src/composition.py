@@ -73,9 +73,13 @@ from src.modules.integration.erp.infrastructure.demo_adapter import DemoRejectin
 from src.modules.integration.erp.infrastructure.registry import build_adapter_registry
 from src.modules.integration.erp.infrastructure.stub_adapter import StubErpAdapter
 from src.modules.integration.erp.type_document.application.service import TypeDocumentService
+from src.modules.integration.erp.type_document.infrastructure.chat_proposer import (
+    LlmFieldMappingChatProposer,
+)
 from src.modules.integration.erp.type_document.infrastructure.memory import (
     MemoryInstanceOverrideRepository,
     MemoryTypeDocumentRepository,
+    StubFieldMappingChatProposer,
 )
 from src.modules.integration.erp.type_document.infrastructure.postgres import (
     PostgresInstanceOverrideRepository,
@@ -205,6 +209,9 @@ if TYPE_CHECKING:
         DeadLetterQueue,
         ExceptionInvestigator,
         IntegrationHealth,
+    )
+    from src.modules.integration.erp.type_document.application.ports import (
+        FieldMappingChatProposer,
     )
     from src.modules.integration.mapping.application.ports import (
         LlmClient,
@@ -680,6 +687,9 @@ class Container:
     # already drives, and does not (yet) feed back into live delivery — see the BE-08
     # report).
     type_document_service: TypeDocumentService
+    # BE-13: real extraction behind the Field Mapping chat panel — never applies anything
+    # itself, only proposes (see `apply_field_change` for the accept step).
+    mapping_chat_proposer: FieldMappingChatProposer
     # Order conflicts: failed or rejected deliveries awaiting an operator.
     conflicts: ConflictService
     conflict_explainer: ConflictExplainer
@@ -918,6 +928,7 @@ def _build_memory_container(settings: Settings) -> Container:
         secret_ref_lookup=_secret_refs_for_erp_type(erp_instances),
     )
     adapter_for = _memory_erp_adapter(settings, type_document_service)
+    mapping_chat_proposer: FieldMappingChatProposer = StubFieldMappingChatProposer()
 
     processor = OrderProcessor(repo, TenancyBindingQuery(bindings))
     conflicts = ConflictService(
@@ -1094,6 +1105,7 @@ def _build_memory_container(settings: Settings) -> Container:
         adapter_for=adapter_for,
         user_admin=_resolve_user_admin(settings, secrets),
         type_document_service=type_document_service,
+        mapping_chat_proposer=mapping_chat_proposer,
     )
     if settings.demo_reject_erp_customers:
         _seed_demo_conflicts(container, repo)
@@ -1412,6 +1424,9 @@ def _build_postgres_container(settings: Settings) -> Container:
     sample_request_suggestion = SampleRequestSuggestionService(
         mapping_service, LlmSampleRequestSuggester(_llm_client(settings, secrets))
     )
+    mapping_chat_proposer: FieldMappingChatProposer = LlmFieldMappingChatProposer(
+        _llm_client(settings, secrets)
+    )
 
     return Container(
         settings=settings,
@@ -1458,4 +1473,5 @@ def _build_postgres_container(settings: Settings) -> Container:
         adapter_for=adapter_for,
         user_admin=_resolve_user_admin(settings, secrets),
         type_document_service=type_document_service,
+        mapping_chat_proposer=mapping_chat_proposer,
     )

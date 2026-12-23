@@ -8,7 +8,10 @@ import json
 import pytest
 
 from src.modules.integration.erp.type_document.application.service import TypeDocumentService
-from src.modules.integration.erp.type_document.domain.errors import StaleVersion
+from src.modules.integration.erp.type_document.domain.errors import (
+    StaleVersion,
+    TypeDocumentNotFound,
+)
 from src.modules.integration.erp.type_document.infrastructure.memory import (
     MemoryInstanceOverrideRepository,
     MemoryTypeDocumentRepository,
@@ -113,6 +116,38 @@ def test_examples_check_runs_the_real_mapping_path() -> None:
     result = svc.save_draft("ODOO", json.dumps(_CONTENT), base_version=0, author="alice")
     examples = next(c for c in result.checks if c.id == "examples")
     assert examples.state == "pass"
+
+
+def test_apply_field_change_saves_a_new_draft_version() -> None:
+    svc = _service()
+    svc.save_draft("ODOO", json.dumps(_CONTENT), base_version=0, author="alice")
+
+    result = svc.apply_field_change(
+        "ODOO", "f1", "fixed", {"const": "PO-FIXED"}, base_version=1, author="bot"
+    )
+    assert result.saved, result.checks
+    assert result.view.version == 2
+
+    rows = svc.get_merged_fields("ODOO", None)
+    changed = next(r for r in rows if r.field.id == "f1")
+    assert changed.field.transform == "fixed"
+    assert changed.field.rule == {"const": "PO-FIXED"}
+
+
+def test_apply_field_change_rejects_a_stale_base_version() -> None:
+    svc = _service()
+    svc.save_draft("ODOO", json.dumps(_CONTENT), base_version=0, author="alice")
+    with pytest.raises(StaleVersion):
+        svc.apply_field_change("ODOO", "f1", "fixed", {"const": "X"}, base_version=0, author="bot")
+
+
+def test_apply_field_change_rejects_an_unknown_field() -> None:
+    svc = _service()
+    svc.save_draft("ODOO", json.dumps(_CONTENT), base_version=0, author="alice")
+    with pytest.raises(TypeDocumentNotFound):
+        svc.apply_field_change(
+            "ODOO", "no-such-field", "fixed", {"const": "X"}, base_version=1, author="bot"
+        )
 
 
 def test_status_trial_traces_first_match_wins() -> None:

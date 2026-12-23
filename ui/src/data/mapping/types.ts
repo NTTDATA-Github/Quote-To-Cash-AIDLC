@@ -94,6 +94,28 @@ export interface ChatMessage {
   text: string;
 }
 
+/** A structured, reviewable change the chat assistant proposes for one field (BE-13) —
+ * never applied on its own; the panel shows it and waits for an explicit accept. */
+export interface ProposedFieldChange {
+  fieldId: Id;
+  target: string;
+  oldTransform: Transform;
+  /** As the engine's rule grammar, e.g. {"from": "list_price"} or {"const": "0"}. */
+  oldRule: Record<string, unknown>;
+  newTransform: Transform;
+  newRule: Record<string, unknown>;
+  why: string;
+  /** 0-100. */
+  confidence: number;
+}
+
+/** What the assistant sent back for one message: a change to review, or (when it
+ * couldn't confidently produce one) a clarifying question — never both. */
+export interface ChatReply {
+  message: ChatMessage;
+  proposal: ProposedFieldChange | null;
+}
+
 export interface ScopeConnection {
   id: Id;
   name: string;

@@ -89,6 +89,8 @@ from .types import (
     AuthConfigInput,
     BindingType,
     CanonicalSchemaType,
+    ChatHistoryEntryInput,
+    ChatProposalReplyType,
     ConflictExplanationType,
     ConflictFieldType,
     DeadLetterActionOutcomeType,
@@ -119,6 +121,7 @@ from .types import (
     OrderEventType,
     OrderLineRequestInput,
     ProbeSampleType,
+    ProposedFieldChangeType,
     QuoteLineInput,
     QuoteLineType,
     QuoteType,
@@ -150,6 +153,7 @@ if TYPE_CHECKING:
     from src.modules.integration.erp.type_document.application.service import (
         MergedFieldMapping,
     )
+    from src.modules.integration.erp.type_document.domain.chat_proposal import ChatProposalReply
     from src.modules.integration.erp.type_document.domain.checks import DocumentCheck
     from src.modules.integration.erp.type_document.domain.models import FieldMapping, StatusRuleSpec
     from src.modules.integration.mapping.domain.models import (
@@ -518,6 +522,27 @@ def _field_mapping_to_gql(
 
 def _merged_field_to_gql(row: MergedFieldMapping) -> FieldMappingType:
     return _field_mapping_to_gql(row.field, connection_id=row.connection_id, replaces=row.replaces)
+
+
+def _chat_proposal_to_gql(reply: ChatProposalReply) -> ChatProposalReplyType:
+    change = reply.change
+    return ChatProposalReplyType(
+        change=(
+            ProposedFieldChangeType(
+                field_id=change.field_id,
+                target=change.target,
+                old_transform=change.old_transform,
+                old_rule=change.old_rule,
+                new_transform=change.new_transform,
+                new_rule=change.new_rule,
+                why=change.why,
+                confidence=change.confidence,
+            )
+            if change is not None
+            else None
+        ),
+        clarification=reply.clarification,
+    )
 
 
 def _status_rule_to_gql(rule: StatusRuleSpec) -> StatusRuleType:
@@ -1827,6 +1852,64 @@ class Mutation:
         except TypeDocumentNotFound as e:
             raise Exception(str(e)) from e
         return True
+
+    # --- BE-13: Field Mapping chat — real extraction, never auto-applied ---
+    @strawberry.mutation
+    def propose_field_mapping_change(
+        self,
+        info: Info[GraphQLContext, None],
+        erp_type: str,
+        message: str,
+        connection_id: str | None = None,
+        field_id: str | None = None,
+        history: list[ChatHistoryEntryInput] | None = None,
+    ) -> ChatProposalReplyType:
+        """Resolves the message to a structured, reviewable change against the real,
+        currently-effective Field Mapping fields (never a client-supplied snapshot) — or a
+        clarifying question when it can't. Writes nothing; `applyFieldMappingChatChange`
+        does that, and only once the operator explicitly accepts."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        rows = ctx.container.type_document_service.get_merged_fields(erp_type, connection_id)
+        fields = [row.field for row in rows]
+        try:
+            reply = ctx.container.mapping_chat_proposer.propose(
+                fields=fields,
+                message=message,
+                history=[(h.role, h.text) for h in (history or [])],
+                open_field_id=field_id,
+            )
+        except ValueError as e:
+            raise Exception(f"couldn't process that message: {e}") from e
+        return _chat_proposal_to_gql(reply)
+
+    @strawberry.mutation
+    def apply_field_mapping_chat_change(
+        self,
+        info: Info[GraphQLContext, None],
+        erp_type: str,
+        field_id: str,
+        new_transform: str,
+        new_rule: JSON,
+        base_version: int,
+    ) -> SaveDocumentResultType:
+        """Accepts one chat-proposed change (BE-13): saves it as a new draft version
+        through the same path `saveTypeDocumentDraft` uses. `baseVersion` must be the
+        version the proposal was made against — a stale value means the document changed
+        since, so this is rejected rather than silently overwriting it."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        try:
+            result = ctx.container.type_document_service.apply_field_change(
+                erp_type, field_id, new_transform, new_rule, base_version, ctx.username
+            )
+        except (StaleVersion, TypeDocumentNotFound) as e:
+            raise Exception(str(e)) from e
+        return SaveDocumentResultType(
+            saved=result.saved,
+            checks=[_check_to_gql(c) for c in result.checks],
+            view=_document_view_to_gql(result.view),
+        )
 
     @strawberry.mutation
     def create_user(

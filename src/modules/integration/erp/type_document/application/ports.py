@@ -2,8 +2,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
+from src.shared.llm.client import LlmClient as LlmClient  # re-exported for this module's own code
+
 if TYPE_CHECKING:
-    from ..domain.models import InstanceOverride, TypeDocumentVersion
+    from ..domain.chat_proposal import ChatProposalReply
+    from ..domain.models import FieldMapping, InstanceOverride, TypeDocumentVersion
 
 
 class TypeDocumentRepository(Protocol):
@@ -23,3 +26,17 @@ class InstanceOverrideRepository(Protocol):
     def get(self, erp_instance_id: str) -> InstanceOverride | None: ...
     def save(self, override: InstanceOverride) -> None: ...
     def list_for_type(self, erp_type: str) -> list[InstanceOverride]: ...
+
+
+class FieldMappingChatProposer(Protocol):
+    def propose(
+        self,
+        fields: list[FieldMapping],
+        message: str,
+        history: list[tuple[str, str]],
+        open_field_id: str | None,
+    ) -> ChatProposalReply:
+        """Call the LLM and return a structured change to review, or a clarifying
+        question (see `domain/chat_proposal.py`). Raises on an unrecoverable
+        provider/parse error after its own retries."""
+        ...

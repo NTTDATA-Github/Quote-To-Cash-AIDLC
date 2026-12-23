@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
@@ -340,6 +340,33 @@ class TypeDocumentService:
             merged_text=None,
             merged_changed_lines=[],
         )
+
+    def apply_field_change(
+        self,
+        erp_type: str,
+        field_id: str,
+        new_transform: str,
+        new_rule: dict[str, Any],
+        base_version: int,
+        author: str,
+    ) -> SaveResult:
+        """Applies one field's chat-proposed transform/rule (BE-13) on top of the current
+        draft-or-live content and saves it through `save_draft` — the exact same
+        versioning/stale-check/checks path a hand-edited save goes through, so an accepted
+        proposal behaves identically to a manual edit."""
+        current = self._effective_for_edit(erp_type)
+        content = current.content if current else TypeDocumentContent()
+        if not any(f.id == field_id for f in content.fields):
+            raise TypeDocumentNotFound(f"field {field_id}")
+        updated_fields = [
+            f.model_copy(update={"transform": new_transform, "rule": new_rule})
+            if f.id == field_id
+            else f
+            for f in content.fields
+        ]
+        new_content = content.model_copy(update={"fields": updated_fields})
+        text = new_content.model_dump_json(indent=2, by_alias=True)
+        return self.save_draft(erp_type, text, base_version, author)
 
     def approve_version(self, erp_type: str, version: int, approver: str) -> DocumentView:
         doc = self._documents.get_version(erp_type, version)
