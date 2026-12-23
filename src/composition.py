@@ -76,9 +76,13 @@ from src.modules.integration.erp.type_document.application.service import TypeDo
 from src.modules.integration.erp.type_document.infrastructure.chat_proposer import (
     LlmFieldMappingChatProposer,
 )
+from src.modules.integration.erp.type_document.infrastructure.connection_override_proposer import (
+    LlmConnectionOverrideProposer,
+)
 from src.modules.integration.erp.type_document.infrastructure.memory import (
     MemoryInstanceOverrideRepository,
     MemoryTypeDocumentRepository,
+    StubConnectionOverrideProposer,
     StubFieldMappingChatProposer,
 )
 from src.modules.integration.erp.type_document.infrastructure.postgres import (
@@ -211,6 +215,7 @@ if TYPE_CHECKING:
         IntegrationHealth,
     )
     from src.modules.integration.erp.type_document.application.ports import (
+        ConnectionOverrideProposer,
         FieldMappingChatProposer,
     )
     from src.modules.integration.mapping.application.ports import (
@@ -690,6 +695,9 @@ class Container:
     # BE-13: real extraction behind the Field Mapping chat panel — never applies anything
     # itself, only proposes (see `apply_field_change` for the accept step).
     mapping_chat_proposer: FieldMappingChatProposer
+    # BE-02: same real-extraction bar, for one connection's own field overrides — never
+    # applies anything itself either (see `apply_instance_field_override`).
+    connection_override_proposer: ConnectionOverrideProposer
     # Order conflicts: failed or rejected deliveries awaiting an operator.
     conflicts: ConflictService
     conflict_explainer: ConflictExplainer
@@ -929,6 +937,7 @@ def _build_memory_container(settings: Settings) -> Container:
     )
     adapter_for = _memory_erp_adapter(settings, type_document_service)
     mapping_chat_proposer: FieldMappingChatProposer = StubFieldMappingChatProposer()
+    connection_override_proposer: ConnectionOverrideProposer = StubConnectionOverrideProposer()
 
     processor = OrderProcessor(repo, TenancyBindingQuery(bindings))
     conflicts = ConflictService(
@@ -1106,6 +1115,7 @@ def _build_memory_container(settings: Settings) -> Container:
         user_admin=_resolve_user_admin(settings, secrets),
         type_document_service=type_document_service,
         mapping_chat_proposer=mapping_chat_proposer,
+        connection_override_proposer=connection_override_proposer,
     )
     if settings.demo_reject_erp_customers:
         _seed_demo_conflicts(container, repo)
@@ -1427,6 +1437,9 @@ def _build_postgres_container(settings: Settings) -> Container:
     mapping_chat_proposer: FieldMappingChatProposer = LlmFieldMappingChatProposer(
         _llm_client(settings, secrets)
     )
+    connection_override_proposer: ConnectionOverrideProposer = LlmConnectionOverrideProposer(
+        _llm_client(settings, secrets)
+    )
 
     return Container(
         settings=settings,
@@ -1474,4 +1487,5 @@ def _build_postgres_container(settings: Settings) -> Container:
         user_admin=_resolve_user_admin(settings, secrets),
         type_document_service=type_document_service,
         mapping_chat_proposer=mapping_chat_proposer,
+        connection_override_proposer=connection_override_proposer,
     )

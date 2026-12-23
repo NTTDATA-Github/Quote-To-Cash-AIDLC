@@ -1,22 +1,15 @@
-import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-  AssistantPrompt,
-  Badge,
-  ButtonLink,
-  Caption,
-  Cluster,
-  Divided,
-  Panel,
-  Split,
-  Table,
-} from "@/components";
-import { api } from "@/data/api";
+import { Badge, ButtonLink, Caption, Cluster, Divided, Panel, Split, Table } from "@/components";
 import type { ErpTypeDetail, ErpTypeVersion } from "@/data/types";
 import { formatDay } from "@/lib/format";
 import { HEALTH } from "@/lib/health";
 import styles from "./ErpTypeOverviewPage.module.css";
+import { MappingChatPanel } from "./mapping/MappingChatPanel";
 import { useErpType } from "./useErpType";
+
+// Scoped to what the real chat extraction (BE-13's domain module, reused as-is) can
+// resolve today — "copy"/"fixed" only, never a format/truncation transform.
+const PLACEHOLDER = "e.g. Use a fixed value of EU for the sales region";
 
 function ChangeWithAssistant({
   type,
@@ -27,27 +20,28 @@ function ChangeWithAssistant({
   edited: ErpTypeVersion;
   readOnly: boolean;
 }) {
-  const draft = useMutation({ mutationFn: api.draftErpTypeChange });
-
   return (
-    <Panel title={`Change the ${type.name} setup`}>
-      <AssistantPrompt
-        label="Describe a change"
-        placeholder="e.g. Cut PO numbers to 20 characters for EU"
-        submitLabel="Draft it"
-        disabled={readOnly}
-        pending={draft.isPending}
-        onSubmit={(request) => {
-          draft.mutate({ typeId: type.id, request });
-        }}
+    <>
+      {/* Real extraction (BE-02), same bar as Field Mapping's chat (BE-13): this reuses
+       * that panel as-is, with no field pre-selected — "the field currently open" never
+       * applies at the type level, so every request must name one. */}
+      <MappingChatPanel
+        key={`${type.id}-${edited.version}`}
+        typeId={type.id}
+        version={edited.version}
+        erpShortName={type.shortName}
+        readOnly={readOnly}
+        fieldLabel={null}
+        title={`Change the ${type.name} setup`}
+        placeholder={PLACEHOLDER}
+        emptyHint={`Describe a change to one of the mapped fields, e.g. "${PLACEHOLDER.replace("e.g. ", "")}."`}
       />
-      {draft.data && <p role="status">{draft.data.explanation}</p>}
       <Caption as="p">
         {readOnly
           ? `v${edited.version} is live and read-only. Pick the draft to change it.`
-          : `This changes every ${type.shortName} connection. To change one connection only, use its page in ERP connections. The assistant edits Draft v${edited.version} only. Every change shows its test examples, and nothing reaches orders until someone approves it.`}
+          : `This changes every ${type.shortName} connection. To change one connection only, use its page in ERP connections. Every change shows its test examples, and nothing reaches orders until someone approves it.`}
       </Caption>
-    </Panel>
+    </>
   );
 }
 

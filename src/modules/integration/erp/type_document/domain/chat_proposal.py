@@ -88,6 +88,11 @@ Rules:
 technical_name. The user message may name the field explicitly, or may be about "the \
 field currently open" given to you separately — when the message doesn't name a field, \
 assume it's about that one.
+- Any change you propose here applies to every connection of this ERP type — there is no \
+way from this message to limit it to one connection, region, or country. If the request \
+itself names one (e.g. "for EU", "just for the US distributor"), do NOT silently widen it \
+to everyone — reply with a clarifying question saying this edits every connection, and \
+ask them to confirm that or to make the change on that one connection's own page instead.
 - You may propose only these two kinds of change:
   - "copy": new_rule is {{"from": "<a path from the known source fields above>"}} — fills \
 the field from another field's value.

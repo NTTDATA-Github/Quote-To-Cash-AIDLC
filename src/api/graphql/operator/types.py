@@ -603,7 +603,44 @@ class ProposedFieldChangeType:
 
 @strawberry.type
 class ChatProposalReplyType:
-    """Exactly one of the two is set — a change to review, or a question to ask back."""
+    """Exactly one of `change`/`clarification` is set — a change to review, or a question
+    to ask back. `baseVersion` is the document's version at propose time — carry it
+    straight through to `applyFieldMappingChatChange` rather than re-querying it, or the
+    stale-version guard compares the document to itself and never rejects anything."""
 
     change: ProposedFieldChangeType | None
     clarification: str | None
+    base_version: int
+
+
+# --- BE-02: Connection-level chat (its own field overrides) ---
+@strawberry.type
+class ProposedFieldOverrideType:
+    field_key: str
+    target: str
+    old_transform: str
+    old_rule: JSON
+    new_transform: str
+    new_rule: JSON
+    why: str
+    confidence: int
+
+
+@strawberry.type
+class OverrideExampleCheckType:
+    label: str
+    passed: bool
+
+
+@strawberry.type
+class ConnectionOverrideReplyType:
+    """Exactly one of `change`/`clarification` is set, same as `ChatProposalReplyType`.
+    `baseToken` is the override's current `updatedAt` (or null) at propose time — carry it
+    straight through to `applyConnectionFieldOverride` rather than re-querying it, so the
+    stale check compares against the moment the proposal was actually made."""
+
+    change: ProposedFieldOverrideType | None
+    clarification: str | None
+    base_token: str | None
+    overrides_live_change: bool
+    example_checks: list[OverrideExampleCheckType]

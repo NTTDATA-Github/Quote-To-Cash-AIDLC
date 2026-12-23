@@ -10,7 +10,6 @@ import { statusRuleFixtures } from "./fixtures/statusRules";
 import { newId } from "@/lib/ids";
 import { NotFoundError, RejectedError, respond } from "./client";
 import type {
-  ChangeProposal,
   ConsoleCounts,
   CurrentUser,
   ErpTypeDetail,
@@ -39,7 +38,6 @@ export interface Api {
   consoleCounts: () => Promise<ConsoleCounts>;
   erpTypes: () => Promise<ErpTypeSummary[]>;
   erpType: (id: Id) => Promise<ErpTypeDetail>;
-  draftErpTypeChange: (input: { typeId: Id; request: string }) => Promise<ChangeProposal>;
 
   statusRules: (ref: StatusRulesRef) => Promise<StatusRuleSet>;
   /** Evaluates rules (saved or not) against values, like the engine does for a real answer. */
@@ -101,12 +99,6 @@ export const fixtureApi: Api = {
   consoleCounts: () => respond(erpFx.consoleCounts),
   erpTypes: () => respond(erpFx.erpTypes),
   erpType: async (id) => respond(typeDetail(id)),
-  draftErpTypeChange: async ({ request }) =>
-    respond<ChangeProposal>({
-      id: newId("proposal"),
-      explanation: `Drafted from: "${request}". Review the change on the JSON (advanced) tab before it goes into the draft.`,
-      appliesTo: "all_connections",
-    }),
 
   statusRules: async (ref) => respond(statusSet(ref)),
   tryStatusRules: async ({ rules, values }) => respond(evaluateStatusRules(rules, values)),

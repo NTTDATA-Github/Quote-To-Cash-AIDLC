@@ -48,6 +48,7 @@ from src.modules.integration.deadletters.domain.models import (
 )
 from src.modules.integration.erp.type_document.domain.errors import (
     InvalidDocument,
+    StaleOverride,
     StaleVersion,
     TypeDocumentNotFound,
 )
@@ -93,6 +94,7 @@ from .types import (
     ChatProposalReplyType,
     ConflictExplanationType,
     ConflictFieldType,
+    ConnectionOverrideReplyType,
     DeadLetterActionOutcomeType,
     DeadLetterClusterType,
     DeadLetterType,
@@ -120,8 +122,10 @@ from .types import (
     OrderConflictType,
     OrderEventType,
     OrderLineRequestInput,
+    OverrideExampleCheckType,
     ProbeSampleType,
     ProposedFieldChangeType,
+    ProposedFieldOverrideType,
     QuoteLineInput,
     QuoteLineType,
     QuoteType,
@@ -155,6 +159,11 @@ if TYPE_CHECKING:
     )
     from src.modules.integration.erp.type_document.domain.chat_proposal import ChatProposalReply
     from src.modules.integration.erp.type_document.domain.checks import DocumentCheck
+    from src.modules.integration.erp.type_document.domain.connection_override_proposal import (
+        ConnectionOverrideReply,
+        OverridableField,
+    )
+    from src.modules.integration.erp.type_document.domain.evaluate import ExampleRun
     from src.modules.integration.erp.type_document.domain.models import FieldMapping, StatusRuleSpec
     from src.modules.integration.mapping.domain.models import (
         AdapterRunResult,
@@ -524,7 +533,7 @@ def _merged_field_to_gql(row: MergedFieldMapping) -> FieldMappingType:
     return _field_mapping_to_gql(row.field, connection_id=row.connection_id, replaces=row.replaces)
 
 
-def _chat_proposal_to_gql(reply: ChatProposalReply) -> ChatProposalReplyType:
+def _chat_proposal_to_gql(reply: ChatProposalReply, *, base_version: int) -> ChatProposalReplyType:
     change = reply.change
     return ChatProposalReplyType(
         change=(
@@ -542,6 +551,57 @@ def _chat_proposal_to_gql(reply: ChatProposalReply) -> ChatProposalReplyType:
             else None
         ),
         clarification=reply.clarification,
+        base_version=base_version,
+    )
+
+
+def _overridable_fields(rows: list[MergedFieldMapping]) -> list[OverridableField]:
+    """`send`-direction merged rows, each keyed by what `field_overrides` must use to
+    replace it for this connection (BE-02) — see `OverridableField`'s own docstring."""
+    from src.modules.integration.erp.type_document.domain.connection_override_proposal import (
+        OverridableField,
+    )
+
+    return [
+        OverridableField(key=row.replaces or row.field.id, field=row.field)
+        for row in rows
+        if row.field.direction == "send"
+    ]
+
+
+def _connection_override_reply_to_gql(
+    reply: ConnectionOverrideReply,
+    *,
+    base_token: str | None,
+    overrides_live_change: bool,
+    example_checks: list[ExampleRun],
+) -> ConnectionOverrideReplyType:
+    change = reply.change
+    return ConnectionOverrideReplyType(
+        change=(
+            ProposedFieldOverrideType(
+                field_key=change.field_key,
+                target=change.target,
+                old_transform=change.old_transform,
+                old_rule=change.old_rule,
+                new_transform=change.new_transform,
+                new_rule=change.new_rule,
+                why=change.why,
+                confidence=change.confidence,
+            )
+            if change is not None
+            else None
+        ),
+        clarification=reply.clarification,
+        base_token=base_token,
+        overrides_live_change=overrides_live_change,
+        example_checks=[
+            OverrideExampleCheckType(
+                label=f"Saved example {run.example_id} still gives the expected result",
+                passed=run.passed,
+            )
+            for run in example_checks
+        ],
     )
 
 
@@ -1881,7 +1941,8 @@ class Mutation:
             )
         except ValueError as e:
             raise Exception(f"couldn't process that message: {e}") from e
-        return _chat_proposal_to_gql(reply)
+        base_version = ctx.container.type_document_service.current_version(erp_type)
+        return _chat_proposal_to_gql(reply, base_version=base_version)
 
     @strawberry.mutation
     def apply_field_mapping_chat_change(
@@ -1910,6 +1971,89 @@ class Mutation:
             checks=[_check_to_gql(c) for c in result.checks],
             view=_document_view_to_gql(result.view),
         )
+
+    # --- BE-02: Connection-level chat — real extraction, never auto-applied ---
+    @strawberry.mutation
+    def propose_connection_field_override(
+        self,
+        info: Info[GraphQLContext, None],
+        erp_type: str,
+        erp_instance_id: str,
+        connection_name: str,
+        message: str,
+        field_key: str | None = None,
+        history: list[ChatHistoryEntryInput] | None = None,
+    ) -> ConnectionOverrideReplyType:
+        """Resolves the message to a structured, reviewable override of one field already
+        mapped for this connection (never a brand-new, invented field — see
+        `connection_override_proposal.py`), or a clarifying question when it can't. Writes
+        nothing; `applyConnectionFieldOverride` does that, and only once the operator
+        explicitly accepts. The reply carries the override's current `baseToken` so the
+        accept step can detect a change made in between."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        rows = ctx.container.type_document_service.get_merged_fields(erp_type, erp_instance_id)
+        fields = _overridable_fields(rows)
+        try:
+            reply = ctx.container.connection_override_proposer.propose(
+                fields=fields,
+                connection_name=connection_name,
+                message=message,
+                history=[(h.role, h.text) for h in (history or [])],
+                open_field_key=field_key,
+            )
+        except ValueError as e:
+            raise Exception(f"couldn't process that message: {e}") from e
+        current = ctx.container.type_document_service.get_instance_override(erp_instance_id)
+        example_checks = (
+            ctx.container.type_document_service.preview_override_examples(
+                erp_type,
+                erp_instance_id,
+                reply.change.field_key,
+                reply.change.new_transform,
+                reply.change.new_rule,
+            )
+            if reply.change is not None
+            else []
+        )
+        return _connection_override_reply_to_gql(
+            reply,
+            base_token=current.updated_at if current is not None else None,
+            overrides_live_change=current.status == "live" if current is not None else False,
+            example_checks=example_checks,
+        )
+
+    @strawberry.mutation
+    def apply_connection_field_override(
+        self,
+        info: Info[GraphQLContext, None],
+        erp_type: str,
+        erp_instance_id: str,
+        field_key: str,
+        new_transform: str,
+        new_rule: JSON,
+        base_token: str | None = None,
+    ) -> bool:
+        """Accepts one chat-proposed connection override (BE-02): merges it into this
+        connection's own draft, keeping every other override as it was (see
+        `apply_instance_field_override`). `baseToken` must be the value
+        `proposeConnectionFieldOverride` returned — a stale value means someone else saved
+        for this connection since, so this is rejected rather than silently overwriting it."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        try:
+            ctx.container.type_document_service.apply_instance_field_override(
+                erp_instance_id,
+                erp_type,
+                field_key,
+                new_transform,
+                new_rule,
+                base_token,
+                ctx.username,
+            )
+        except (StaleOverride, TypeDocumentNotFound) as e:
+            raise Exception(str(e)) from e
+        return True
 
     @strawberry.mutation
     def create_user(

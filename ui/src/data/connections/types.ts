@@ -56,17 +56,44 @@ export interface ProposalCheck {
   passed: boolean;
 }
 
-/** The assistant's proposal for one connection. Nothing changes until it is added. */
+/** One earlier turn of this box's own conversation, kept only to give the next message
+ * context (e.g. a clarifying question's answer) — never rendered as a chat transcript,
+ * unlike the Field Mapping chat panel (BE-13); this box keeps its own inline-review shape
+ * (FE-14). */
+export interface ChatTurn {
+  role: "user" | "assistant";
+  text: string;
+}
+
+/** What the assistant sent back for one message: a proposal to review, or (when it
+ * couldn't confidently produce one) a clarifying question — never both. */
+export interface ConnectionChatReply {
+  proposal: ConnectionChangeProposal | null;
+  clarification: string | null;
+}
+
+/** The assistant's real, structured proposal for one connection's own field override
+ * (BE-02) — never applied until `addProposedChange` is called on it. `fieldKey` is what
+ * `applyConnectionFieldOverride` needs to accept it; `baseToken` is the override's state
+ * at propose time, carried straight through so a stale accept is rejected rather than
+ * silently overwriting a change made in between. */
 export interface ConnectionChangeProposal {
-  id: Id;
   connectionId: Id;
   connectionName: string;
   typeShortName: string;
-  /** The ERP field the change sets, and its value. */
-  field: string;
-  value: string;
-  /** The added line of the setup, as JSON. */
-  diff: string;
+  fieldKey: string;
+  target: string;
+  oldTransform: string;
+  oldRule: Record<string, unknown>;
+  newTransform: string;
+  newRule: Record<string, unknown>;
+  why: string;
+  /** 0-100. */
+  confidence: number;
+  baseToken: string | null;
+  /** True when the current override is already live for this connection — see
+   * `applyConnectionFieldOverride`'s own BE-17 caveat. */
+  overridesLiveChange: boolean;
   checks: ProposalCheck[];
 }
 

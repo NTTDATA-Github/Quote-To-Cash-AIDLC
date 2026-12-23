@@ -16,7 +16,8 @@ import {
   TextInput,
 } from "@/components";
 import { connectionsApi } from "@/data/connections/api";
-import type { ConnectionDetail, OwnChange } from "@/data/connections/types";
+import type { ChatTurn, ConnectionChangeProposal, ConnectionDetail, OwnChange } from "@/data/connections/types";
+import { describeRule } from "@/data/mapping/api";
 import styles from "./Connections.module.css";
 import { changeDescriptionSchema, type ChangeDescriptionValues } from "./schemas";
 import { useUpdateConnection } from "./useUpdateConnection";
@@ -109,9 +110,33 @@ function RemoveChangeDialog({
 }
 
 function FixWithAssistant({ connection }: { connection: ConnectionDetail }) {
-  const propose = useMutation({ mutationFn: connectionsApi.proposeConnectionChange });
-  const add = useUpdateConnection(connectionsApi.addProposedChange);
-  const proposal = propose.data;
+  // Real extraction (BE-02): every message goes to the operator GraphQL API's
+  // connection-override chat extraction, against the real, currently-effective field
+  // overrides for this connection — shown below, never applied until "Add as a change" is
+  // clicked — or an honest clarifying question when it can't. `history` gives a
+  // clarification's answer context (e.g. "no cost center" -> "what value?" -> "1000")
+  // without turning this box into a chat transcript (FE-14 keeps its inline-review shape).
+  const [history, setHistory] = useState<ChatTurn[]>([]);
+  const [savedNote, setSavedNote] = useState<string | null>(null);
+  const propose = useMutation({
+    mutationFn: (request: string) => connectionsApi.proposeConnectionChange({ connectionId: connection.id, request, history }),
+    onSuccess: (reply, request) => {
+      const clarification = reply.clarification;
+      if (clarification) {
+        setHistory((prev) => [...prev, { role: "user", text: request }, { role: "assistant", text: clarification }]);
+      }
+    },
+  });
+  const add = useMutation({
+    mutationFn: (change: ConnectionChangeProposal) => connectionsApi.addProposedChange({ connectionId: connection.id, change }),
+    onSuccess: () => {
+      setSavedNote("Saved as a draft for this connection. It waits for approval before orders use it.");
+      setHistory([]);
+      propose.reset();
+    },
+  });
+  const proposal = propose.data?.proposal ?? null;
+  const clarification = propose.data?.clarification ?? null;
   return (
     <div className={styles.assistant}>
       <h3 className={styles.assistantTitle}>Fix something for this connection</h3>
@@ -122,33 +147,48 @@ function FixWithAssistant({ connection }: { connection: ConnectionDetail }) {
         pending={propose.isPending}
         onSubmit={(request) => {
           add.reset();
-          propose.mutate({ connectionId: connection.id, request });
+          setSavedNote(null);
+          propose.mutate(request);
         }}
       />
-      {propose.error && (
+      {propose.isError && (
         <p role="alert">
           <ErrorText>{propose.error.message}</ErrorText>
         </p>
       )}
+      {clarification && !proposal && <p role="status">{clarification}</p>}
       {proposal && (
         <section className={styles.proposal} aria-label="Proposed change">
           <p>
-            I'll add <Code>{proposal.field}</Code> = <Code>{proposal.value}</Code> to orders sent to{" "}
-            <strong>{proposal.connectionName} only</strong>. Other {proposal.typeShortName} connections are not
-            affected.
+            Change <Code>{proposal.target}</Code> for <strong>{proposal.connectionName} only</strong>: from{" "}
+            <Code>{describeRule(proposal.oldTransform, proposal.oldRule)}</Code> to{" "}
+            <Code>{describeRule(proposal.newTransform, proposal.newRule)}</Code>. Other {proposal.typeShortName}{" "}
+            connections are not affected.
           </p>
-          <code className={styles.diff}>{proposal.diff}</code>
-          <ul className={styles.proposalChecks} aria-label="Checks on the proposal">
-            {proposal.checks.map((c) => (
-              <li key={c.label}>
-                <span className={c.passed ? styles.ok : styles.bad} aria-hidden="true">
-                  {c.passed ? "✓" : "✕"}
-                </span>{" "}
-                <span className="visually-hidden">{c.passed ? "Passed:" : "Failed:"}</span> {c.label}
-              </li>
-            ))}
-          </ul>
-          {add.error && (
+          <Caption as="p">
+            {proposal.why} (confidence {proposal.confidence}%)
+          </Caption>
+          {proposal.overridesLiveChange && (
+            <p role="alert">
+              <ErrorText>
+                This connection's current override is already live — saving edits a new draft only; it won't
+                reach real orders until that draft is approved again.
+              </ErrorText>
+            </p>
+          )}
+          {proposal.checks.length > 0 && (
+            <ul className={styles.proposalChecks} aria-label="Checks on the proposal">
+              {proposal.checks.map((c) => (
+                <li key={c.label}>
+                  <span className={c.passed ? styles.ok : styles.bad} aria-hidden="true">
+                    {c.passed ? "✓" : "✕"}
+                  </span>{" "}
+                  <span className="visually-hidden">{c.passed ? "Passed:" : "Failed:"}</span> {c.label}
+                </li>
+              ))}
+            </ul>
+          )}
+          {add.isError && (
             <p role="alert">
               <ErrorText>Couldn't add it. {add.error.message}</ErrorText>
             </p>
@@ -158,21 +198,15 @@ function FixWithAssistant({ connection }: { connection: ConnectionDetail }) {
               variant="primary"
               disabled={add.isPending}
               onClick={() => {
-                add.mutate(
-                  { proposalId: proposal.id },
-                  {
-                    onSuccess: () => {
-                      propose.reset();
-                    },
-                  },
-                );
+                add.mutate(proposal);
               }}
             >
-              Add as a change for this connection
+              {add.isPending ? "Saving…" : "Add as a change for this connection"}
             </Button>
             <Button
               onClick={() => {
                 propose.reset();
+                setHistory([]);
               }}
             >
               Discard
@@ -180,9 +214,7 @@ function FixWithAssistant({ connection }: { connection: ConnectionDetail }) {
           </Cluster>
         </section>
       )}
-      {add.isSuccess && !proposal && (
-        <p role="status">Added to its own changes. It waits for approval before orders use it.</p>
-      )}
+      {savedNote && <p role="status">{savedNote}</p>}
       <Caption as="p">The assistant proposes; you decide. Changes wait for approval before orders use them.</Caption>
     </div>
   );

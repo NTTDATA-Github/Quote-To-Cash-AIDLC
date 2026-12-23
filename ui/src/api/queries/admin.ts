@@ -713,6 +713,10 @@ export interface ProposedFieldChange {
 export interface ChatProposalReply {
   change: ProposedFieldChange | null;
   clarification: string | null;
+  /** The document's version at propose time — send this straight back to
+   * `applyFieldMappingChatChange`, never re-queried, or the stale-version guard compares
+   * the document to itself and never rejects anything. */
+  baseVersion: number;
 }
 
 export const PROPOSE_FIELD_MAPPING_CHANGE_MUTATION = /* GraphQL */ `
@@ -733,14 +737,7 @@ export const PROPOSE_FIELD_MAPPING_CHANGE_MUTATION = /* GraphQL */ `
         confidence
       }
       clarification
-    }
-  }
-`;
-
-export const TYPE_DOCUMENT_VERSION_QUERY = /* GraphQL */ `
-  query TypeDocumentVersion($erpType: String!) {
-    typeDocument(erpType: $erpType) {
-      version
+      baseVersion
     }
   }
 `;
@@ -765,5 +762,93 @@ export const APPLY_FIELD_MAPPING_CHAT_CHANGE_MUTATION = /* GraphQL */ `
         version
       }
     }
+  }
+`;
+
+// --- BE-02: Connection-level chat (its own field overrides, real extraction) ---
+
+export interface ProposedFieldOverride {
+  fieldKey: string;
+  target: string;
+  oldTransform: string;
+  oldRule: Record<string, unknown>;
+  newTransform: string;
+  newRule: Record<string, unknown>;
+  why: string;
+  confidence: number;
+}
+
+export interface OverrideExampleCheck {
+  label: string;
+  passed: boolean;
+}
+
+export interface ConnectionOverrideReply {
+  change: ProposedFieldOverride | null;
+  clarification: string | null;
+  /** The override's current `updatedAt` (or null) at propose time — send this straight
+   * back to `applyConnectionFieldOverride`, never re-queried, same reasoning as
+   * `ChatProposalReply.baseVersion` above. */
+  baseToken: string | null;
+  /** True when the current override is already live — accepting this still only writes a
+   * new draft (BE-17), so the live one keeps applying to real orders until this draft is
+   * itself approved again. */
+  overridesLiveChange: boolean;
+  exampleChecks: OverrideExampleCheck[];
+}
+
+export const PROPOSE_CONNECTION_FIELD_OVERRIDE_MUTATION = /* GraphQL */ `
+  mutation ProposeConnectionFieldOverride(
+    $erpType: String!
+    $erpInstanceId: String!
+    $connectionName: String!
+    $message: String!
+    $history: [ChatHistoryEntryInput!]
+  ) {
+    proposeConnectionFieldOverride(
+      erpType: $erpType
+      erpInstanceId: $erpInstanceId
+      connectionName: $connectionName
+      message: $message
+      history: $history
+    ) {
+      change {
+        fieldKey
+        target
+        oldTransform
+        oldRule
+        newTransform
+        newRule
+        why
+        confidence
+      }
+      clarification
+      baseToken
+      overridesLiveChange
+      exampleChecks {
+        label
+        passed
+      }
+    }
+  }
+`;
+
+export const APPLY_CONNECTION_FIELD_OVERRIDE_MUTATION = /* GraphQL */ `
+  mutation ApplyConnectionFieldOverride(
+    $erpType: String!
+    $erpInstanceId: String!
+    $fieldKey: String!
+    $newTransform: String!
+    $newRule: JSON!
+    $baseToken: String
+  ) {
+    applyConnectionFieldOverride(
+      erpType: $erpType
+      erpInstanceId: $erpInstanceId
+      fieldKey: $fieldKey
+      newTransform: $newTransform
+      newRule: $newRule
+      baseToken: $baseToken
+    )
   }
 `;

@@ -14,7 +14,6 @@ import {
   APPLY_FIELD_MAPPING_CHAT_CHANGE_MUTATION,
   type ChatProposalReply,
   PROPOSE_FIELD_MAPPING_CHANGE_MUTATION,
-  TYPE_DOCUMENT_VERSION_QUERY,
 } from "@/api/queries/admin";
 import { getIdToken } from "@/auth/AuthContext";
 import { newId } from "@/lib/ids";
@@ -151,6 +150,7 @@ export const fixtureMappingApi: MappingApi = {
           newRule: c.newRule,
           why: c.why,
           confidence: c.confidence,
+          baseVersion: reply.baseVersion,
         },
       };
     }
@@ -163,11 +163,10 @@ export const fixtureMappingApi: MappingApi = {
       proposal: null,
     };
   },
+  // `change.baseVersion` is the document's version `chat` captured at propose time — never
+  // re-queried here, or the stale-version guard would compare the document to itself and
+  // never reject a change made stale by someone else saving in between.
   applyChatChange: async ({ typeId, change }) => {
-    const current = await request<{ typeDocument: { version: number } }>(
-      TYPE_DOCUMENT_VERSION_QUERY,
-      { erpType: typeId },
-    );
     const result = await request<{ applyFieldMappingChatChange: { saved: boolean } }>(
       APPLY_FIELD_MAPPING_CHAT_CHANGE_MUTATION,
       {
@@ -175,7 +174,7 @@ export const fixtureMappingApi: MappingApi = {
         fieldId: change.fieldId,
         newTransform: change.newTransform,
         newRule: change.newRule,
-        baseVersion: current.typeDocument.version,
+        baseVersion: change.baseVersion,
       },
     );
     if (!result.applyFieldMappingChatChange.saved) {

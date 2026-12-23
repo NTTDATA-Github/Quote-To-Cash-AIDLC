@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from ..domain.chat_proposal import ChatProposalReply, ProposedFieldChange, available_source_fields
+from ..domain.connection_override_proposal import ConnectionOverrideReply, ProposedFieldOverride
 
 if TYPE_CHECKING:
+    from ..domain.connection_override_proposal import OverridableField
     from ..domain.models import FieldMapping, InstanceOverride, TypeDocumentVersion
 
 
@@ -116,3 +119,93 @@ class StubFieldMappingChatProposer:
             if field.target.lower() in text or field.technical_name.lower() in text:
                 return field
         return next((f for f in fields if f.id == open_field_id), None)
+
+
+_VALUE_CUE = re.compile(r"(?:\bto|\bas|\bsend|=)\s+([A-Za-z0-9_.-]+)\s*\.?$", re.I)
+
+
+class StubConnectionOverrideProposer:
+    """Deterministic, offline stand-in for the LLM (BE-02) — same reasoning as
+    `StubFieldMappingChatProposer`: a narrow, literal match ("use <source> for <field>", or
+    a value cued by "to"/"as"/"send"/"="), case/spacing insensitive, scoped to fields
+    already mapped for this connection. Enough for local dev to see a real proposal without
+    a provider key; the real proposer is Bedrock/Foundry-backed."""
+
+    def propose(
+        self,
+        fields: list[OverridableField],
+        connection_name: str,
+        message: str,
+        history: list[tuple[str, str]],
+        open_field_key: str | None,
+    ) -> ConnectionOverrideReply:
+        del connection_name, history  # no real NLU here to use them with
+        text = message.lower()
+        overridable = self._resolve_field(fields, text, open_field_key)
+        if overridable is None:
+            return ConnectionOverrideReply(
+                change=None,
+                clarification=(
+                    "I don't see that field mapped for this connection yet — could you "
+                    "name one that's already mapped?"
+                ),
+            )
+        field = overridable.field
+        sources = available_source_fields([o.field for o in fields])
+        for source in sources:
+            if source.lower() in text and ("use" in text or "copy" in text or "from" in text):
+                return self._change(
+                    overridable,
+                    "copy",
+                    {"from": source},
+                    f"'{source}' is named as the source for {field.target!r}.",
+                )
+        cue = _VALUE_CUE.search(message.strip())
+        if cue is None:
+            return ConnectionOverrideReply(
+                change=None,
+                clarification=f"What value should {field.target!r} use for this connection?",
+            )
+        return self._change(
+            overridable,
+            "fixed",
+            {"const": cue.group(1)},
+            f"'{cue.group(1)}' is named as the value for {field.target!r} on this connection.",
+        )
+
+    @staticmethod
+    def _change(
+        overridable: OverridableField, transform: str, new_rule: dict, why: str
+    ) -> ConnectionOverrideReply:
+        field = overridable.field
+        if field.transform == transform and field.rule == new_rule:
+            return ConnectionOverrideReply(
+                change=None,
+                clarification=f"'{field.target}' is already mapped that way for this connection.",
+            )
+        return ConnectionOverrideReply(
+            change=ProposedFieldOverride(
+                field_key=overridable.key,
+                target=field.target,
+                old_transform=field.transform,
+                old_rule=field.rule,
+                new_transform=transform,
+                new_rule=new_rule,
+                why=why,
+                confidence=90,
+            ),
+            clarification=None,
+        )
+
+    @staticmethod
+    def _resolve_field(
+        fields: list[OverridableField], text: str, open_field_key: str | None
+    ) -> OverridableField | None:
+        for o in fields:
+            normalized_target = re.sub(r"[^a-z0-9]", "", o.field.target.lower())
+            normalized_text = re.sub(r"[^a-z0-9]", "", text)
+            if (normalized_target and normalized_target in normalized_text) or (
+                o.field.technical_name.lower() in text
+            ):
+                return o
+        return next((o for o in fields if o.key == open_field_key), None)

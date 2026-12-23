@@ -71,15 +71,6 @@ export interface CurrentUser {
   roles: ("ADMIN" | "INTEGRATION" | "ORDER_OPS")[];
 }
 
-// ---------- Assistant proposals ----------
-
-export interface ChangeProposal {
-  id: Id;
-  /** The assistant's description of what it will change. */
-  explanation: string;
-  appliesTo: "all_connections" | { connectionId: Id; connectionName: string };
-}
-
 // ---------- Status rules ----------
 
 /** The canonical order statuses a rule can produce, plus "leave it as it is". */

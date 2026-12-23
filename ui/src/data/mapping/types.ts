@@ -107,6 +107,9 @@ export interface ProposedFieldChange {
   why: string;
   /** 0-100. */
   confidence: number;
+  /** The document's version this proposal was made against — carried straight through to
+   * `applyChatChange`, never re-queried (see that function's own comment for why). */
+  baseVersion: number;
 }
 
 /** What the assistant sent back for one message: a change to review, or (when it

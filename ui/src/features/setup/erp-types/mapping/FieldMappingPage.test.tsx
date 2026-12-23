@@ -17,8 +17,8 @@ function fieldHeading() {
 }
 
 /** Stubs the chat panel's real GraphQL calls (BE-13) — `ProposeFieldMappingChange`,
- * `TypeDocumentVersion`, `ApplyFieldMappingChatChange` — by the operation name in the
- * query text, same shape `graphqlRequest` expects back from `fetch`. */
+ * `ApplyFieldMappingChatChange` — by the operation name in the query text, same shape
+ * `graphqlRequest` expects back from `fetch`. */
 function mockGraphql(responses: Record<string, unknown>) {
   vi.stubGlobal(
     "fetch",
@@ -66,9 +66,9 @@ describe("Field mapping", () => {
             confidence: 91,
           },
           clarification: null,
+          baseVersion: 1,
         },
       },
-      TypeDocumentVersion: { typeDocument: { version: 1 } },
       ApplyFieldMappingChatChange: {
         applyFieldMappingChatChange: { saved: true, view: { version: 2 } },
       },

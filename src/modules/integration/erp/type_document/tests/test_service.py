@@ -9,6 +9,7 @@ import pytest
 
 from src.modules.integration.erp.type_document.application.service import TypeDocumentService
 from src.modules.integration.erp.type_document.domain.errors import (
+    StaleOverride,
     StaleVersion,
     TypeDocumentNotFound,
 )
@@ -148,6 +149,99 @@ def test_apply_field_change_rejects_an_unknown_field() -> None:
         svc.apply_field_change(
             "ODOO", "no-such-field", "fixed", {"const": "X"}, base_version=1, author="bot"
         )
+
+
+def test_apply_instance_field_override_creates_a_draft_without_touching_the_type() -> None:
+    """BE-02's accept step: proposing (reading `get_merged_fields`) writes nothing; only
+    `apply_instance_field_override` does, and only for this connection."""
+    svc = _service()
+    svc.save_draft("ODOO", json.dumps(_CONTENT), base_version=0, author="alice")
+    svc.approve_version("ODOO", 1, approver="bob")
+    assert svc.get_instance_override("conn-1") is None
+
+    updated = svc.apply_instance_field_override(
+        "conn-1", "ODOO", "f1", "fixed", {"const": "PO-FIXED"}, base_token=None, author="bot"
+    )
+    assert updated.status == "draft"
+    assert updated.content.field_overrides["f1"].rule == {"const": "PO-FIXED"}
+
+    # the type-level document is unaffected; only this connection sees the override
+    assert svc.get_merged_fields("ODOO", None)[0].field.rule == {"from": "po_number"}
+    assert svc.get_merged_fields("ODOO", "conn-1")[0].field.rule == {"const": "PO-FIXED"}
+
+
+def test_apply_instance_field_override_merges_keeping_other_overrides() -> None:
+    """Unlike `save_instance_override_draft` (whole-document replace), this touches only
+    one key — a second accepted change must not drop the first."""
+    svc = _service()
+    svc.save_draft("ODOO", json.dumps(_CONTENT), base_version=0, author="alice")
+    svc.approve_version("ODOO", 1, approver="bob")
+    existing = {
+        "field_overrides": {
+            "other-field": {
+                "id": "other-field",
+                "direction": "send",
+                "target": "already_overridden",
+                "technical_name": "submit.body.already_overridden",
+                "transform": "fixed",
+                "rule": {"const": "X"},
+                "missing": None,
+                "examples": [],
+            }
+        },
+        "status_rule_overrides": {},
+    }
+    svc.save_instance_override_draft("conn-1", "ODOO", json.dumps(existing), "alice")
+    base_token = svc.get_instance_override("conn-1").updated_at
+
+    updated = svc.apply_instance_field_override(
+        "conn-1", "ODOO", "f1", "fixed", {"const": "Y"}, base_token=base_token, author="bot"
+    )
+    assert set(updated.content.field_overrides) == {"other-field", "f1"}
+    assert updated.content.field_overrides["other-field"].rule == {"const": "X"}
+    assert updated.content.field_overrides["f1"].rule == {"const": "Y"}
+
+
+def test_apply_instance_field_override_rejects_a_stale_base_token() -> None:
+    svc = _service()
+    svc.save_draft("ODOO", json.dumps(_CONTENT), base_version=0, author="alice")
+    svc.approve_version("ODOO", 1, approver="bob")
+    svc.apply_instance_field_override(
+        "conn-1", "ODOO", "f1", "fixed", {"const": "A"}, base_token=None, author="bot"
+    )
+    with pytest.raises(StaleOverride):
+        svc.apply_instance_field_override(
+            "conn-1", "ODOO", "f1", "fixed", {"const": "B"}, base_token=None, author="bot"
+        )
+
+
+def test_apply_instance_field_override_rejects_an_unknown_field() -> None:
+    svc = _service()
+    svc.save_draft("ODOO", json.dumps(_CONTENT), base_version=0, author="alice")
+    svc.approve_version("ODOO", 1, approver="bob")
+    with pytest.raises(TypeDocumentNotFound):
+        svc.apply_instance_field_override(
+            "conn-1",
+            "ODOO",
+            "no-such-field",
+            "fixed",
+            {"const": "X"},
+            base_token=None,
+            author="bot",
+        )
+
+
+def test_preview_override_examples_replays_saved_examples_against_the_new_rule() -> None:
+    svc = _service()
+    svc.save_draft("ODOO", json.dumps(_CONTENT), base_version=0, author="alice")
+    svc.approve_version("ODOO", 1, approver="bob")
+
+    passing = svc.preview_override_examples("ODOO", "conn-1", "f1", "fixed", {"const": "PO-9"})
+    assert len(passing) == 1
+    assert passing[0].passed
+
+    failing = svc.preview_override_examples("ODOO", "conn-1", "f1", "fixed", {"const": "OTHER"})
+    assert not failing[0].passed
 
 
 def test_status_trial_traces_first_match_wins() -> None:

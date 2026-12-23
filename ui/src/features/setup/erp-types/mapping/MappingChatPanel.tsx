@@ -16,6 +16,11 @@ interface MappingChatPanelProps {
   readOnly: boolean;
   /** The field currently open in the detail pane, for context; null when none is selected. */
   fieldLabel: string | null;
+  /** Lets a type-level caller (Overview, BE-02) reuse this panel with its own wording;
+   * Field Mapping's own field-level defaults are unchanged when these are omitted. */
+  title?: string;
+  placeholder?: string;
+  emptyHint?: string;
 }
 
 /** A running conversation about this mapping draft, open beside the field list and detail.
@@ -29,6 +34,9 @@ export function MappingChatPanel({
   erpShortName,
   readOnly,
   fieldLabel,
+  title = "Ask about this mapping",
+  placeholder = "e.g. Use the price before discount instead",
+  emptyHint = 'Describe a change in your own words, e.g. "Use the price before discount instead."',
 }: MappingChatPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [proposal, setProposal] = useState<ProposedFieldChange | null>(null);
@@ -73,17 +81,13 @@ export function MappingChatPanel({
   }
 
   return (
-    <Panel title="Ask about this mapping" flush>
+    <Panel title={title} flush>
       <div className={styles.body}>
         <p className={styles.scope}>
           {fieldLabel ? `Talking about: ${fieldLabel}` : `Talking about the ${erpShortName} mapping`}
         </p>
         <div className={styles.messages} ref={messagesRef} role="log" aria-live="polite">
-          {messages.length === 0 && (
-            <p className={styles.empty}>
-              Describe a change in your own words, e.g. "Use the price before discount instead."
-            </p>
-          )}
+          {messages.length === 0 && <p className={styles.empty}>{emptyHint}</p>}
           {messages.map((m) => (
             <p key={m.id} className={m.role === "user" ? styles.fromUser : styles.fromAssistant}>
               {m.text}
@@ -147,7 +151,7 @@ export function MappingChatPanel({
           <textarea
             className={styles.input}
             aria-label="Describe a change"
-            placeholder="e.g. Use the price before discount instead"
+            placeholder={placeholder}
             value={draft}
             maxLength={MAX_LENGTH}
             disabled={readOnly}

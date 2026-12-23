@@ -6,6 +6,7 @@ from src.shared.llm.client import LlmClient as LlmClient  # re-exported for this
 
 if TYPE_CHECKING:
     from ..domain.chat_proposal import ChatProposalReply
+    from ..domain.connection_override_proposal import ConnectionOverrideReply, OverridableField
     from ..domain.models import FieldMapping, InstanceOverride, TypeDocumentVersion
 
 
@@ -39,4 +40,19 @@ class FieldMappingChatProposer(Protocol):
         """Call the LLM and return a structured change to review, or a clarifying
         question (see `domain/chat_proposal.py`). Raises on an unrecoverable
         provider/parse error after its own retries."""
+        ...
+
+
+class ConnectionOverrideProposer(Protocol):
+    def propose(
+        self,
+        fields: list[OverridableField],
+        connection_name: str,
+        message: str,
+        history: list[tuple[str, str]],
+        open_field_key: str | None,
+    ) -> ConnectionOverrideReply:
+        """Call the LLM and return a structured connection-scoped field override to
+        review, or a clarifying question (see `domain/connection_override_proposal.py`).
+        Raises on an unrecoverable provider/parse error after its own retries."""
         ...

@@ -3,7 +3,20 @@
  * operation when its backend lands; until then `fixtureConnectionsApi` serves fictional
  * samples from an in-memory store, so changes survive until the page is reloaded.
  * Secrets go in and never come out: the store keeps only their last 4 characters.
+ *
+ * `proposeConnectionChange`/`addProposedChange` are the one exception (BE-02), same
+ * reasoning as `data/mapping/api.ts`'s `chat`/`applyChatChange` (BE-13): they always call
+ * the real operator GraphQL API's connection-override chat extraction, against this
+ * connection's real, currently-effective field overrides — not gated by `usesGraphql`
+ * like the rest of this file, and not reading or writing the fixture store above.
  */
+import { graphqlRequest } from "@/api/client";
+import {
+  APPLY_CONNECTION_FIELD_OVERRIDE_MUTATION,
+  type ConnectionOverrideReply,
+  PROPOSE_CONNECTION_FIELD_OVERRIDE_MUTATION,
+} from "@/api/queries/admin";
+import { getIdToken } from "@/auth/AuthContext";
 import { NotFoundError, RejectedError, respond } from "@/data/client";
 import type { Id } from "@/data/types";
 import { newId } from "@/lib/ids";
@@ -19,7 +32,9 @@ import {
 } from "./fixtures";
 import { deriveHealth, runChecks, toSummary } from "./rules";
 import type {
+  ChatTurn,
   ConnectionChangeProposal,
+  ConnectionChatReply,
   ConnectionDetail,
   ConnectionDraft,
   ConnectionSummary,
@@ -33,6 +48,10 @@ import type {
   WizardErpType,
 } from "./types";
 
+function gqlRequest<TData>(query: string, variables: Record<string, unknown>): Promise<TData> {
+  return graphqlRequest<TData>("operator", query, variables, getIdToken());
+}
+
 export interface ConnectionsApi {
   connections: () => Promise<ConnectionSummary[]>;
   connection: (id: Id) => Promise<ConnectionDetail>;
@@ -43,9 +62,15 @@ export interface ConnectionsApi {
   updateSignIn: (input: { connectionId: Id; secret: string }) => Promise<ConnectionDetail>;
   updateOwnChange: (input: { connectionId: Id; changeId: Id; description: string }) => Promise<ConnectionDetail>;
   removeOwnChange: (input: { connectionId: Id; changeId: Id }) => Promise<ConnectionDetail>;
-  proposeConnectionChange: (input: { connectionId: Id; request: string }) => Promise<ConnectionChangeProposal>;
-  /** Adds a proposal as a change of its connection, waiting for approval. */
-  addProposedChange: (input: { proposalId: Id }) => Promise<ConnectionDetail>;
+  /** Sends the conversation so far plus a new message to the real connection-override chat
+   * extraction (BE-02); returns a proposed override to review, or (when it couldn't
+   * confidently produce one) a clarifying question — never both, never a free-text echo. */
+  proposeConnectionChange: (
+    input: { connectionId: Id; request: string; history: ChatTurn[] },
+  ) => Promise<ConnectionChatReply>;
+  /** Accepts a chat-proposed override: merges it into this connection's own draft, keeping
+   * every other override as it was. Still waits for approval before orders use it. */
+  addProposedChange: (input: { connectionId: Id; change: ConnectionChangeProposal }) => Promise<void>;
   setRequestLimit: (input: { connectionId: Id; maxConcurrent: number }) => Promise<ConnectionDetail>;
 
   wizardErpTypes: () => Promise<WizardErpType[]>;
@@ -69,7 +94,6 @@ export interface ConnectionsApi {
 const store = {
   connections: structuredClone(connectionFixtures),
   rejectedSecrets: new Set(rejectedSecretFixtures),
-  proposals: new Map<Id, ConnectionChangeProposal>(),
   drafts: new Map<Id, ConnectionDraft>(),
 };
 
@@ -113,34 +137,70 @@ function changeConnection(id: Id, change: (c: ConnectionDetail) => void): Connec
   return c;
 }
 
-const FIELD_HINTS: { pattern: RegExp; field: string }[] = [
-  { pattern: /shipping condition/i, field: "ShippingCondition" },
-  { pattern: /delivery priority/i, field: "DeliveryPriority" },
-  { pattern: /incoterms?/i, field: "IncotermsClassification" },
-];
-
-function propose(connection: ConnectionDetail, request: string): ConnectionChangeProposal {
-  const field = FIELD_HINTS.find((h) => h.pattern.test(request))?.field;
-  const value = /\bsend\s+([A-Za-z0-9_-]+)\W*$/i.exec(request)?.[1];
-  if (!field || !value) {
-    throw new RejectedError(
-      'The assistant couldn\'t tell which field and value to send. Try for example "Send shipping condition 01."',
-    );
+// Real extraction (BE-02) — see this file's header comment for why these two aren't a
+// fixture, unlike everything else here.
+async function proposeFieldOverride(
+  connection: ConnectionDetail,
+  message: string,
+  history: ChatTurn[],
+): Promise<ConnectionChatReply> {
+  const data = await gqlRequest<{ proposeConnectionFieldOverride: ConnectionOverrideReply }>(
+    PROPOSE_CONNECTION_FIELD_OVERRIDE_MUTATION,
+    {
+      erpType: connection.typeId,
+      erpInstanceId: connection.id,
+      connectionName: connection.name,
+      message,
+      history,
+    },
+  );
+  const reply = data.proposeConnectionFieldOverride;
+  if (!reply.change) {
+    return {
+      proposal: null,
+      clarification: reply.clarification ?? "I couldn't make sense of that — could you rephrase it?",
+    };
   }
+  const c = reply.change;
   return {
-    id: newId("proposal"),
-    connectionId: connection.id,
-    connectionName: connection.name,
-    typeShortName: connection.typeShortName,
-    field,
-    value,
-    diff: `+ "${field}": { "value": "${value}" }`,
-    checks: [
-      { label: "Schema valid", passed: true },
-      { label: "14 of 14 examples pass", passed: true },
-      { label: `Dry run of order ${dryRunOrderFixture.poNumber} includes it`, passed: true },
-    ],
+    proposal: {
+      connectionId: connection.id,
+      connectionName: connection.name,
+      typeShortName: connection.typeShortName,
+      fieldKey: c.fieldKey,
+      target: c.target,
+      oldTransform: c.oldTransform,
+      oldRule: c.oldRule,
+      newTransform: c.newTransform,
+      newRule: c.newRule,
+      why: c.why,
+      confidence: c.confidence,
+      baseToken: reply.baseToken,
+      overridesLiveChange: reply.overridesLiveChange,
+      checks: reply.exampleChecks,
+    },
+    clarification: null,
   };
+}
+
+async function applyFieldOverride(
+  connection: ConnectionDetail,
+  change: ConnectionChangeProposal,
+): Promise<void> {
+  const result = await gqlRequest<{ applyConnectionFieldOverride: boolean }>(
+    APPLY_CONNECTION_FIELD_OVERRIDE_MUTATION,
+    {
+      erpType: connection.typeId,
+      erpInstanceId: connection.id,
+      fieldKey: change.fieldKey,
+      newTransform: change.newTransform,
+      newRule: change.newRule,
+      baseToken: change.baseToken,
+    },
+  );
+  if (!result.applyConnectionFieldOverride) {
+    throw new RejectedError("Couldn't save that change for this connection — it may need another look.");
+  }
 }
 
 function newDraft(typeId: Id): ConnectionDraft {
@@ -394,28 +454,9 @@ export const fixtureConnectionsApi: ConnectionsApi = {
         c.ownChanges = c.ownChanges.filter((x) => x.id !== changeId);
       }),
     ),
-  proposeConnectionChange: async ({ connectionId, request }) => {
-    const proposal = propose(findConnection(connectionId), request);
-    store.proposals.set(proposal.id, proposal);
-    return respond(proposal);
-  },
-  addProposedChange: async ({ proposalId }) => {
-    const proposal = store.proposals.get(proposalId);
-    if (!proposal) throw new NotFoundError("Proposal");
-    store.proposals.delete(proposalId);
-    return respond(
-      changeConnection(proposal.connectionId, (c) => {
-        c.ownChanges.push({
-          id: newId("change"),
-          kind: "field_mapping",
-          description: `Send ${proposal.value} as ${proposal.field}`,
-          state: "waiting_for_approval",
-          addedAt: nowIso(),
-          addedBy: currentOperatorName,
-        });
-      }),
-    );
-  },
+  proposeConnectionChange: ({ connectionId, request, history }) =>
+    proposeFieldOverride(findConnection(connectionId), request, history),
+  addProposedChange: ({ connectionId, change }) => applyFieldOverride(findConnection(connectionId), change),
   setRequestLimit: async ({ connectionId, maxConcurrent }) =>
     respond(
       changeConnection(connectionId, (c) => {

@@ -60,18 +60,8 @@ describe("ERP type overview", () => {
     expect(screen.getByText(/approved by Ravi M\./)).toBeInTheDocument();
   });
 
-  it("drafts a change with the assistant on the draft version", async () => {
-    const user = userEvent.setup();
-    renderApp("/setup/erp-types/sap-s4");
-    const input = await screen.findByRole("textbox", { name: "Describe a change" });
-    const button = screen.getByRole("button", { name: "Draft it" });
-    expect(button).toBeDisabled();
-
-    await user.type(input, "Cut PO numbers to 20 characters");
-    await user.click(button);
-
-    expect(await screen.findByText(/Drafted from: "Cut PO numbers to 20 characters"/)).toBeInTheDocument();
-  });
+  // The "Describe a change" assistant box's own behavior (BE-02: real, structured
+  // extraction, never a free-text echo) is covered in ErpTypeOverviewPage.test.tsx.
 
   it("makes the live version read-only", async () => {
     const user = userEvent.setup();

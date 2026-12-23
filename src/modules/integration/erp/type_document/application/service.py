@@ -19,7 +19,7 @@ from src.modules.integration.erp.domain.status_mapping import map_native_status
 
 from ..domain.checks import DocumentCheck, compute_checks
 from ..domain.diff import changed_line_numbers
-from ..domain.errors import InvalidDocument, StaleVersion, TypeDocumentNotFound
+from ..domain.errors import InvalidDocument, StaleOverride, StaleVersion, TypeDocumentNotFound
 from ..domain.evaluate import ExampleRun, FieldTestResult, StatusTrial, run_example, run_field_rule
 from ..domain.evaluate import run_status_trial as _run_status_trial
 from ..domain.models import (
@@ -404,6 +404,87 @@ class TypeDocumentService:
         )
         self._overrides.save(approved)
         return approved
+
+    def get_instance_override(self, erp_instance_id: str) -> InstanceOverride | None:
+        return self._overrides.get(erp_instance_id)
+
+    def current_version(self, erp_type: str) -> int:
+        """The document version a chat proposal is made against — capture this at propose
+        time and carry it through to the accept step (`applyFieldMappingChatChange`)
+        instead of re-reading it there, or the stale-version guard compares the document
+        to itself and never rejects anything."""
+        return self._documents.max_version(erp_type)
+
+    def apply_instance_field_override(
+        self,
+        erp_instance_id: str,
+        erp_type: str,
+        field_key: str,
+        new_transform: str,
+        new_rule: dict[str, Any],
+        base_token: str | None,
+        author: str,
+    ) -> InstanceOverride:
+        """Merges one chat-proposed field override (BE-02) into this connection's existing
+        override draft — unlike `save_instance_override_draft`, which replaces the whole
+        document, this touches only `field_key` and keeps every other override exactly as
+        it was. `base_token` must be the current override's `updated_at` (`None` when there
+        is none yet) — a stale value means someone else saved first since the proposal was
+        made. Like `save_instance_override_draft`, this always writes a fresh `draft`: if
+        the current override is `live`, that stays in effect for real orders (BE-17) until
+        this draft is itself approved again."""
+        current = self._overrides.get(erp_instance_id)
+        current_token = current.updated_at if current is not None else None
+        if base_token != current_token:
+            raise StaleOverride(expected=current_token, got=base_token)
+        row = next(
+            (
+                r
+                for r in self.get_merged_fields(erp_type, erp_instance_id)
+                if (r.replaces or r.field.id) == field_key
+            ),
+            None,
+        )
+        if row is None:
+            raise TypeDocumentNotFound(f"field {field_key}")
+        new_field = row.field.model_copy(update={"transform": new_transform, "rule": new_rule})
+        content = current.content if current is not None else InstanceOverrideContent()
+        field_overrides = {**content.field_overrides, field_key: new_field}
+        new_content = content.model_copy(update={"field_overrides": field_overrides})
+        updated = InstanceOverride(
+            erp_instance_id=erp_instance_id,
+            erp_type=erp_type,
+            status="draft",
+            content=new_content,
+            updated_at=datetime.now(UTC).isoformat(),
+            updated_by=author,
+        )
+        self._overrides.save(updated)
+        return updated
+
+    def preview_override_examples(
+        self,
+        erp_type: str,
+        erp_instance_id: str,
+        field_key: str,
+        new_transform: str,
+        new_rule: dict[str, Any],
+    ) -> list[ExampleRun]:
+        """Replays `field_key`'s own saved examples against a not-yet-applied override, for
+        a real "N of M saved examples still pass" check on the proposal — never the hardcoded
+        `"14 of 14 examples pass"` the old fixture asserted regardless of the change."""
+        row = next(
+            (
+                r
+                for r in self.get_merged_fields(erp_type, erp_instance_id)
+                if (r.replaces or r.field.id) == field_key
+            ),
+            None,
+        )
+        if row is None:
+            return []
+        candidate = row.field.model_copy(update={"transform": new_transform, "rule": new_rule})
+        return [run_example(candidate, example) for example in candidate.examples]
 
     # ---------- live test / trial ----------
 
