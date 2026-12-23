@@ -917,3 +917,92 @@ aidlc-state.md updated. Increment COMPLETE through Build and Test.
 **Context**: Documentation; no code changed.
 
 ---
+## Analysis: backend readiness for configuration-driven ERP onboarding
+**Timestamp**: 2026-12-17T00:00:00Z
+**User Input**: "We have to revamp our system to use this UI, before that We need to make our backend ready for dynami ERP onboatrding, no adapter. Please review the html and give your analysis"
+**AI Response**: "No new HTML found in the workspace; design/proposals mocks are marked superseded. Analyzed design/briefs/erp-onboarding-ui-brief.md, the poc/config-engine POC and the production backend (adapter port, registry, ERP instances, mapping/codegen flow, delivery and reconcile). Delivered a gap analysis, proposed backend changes, work order and open questions. Asked for the HTML path and the meaning of 'no adapter'."
+**Context**: Analysis only; no code changed. Pre-Requirements Analysis for a brownfield change.
+
+---
+
+## Analysis - Admin console redesign HTML review
+**Timestamp**: 2026-12-17T00:00:00Z
+**User Input**: "can you access this html"
+**User Input**: "continue"
+**AI Response**: "Found the HTML at ~/Downloads/ERP connections portal redesign - Admin console (1).html (bundled export, 19 screens). Unpacked it in a temp folder outside the repo and mapped each screen to backend needs. Produced artifact 'Backend readiness for the Admin console redesign (from the HTML)'. Key findings: mixed expression languages (JSONPath, JSONata, function style); field-level connection overlays that need approval; structured subsidiary ERP company fields; new per-connection product cross-reference store; engine-driven retry schedule; OAuth2 client credentials, client certificate, SAP CSRF; per-connection health probe, concurrency limit and tiered polling; version pinning and redacted request transcripts on orders. Proposed 10 backend increments and listed open decisions. No code changed."
+**Context**: Analysis only, before the UI revamp. Not yet a formal AI-DLC stage.
+
+---
+
+## Workflow Start - Increment: System revamp for configuration-driven ERP onboarding and Admin console redesign
+**Timestamp**: 2026-12-17T00:10:00Z
+**User Input**: "Yes we need to revamp the whole system, remove unnecessary code and revamo it properly"
+**AI Response**: "Started a new AI-DLC increment. Displayed welcome message. Running Workspace Detection (brownfield, aidlc-state.md exists, no reverse-engineering artifacts), so proceeding to Reverse Engineering."
+**Context**: INCEPTION - Workspace Detection. Source UI: ~/Downloads/ERP connections portal redesign - Admin console (1).html. Prior analysis artifacts: 'Backend readiness for configuration-driven ERP onboarding' and 'Backend readiness for the Admin console redesign (from the HTML)'.
+
+---
+
+## Workspace Detection
+**Timestamp**: 2026-12-17T00:12:00Z
+**User Input**: (none, automatic stage)
+**AI Response**: "Brownfield. Python 3.11 FastAPI modular monolith in src/ (modules: integration, reference, sales), React/Vite UI in ui/, alembic migrations (0001-0029), Terraform for Azure, GitHub Actions CI, POC config engine in poc/. Branch poc/config-engine. No aidlc-docs/inception/reverse-engineering/ artifacts, so Reverse Engineering is next."
+**Context**: INCEPTION - Workspace Detection complete.
+
+---
+
+## Reverse Engineering
+**Timestamp**: 2026-12-17T00:30:00Z
+**User Input**: "continue"
+**AI Response**: "Generated aidlc-docs/inception/reverse-engineering/ (business-overview, architecture, code-structure, api-documentation, component-inventory, technology-stack, dependencies, code-quality-assessment, timestamp). Key findings: 29.4k Python lines; per-ERP code adapters (Odoo 539, NetSuite 629, SAP 230 read-only); status mapping in code; approved mappings only trigger code generation; no version on orders; no reseller-facing API; removal candidates listed. Presented for approval."
+**Context**: INCEPTION - Reverse Engineering complete, awaiting approval.
+
+---
+
+## Reverse Engineering - User question
+**Timestamp**: 2026-12-17T00:40:00Z
+**User Input**: "So what is the revamp design, what is the next plan?"
+**AI Response**: "Explained the proposed target design (ERP types as versioned config run by one engine, connection overrides, new stores, what is removed and kept) and the next plan (Requirements Analysis questions, then Workflow Planning, Application Design, Units). Marked the design as a proposal pending requirements. Asked for approval of reverse engineering to continue."
+**Context**: INCEPTION - Reverse Engineering, awaiting approval.
+
+---
+
+## Reverse Engineering - Approval
+**Timestamp**: 2026-12-17T00:50:00Z
+**User Input**: "Continue and I want complete revamp witth no patch works or work arounds, I need clean organisation of code, remove the old code if it dosnt earn its place even the agent service, choose right libraries for the business"
+**AI Response**: "Treated as approval of Reverse Engineering plus standing directives: complete revamp, no patches or workarounds, clean code organisation, delete code that doesn't earn its place including erp-agent-service, AI chooses libraries (justified in NFR Requirements). Started Requirements Analysis (comprehensive depth: system-wide, complex). Created aidlc-docs/inception/requirements/revamp-requirement-verification-questions.md with 25 questions plus 3 extension opt-ins. Waiting for answers."
+**Context**: INCEPTION - Reverse Engineering approved; Requirements Analysis started, at GATE awaiting answers.
+
+---
+
+## Requirements Analysis - Delegated decisions and target architecture
+**Timestamp**: 2026-12-17T01:30:00Z
+**User Input**: "We need to somohow make the whole `~/Downloads/ERP connections portal redesign - Admin console (1).html` working, Think like designing a data intensive application, Decide all best patterns and aechitect the whole system"
+**AI Response**: "Took the delegation. Answered Q1-Q6, Q8-Q28 in revamp-requirement-verification-questions.md (mostly the recommended options; all 19 screens incl. Assistant analytics; reseller API and file intake; Odoo, NetSuite, SAP as profiles with parity before adapter deletion; Entra ID; Azure; Python 3.12; Security, Resiliency and PBT extensions enabled). Wrote aidlc-docs/inception/application-design/revamp-target-architecture.md (PostgreSQL as single system of record with a durable job table replacing Service Bus; pure configuration engine; content-addressed effective configs pinned on every ERP call; event-sourced orders with in-transaction projections; per-connection concurrency, incidents and tiered polling; monthly-partitioned ERP call log; bounded-context package layout with import-linter contracts; library choices; old-code fate table; 12 proposed units). Wrote revamp-requirements.md (RV-01..RV-40, NFR-01..NFR-22). Left Q7 (production data) and the resiliency user decision points (RTO/RPO, topology, change management, CI/CD, rollback, deployment style, resiliency testing, incident response) in revamp-follow-up-questions.md with proposed answers, because the resiliency extension requires the user to decide them."
+**Context**: INCEPTION - Requirements Analysis, waiting for follow-up answers and approval.
+
+---
+
+## Requirements Analysis - Follow-up answers
+**Timestamp**: 2026-12-17T02:00:00Z
+**User Input**: "DONE"
+**AI Response**: "Read revamp-follow-up-questions.md: F1=A (fresh schema), F2=E (no cross-region DR), F3=A (single region multi-zone), F4=C (change management exempt), F5=A (GitHub Actions), F6='No rollback for now', F7=A (direct in-place), F8=A (existing resiliency testing practice), F9=A (existing incident process). Updated revamp-requirements.md (Data, NFR-07, NFR-08) and the architecture document. F4 needs the exemption reason, F8 and F9 name no existing practice, and F6 with F7 means fix-forward only, so created revamp-follow-up-questions-2.md (G1-G4)."
+**Context**: INCEPTION - Requirements Analysis, waiting for round-2 answers.
+
+---
+
+## Workflow change - UI first with static data
+**Timestamp**: 2026-12-17T03:00:00Z
+**User Input**: "Okay, start with UI with some static data and slowly add APIs and requrired backend for it"
+**AI Response**: "Treated as approval to proceed with requirements (G1-G4 deferred: they concern deployment and operations, not the UI) and as an instruction to run U10 Admin console first, backed by fixtures, then add backend per screen. Created branch revamp/admin-console, copied the design into design/admin-console/, wrote aidlc-docs/construction/plans/admin-console-ui-code-generation-plan.md, and executed Steps 1-4: removed old ui sources, new Vite/React/TS app with TanStack Router and Query, tokens from the export, shell and all routes, ERP types list and ERP type overview with tests. npm run build clean, 7 tests pass. Verified the overview screen in a browser against the design."
+**Context**: CONSTRUCTION - U10 Admin console, Code Generation steps 1-4 done; steps 5-12 pending.
+
+---
+
+## Code Generation - U10 Admin console, standards and ERP type tabs (part 1)
+**Timestamp**: 2026-12-17T05:00:00Z
+**User Input**: "Yes start. Follow industry standatds and write css and react js. No code smell"
+**User Input**: "continue"
+**AI Response**: "Added ESLint (strict type-checked, react, hooks, jsx-a11y, no inline styles), Stylelint and Prettier; moved all styling to CSS Modules with a shared component library; rebuilt ERP types list, layout and overview on it; built Status rules and Errors and retries tabs with editable drafts, fixture engine for Try values, react-hook-form + zod form. All gates pass: tsc, eslint, stylelint, prettier, 37 tests, vite build."
+**Context**: CONSTRUCTION - U10 Code Generation, Step 4b done, Step 5 partly done (Field mapping, Request tester, JSON pending).
+
+---

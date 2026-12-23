@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Register reseller</title>
+<script src="9a26d33d-8c31-4c97-b9f1-e033c3d991b6"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+:root{--surface:#f7f9fc;--raised:#fff;--sunken:#eef1f6;--line:#e1e4ea;--lines:#c3c9d3;--ink:#141821;--muted:#5c6270;--brand:#0d6e63;--brandh:#0a5a51;--soft:#e3f3f0;--onb:#fff;--acc:#4f46e5;--accs:#ebeafe;--nf:#4c5261;--nb:#eef0f4;--pf:#1d5fc4;--pb:#e4edfc;--sf:#157a4a;--sb:#e1f5e9;--wf:#8a5a00;--wb:#fdf0d2;--df:#c0291c;--db:#fde3df}
+body{margin:0;background:var(--surface)}
+a{color:var(--brand)}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px;white-space:nowrap}
+.btn{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--lines);background:var(--raised);color:var(--ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.btn1{height:32px;padding:0 14px;border-radius:8px;border:none;background:var(--brand);color:var(--onb);font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.pn{background:var(--raised);border:1px solid var(--line);border-radius:12px}
+.cap{font-size:12px;color:var(--muted)}
+.chip{font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--raised);color:var(--ink)}
+select{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 8px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);text-align:left;padding:8px 12px;background:var(--sunken);border-bottom:1px solid var(--line)}
+.t td{padding:8px 12px;font-size:14px;border-bottom:1px solid var(--line)}
+.t tbody tr:last-child td{border-bottom:none}
+.li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:8px;text-decoration:none;color:var(--ink);border:1px solid transparent}
+.lab{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+input{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 10px}
+</style>
+</helmet>
+<div style="{{root}}">
+<div style="position: relative">
+<dc-import name="ConsoleResellers" hint-size="100%,1460px"></dc-import>
+<div style="position: absolute; inset: 0; background: rgba(13, 16, 23, 0.45); display: flex; justify-content: flex-end">
+<aside role="dialog" aria-modal="true" aria-labelledby="dt" style="width: 540px; max-width: 100%; background: var(--raised); color: var(--ink); box-shadow: 0 12px 32px rgba(16, 24, 40, 0.16); display: flex; flex-direction: column">
+<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--line)"><div><h2 id="dt" style="margin: 0; font-size: 18px; line-height: 26px; font-weight: 600">Register reseller</h2><div style="font-size: 14px; color: var(--muted)">They can send orders once at least one subsidiary has their ERP customer ID.</div></div><a href="ConsoleResellers.dc.html" aria-label="Close" class="btn" style="width: 32px; padding: 0; justify-content: center">×</a></div>
+<div style="padding: 20px; display: flex; flex-direction: column; gap: 22px; flex: 1">
+<section style="display: flex; flex-direction: column; gap: 12px"><h3 style="margin: 0; font-size: 15px; font-weight: 600">Reseller</h3><label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600">Name<input value="Harbor Office Supply"></label><div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px"><label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600">Reseller ID<span class="cap" style="font-weight: 400">Permanent. Used in their API calls.</span><input class="mono" value="harbor-office-supply"></label><label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600">Contact email<input placeholder="e.g. orders@harbor.example"></label></div></section><section style="display: flex; flex-direction: column; gap: 12px"><h3 style="margin: 0; font-size: 15px; font-weight: 600">Subsidiaries they buy from</h3><div class="cap" style="margin-top: -6px">The ERP customer ID is the reseller's customer number in that subsidiary's ERP. Orders to a subsidiary without one are held until it's filled in.</div><div style="display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 32px; gap: 8px; align-items: end" class="lab"><span>Subsidiary</span><span>ERP customer ID</span><span></span></div><div style="display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 32px; gap: 8px; align-items: center"><span style="display: flex; flex-direction: column; border: 1px solid var(--lines); border-radius: 8px; padding: 4px 10px"><span style="font-size: 14px">Meridian Wholesale Group</span><span class="cap">NetSuite 1234567</span></span><input class="mono" value="10644" aria-label="ERP customer ID at Meridian"><button type="button" class="btn" aria-label="Remove Meridian" style="width: 32px; padding: 0; justify-content: center">×</button></div><div style="display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 32px; gap: 8px; align-items: center"><span style="display: flex; flex-direction: column; border: 1px solid var(--lines); border-radius: 8px; padding: 4px 10px"><span style="font-size: 14px">Northwind EU</span><span class="cap">Northwind SAP, EU</span></span><input class="mono" placeholder="e.g. 10100007" aria-label="ERP customer ID at Northwind EU"><button type="button" class="btn" aria-label="Remove Northwind EU" style="width: 32px; padding: 0; justify-content: center">×</button></div><button type="button" class="btn" style="align-self: flex-start">+ Add subsidiary</button></section><section style="display: flex; flex-direction: column; gap: 12px"><h3 style="margin: 0; font-size: 15px; font-weight: 600">Where we send updates</h3><div class="cap" style="margin-top: -6px">Up to 5 endpoints. Every update is signed; the signing secret is shown once after you register.</div><div style="display: flex; gap: 8px"><input aria-label="Webhook URL" placeholder="https://harbor.example/webhooks/orders" style="flex: 1; min-width: 0"><button type="button" class="btn">Send test</button></div><button type="button" class="btn" style="align-self: flex-start">+ Add endpoint</button><div style="display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px"><label style="display: flex; gap: 6px; align-items: center"><input type="checkbox" checked="" style="height: 16px; width: 16px">Confirmed</label><label style="display: flex; gap: 6px; align-items: center"><input type="checkbox" checked="" style="height: 16px; width: 16px">Shipped</label><label style="display: flex; gap: 6px; align-items: center"><input type="checkbox" checked="" style="height: 16px; width: 16px">Invoiced</label><label style="display: flex; gap: 6px; align-items: center"><input type="checkbox" checked="" style="height: 16px; width: 16px">Cancelled</label></div></section><section style="display: flex; flex-direction: column; gap: 12px"><h3 style="margin: 0; font-size: 15px; font-weight: 600">How they send orders</h3><div style="display: flex; flex-direction: column; gap: 8px"><label style="display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--brand); background: var(--soft); border-radius: 8px; padding: 10px 12px"><input type="checkbox" checked="" style="height: 16px; width: 16px; margin-top: 2px"><span><span style="font-size: 14px; font-weight: 600; display: block">Order API</span><span class="cap">An API key is created when you register. You see it once.</span></span></label><label style="display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--lines); border-radius: 8px; padding: 10px 12px"><input type="checkbox" style="height: 16px; width: 16px; margin-top: 2px"><span><span style="font-size: 14px; font-weight: 600; display: block">Purchase order files</span><span class="cap">Excel or CSV. You set up their file format after registering.</span></span></label></div></section>
+</div>
+<div style="display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--line); background: var(--raised)"><a href="ConsoleResellers.dc.html" class="btn">Cancel</a><button type="button" class="btn1">Register reseller</button></div>
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Light&quot;,&quot;Dark&quot;],&quot;default&quot;:&quot;Light&quot;},&quot;brand&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Teal&quot;,&quot;Blue&quot;],&quot;default&quot;:&quot;Teal&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:1460}}">
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { dark: null }; }
+renderVals() {
+const TK = { surface: ['#f7f9fc', '#0d1017'], raised: ['#ffffff', '#1f2530'], sunken: ['#eef1f6', '#161b25'], line: ['#e1e4ea', '#262d3a'], lines: ['#c3c9d3', '#39414f'], ink: ['#141821', '#eef1f6'], muted: ['#5c6270', '#9aa3b2'], brand: ['#0d6e63', '#2fd4c4'], brandh: ['#0a5a51', '#58e0d3'], soft: ['#e3f3f0', '#113a37'], onb: ['#ffffff', '#06201e'], acc: ['#4f46e5', '#a5a0fb'], accs: ['#ebeafe', '#241f52'], nf: ['#4c5261', '#c3cad6'], nb: ['#eef0f4', '#262d3a'], pf: ['#1d5fc4', '#8fb7ff'], pb: ['#e4edfc', '#16294a'], sf: ['#157a4a', '#74d99f'], sb: ['#e1f5e9', '#0f2f20'], wf: ['#8a5a00', '#f0c164'], wb: ['#fdf0d2', '#352709'], df: ['#c0291c', '#f09a90'], db: ['#fde3df', '#38100c'] };
+const BL = { brand: ['#2457c5', '#8fb3ff'], brandh: ['#1c47a3', '#b0c9ff'], soft: ['#e7eefc', '#16294a'], onb: ['#ffffff', '#0a1a3a'] };
+const dark = this.state.dark ?? (this.props.theme === 'Dark');
+const d = dark ? 1 : 0, blue = this.props.brand === 'Blue';
+const vars = Object.keys(TK).map((k) => '--' + k + ':' + ((blue && BL[k]) ? BL[k][d] : TK[k][d])).join(';');
+return {
+root: vars + ";font-family:'IBM Plex Sans',system-ui,sans-serif;background:var(--surface);color:var(--ink);min-height:100vh;display:block",
+themeLabel: dark ? 'Light theme' : 'Dark theme',
+toggleTheme: () => this.setState({ dark: !dark })
+};
+}
+}
+</script>
+
+
+</body></html>

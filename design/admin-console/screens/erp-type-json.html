@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title></title>
+<script src="560dfe8a-5d90-4cd5-8d37-6a7923358d6b"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+:root{--surface:#f7f9fc;--raised:#fff;--sunken:#eef1f6;--line:#e1e4ea;--lines:#c3c9d3;--ink:#141821;--muted:#5c6270;--brand:#0d6e63;--brandh:#0a5a51;--soft:#e3f3f0;--onb:#fff;--acc:#4f46e5;--accs:#ebeafe;--nf:#4c5261;--nb:#eef0f4;--pf:#1d5fc4;--pb:#e4edfc;--sf:#157a4a;--sb:#e1f5e9;--wf:#8a5a00;--wb:#fdf0d2;--df:#c0291c;--db:#fde3df}
+body{margin:0;background:var(--surface)}
+a{color:var(--brand)}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px;white-space:nowrap}
+.btn{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--lines);background:var(--raised);color:var(--ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.btn1{height:32px;padding:0 14px;border-radius:8px;border:none;background:var(--brand);color:var(--onb);font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.pn{background:var(--raised);border:1px solid var(--line);border-radius:12px}
+.cap{font-size:12px;color:var(--muted)}
+.chip{font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--raised);color:var(--ink)}
+select{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 8px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);text-align:left;padding:8px 12px;background:var(--sunken);border-bottom:1px solid var(--line)}
+.t td{padding:8px 12px;font-size:14px;border-bottom:1px solid var(--line)}
+.t tbody tr:last-child td{border-bottom:none}
+.li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:8px;text-decoration:none;color:var(--ink);border:1px solid transparent}
+.lab{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+input{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 10px}
+</style>
+</helmet>
+<div style="{{root}}">
+<dc-import name="ConsoleTopBar" active="setup" tab="types" hint-size="100%,97px"></dc-import>
+<main style="padding: 24px; max-width: 1440px; margin: 0 auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+
+<dc-import name="ConsoleTypeNav" active="json" hint-size="100%,130px"></dc-import>
+<div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--wb); color: var(--wf); border-radius: 8px; padding: 10px 14px; font-size: 14px"><span style="font-weight: 600">▲ Advanced</span><span style="color: var(--ink)">This is the exact setup the engine runs. Every other tab edits this same file. Edit it here only for things the tabs can't do.</span></div>
+<section style="border: 1px solid var(--acc); border-radius: 12px; background: var(--raised); padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap"><span style="font-size: 12px; font-weight: 600; color: var(--acc); background: var(--accs); border-radius: 4px; padding: 2px 8px">Assistant</span><span style="font-size: 15px; font-weight: 600">Change the JSON by describing it</span></div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap"><input aria-label="Describe the change" value="Send the reseller's PO date instead of today's date" style="flex: 1 1 360px"><button type="button" class="btn">Propose change</button></div>
+<div style="background: var(--sunken); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 14px; line-height: 20px">I'll fill <span class="mono">CustomerPurchaseOrderDate</span> from the PO date on the reseller's order. If an order has no PO date, I'll keep today's date, so nothing breaks. This applies to <span style="font-weight: 600">all SAP connections</span>. <a href="#">Make it EU only instead</a></div>
+<div style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; line-height: 20px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line)">
+<div style="padding: 0 10px; background: var(--db); color: var(--ink); white-space: pre-wrap">-  "CustomerPurchaseOrderDate": { "from": "today", "format": "SAP_DATE" },</div>
+<div style="padding: 0 10px; background: var(--sb); color: var(--ink); white-space: pre-wrap">+  "CustomerPurchaseOrderDate": { "from": "po_date", "default_from": "today", "format": "SAP_DATE" },</div>
+</div>
+<div style="display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px"><span><span style="color: var(--sf)">✓</span> Schema valid</span><span><span style="color: var(--sf)">✓</span> 14 of 14 saved examples pass</span><span><span style="color: var(--sf)">✓</span> 2 new examples added: with and without a PO date</span></div>
+<sc-if value="{{aiPending}}" hint-placeholder-val="{{ true }}"><div style="display: flex; gap: 8px; flex-wrap: wrap"><button type="button" class="btn1" sc-camel-on-click="{{aiApply}}">Apply to draft v2</button><button type="button" class="btn">Edit before applying</button><button type="button" class="btn">Discard</button></div></sc-if>
+<sc-if value="{{aiDone}}" hint-placeholder-val="{{ false }}"><div style="font-size: 14px; color: var(--sf); font-weight: 600">✓ Applied to draft v2. It goes live only after approval. <button type="button" class="btn" sc-camel-on-click="{{aiUndo}}" style="height: 28px; margin-left: 8px">Undo</button></div></sc-if>
+</div>
+<div class="cap">The assistant only proposes changes. It can't save without you, can't touch secrets, and every proposal runs the saved examples first.</div>
+</section>
+<div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
+<div role="tablist" aria-label="Show" style="display: inline-flex; border: 1px solid var(--lines); border-radius: 8px; overflow: hidden">
+<button type="button" role="tab" sc-camel-on-click="{{showType}}" style="{{typeTab}}">SAP S/4HANA, draft v2</button>
+<button type="button" role="tab" sc-camel-on-click="{{showEff}}" style="{{effTab}}">What Northwind SAP, EU runs (merged)</button>
+</div>
+<span class="cap">{{viewNote}}</span>
+<span style="margin-left: auto; display: flex; gap: 8px"><button type="button" class="btn">Compare with v1</button><button type="button" class="btn">Download</button><button type="button" class="btn1" sc-camel-on-click="{{toggleEdit}}">{{editLabel}}</button></span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+<section class="pn" style="flex: 999 1 640px; min-width: 0; overflow: hidden">
+<sc-if value="{{editing}}" hint-placeholder-val="{{ false }}">
+<textarea aria-label="Setup JSON" spellcheck="false" style="display: block; width: 100%; box-sizing: border-box; min-height: 760px; border: none; padding: 14px 16px; background: var(--sunken); color: var(--ink); font-family: 'IBM Plex Mono', monospace; font-size: 13px; line-height: 20px; resize: vertical">{{jsonText}}</textarea>
+</sc-if>
+<sc-if value="{{viewing}}" hint-placeholder-val="{{ true }}">
+<div style="background: var(--sunken); padding: 10px 0; overflow-x: auto">
+<sc-for list="{{lines}}" as="l" hint-placeholder-count="30"><div style="{{l.style}}"><span style="width: 34px; flex: none; text-align: right; color: var(--muted); user-select: none">{{l.n}}</span><span style="width: 14px; flex: none; text-align: center; font-weight: 600">{{l.mark}}</span><span style="white-space: pre">{{l.t}}</span></div></sc-for>
+</div>
+</sc-if>
+</section>
+<aside style="flex: 1 1 300px; max-width: 360px; display: flex; flex-direction: column; gap: 16px">
+<section class="pn" style="padding: 16px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap"><h2 style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 600">Checks before saving</h2></div><div style="display: flex; flex-direction: column; gap: 8px; font-size: 14px"><div><span style="color: var(--sf)">✓</span> Matches the schema; unknown keys are rejected</div><div><span style="color: var(--sf)">✓</span> 14 of 14 saved examples pass</div><div><span style="color: var(--sf)">✓</span> Both SAP connections still valid</div><div><span style="color: var(--sf)">✓</span> No passwords or secrets in the file</div><div><span style="color: var(--pf)">◐</span> Waiting for approval by someone else</div></div></section><section class="pn" style="padding: 16px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap"><h2 style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 600">Changed in draft v2</h2></div><div style="font-size: 14px; line-height: 20px; display: flex; flex-direction: column; gap: 6px"><div><span style="color: var(--wf); font-weight: 600">±</span> Order type chosen by ship-to country</div><div><span style="color: var(--wf); font-weight: 600">±</span> Status rule 4 now uses a nested "any of" group</div><div class="cap">Changed lines are marked in the file.</div></div></section><section class="pn" style="padding: 16px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap"><h2 style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 600">How the tabs map to this file</h2></div><div style="font-size: 13px; line-height: 20px; display: flex; flex-direction: column; gap: 4px"><div><span class="mono">operations</span> → Field mapping</div><div><span class="mono">status_rules</span> → Status rules</div><div><span class="mono">errors</span> → Errors and retries</div><div><span class="mono">auth, instance_settings</span> → ERP connections</div></div></section>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Light&quot;,&quot;Dark&quot;],&quot;default&quot;:&quot;Light&quot;},&quot;brand&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Teal&quot;,&quot;Blue&quot;],&quot;default&quot;:&quot;Teal&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:1300}}">
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { dark: null, view: 'type', edit: false, applied: false }; }
+renderVals() {
+const TK = { surface: ['#f7f9fc', '#0d1017'], raised: ['#ffffff', '#1f2530'], sunken: ['#eef1f6', '#161b25'], line: ['#e1e4ea', '#262d3a'], lines: ['#c3c9d3', '#39414f'], ink: ['#141821', '#eef1f6'], muted: ['#5c6270', '#9aa3b2'], brand: ['#0d6e63', '#2fd4c4'], brandh: ['#0a5a51', '#58e0d3'], soft: ['#e3f3f0', '#113a37'], onb: ['#ffffff', '#06201e'], acc: ['#4f46e5', '#a5a0fb'], accs: ['#ebeafe', '#241f52'], nf: ['#4c5261', '#c3cad6'], nb: ['#eef0f4', '#262d3a'], pf: ['#1d5fc4', '#8fb7ff'], pb: ['#e4edfc', '#16294a'], sf: ['#157a4a', '#74d99f'], sb: ['#e1f5e9', '#0f2f20'], wf: ['#8a5a00', '#f0c164'], wb: ['#fdf0d2', '#352709'], df: ['#c0291c', '#f09a90'], db: ['#fde3df', '#38100c'] };
+const BL = { brand: ['#2457c5', '#8fb3ff'], brandh: ['#1c47a3', '#b0c9ff'], soft: ['#e7eefc', '#16294a'], onb: ['#ffffff', '#0a1a3a'] };
+const dark = this.state.dark ?? (this.props.theme === 'Dark');
+const d = dark ? 1 : 0, blue = this.props.brand === 'Blue';
+const vars = Object.keys(TK).map((k) => '--' + k + ':' + ((blue && BL[k]) ? BL[k][d] : TK[k][d])).join(';');
+const typeJson = [
+'{',
+'  "erp_type": "SAP_S4",',
+'  "version": 2,',
+'  "api_style": "SAP_ODATA_V2",',
+'  "auth": { "allowed_methods": ["BASIC", "OAUTH2_CLIENT_CREDENTIALS", "CLIENT_CERTIFICATE"], "default": "BASIC" },',
+'  "operations": {',
+'    "find_existing": {',
+'      "method": "GET",',
+'      "path": "/sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder",',
+'      "query": { "$filter": "PurchaseOrderByCustomer eq \'{client_reference}\' and SoldToParty eq \'{erp_customer_id}\'" },',
+'      "extract": { "erp_order_id": "$.SalesOrder" }',
+'    },',
+'    "submit": {',
+'      "method": "POST",',
+'      "path": "/sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder",',
+'      "body": {',
+'+       "SalesOrderType": {',
+'+         "when": [{ "if": { "all": [{ "field": "ship_to.country", "op": "in", "values": ["NO", "SE", "DK"] }] }, "value": "ZNO" }],',
+'+         "else": { "from": "subsidiary.order_type" }',
+'+       },',
+'        "SalesOrganization": { "from": "subsidiary.sales_org" },',
+'        "SoldToParty": { "from": "erp_customer_id" },',
+'        "PurchaseOrderByCustomer": { "from": "client_reference", "max_length": 35 },',
+'        "to_Item": { "each": "lines", "map": {',
+'          "Material": { "from": "product_key", "lookup": "material_xref" },',
+'          "RequestedQuantity": { "from": "quantity", "format": "text" }',
+'        } }',
+'      },',
+'      "extract": { "erp_order_id": "$.d.SalesOrder" }',
+'    }',
+'  },',
+'  "status_rules": [',
+'    { "when": { "all": [{ "field": "rejection", "op": "in", "values": ["C"] }] }, "then": "CANCELLED" },',
+'    { "when": { "all": [{ "field": "billing", "op": "in", "values": ["C"] }] }, "then": "CLOSED" },',
+'+   { "when": { "all": [',
+'+       { "field": "process", "op": "in", "values": ["A", "B", "C"] },',
+'+       { "any": [{ "field": "credit", "op": "empty" }, { "field": "credit", "op": "in", "values": ["A"] }] }',
+'+   ] }, "then": "CONFIRMED" }',
+'  ],',
+'  "errors": { "transient": [429, 500, 502, 503, 504, "TIMEOUT"], "terminal": [400, 401, 404] }',
+'}'];
+const effJson = [
+'{',
+'  "_comes_from": "SAP_S4 draft v2 + Northwind SAP, EU changes v1",',
+'  "connection": { "base_url": "https://my300456-api.s4hana.example.com", "auth": "OAUTH2_CLIENT_CREDENTIALS", "secret": "secret://erp/inst_eu01", "sap_client": "100", "timeout_seconds": 45 },',
+'  "operations": {',
+'    "submit": {',
+'      "body": {',
+'        "SalesOrderType": { "when": [ ... as in the ERP type ... ] },',
+'        "SalesOrganization": { "from": "subsidiary.sales_org" },',
+'+       "PurchaseOrderByCustomer": { "from": "client_reference", "calc": "$substring(client_reference, -20)" },',
+'+       "YY1_EndCustomer_SDH": { "from": "parties.end_customer_name", "max_length": 40 }',
+'      }',
+'    },',
+'    "fetch_status": {',
+'+     "extract": { "delivery_block": "$.d.DeliveryBlockReason" }',
+'    }',
+'  },',
+'  "status_rules": [',
+'+   { "when": { "any": [{ "field": "credit", "op": "in", "values": ["B"] }, { "field": "delivery_block", "op": "in", "values": ["01", "02"] }] }, "then": "NO_CHANGE", "_from": "Northwind SAP, EU" },',
+'    "... then the 3 ERP type rules ..."',
+'  ],',
+'  "subsidiaries": { "Northwind EU": { "sales_org": "1010", "dist_channel": "20" }, "Northwind Nordics": { "sales_org": "1020", "dist_channel": "10" } }',
+'}'];
+const src = this.state.view === 'type' ? typeJson : effJson;
+const lines = src.map((raw, i) => { const ch = raw.startsWith('+'); const t = ch ? ' ' + raw.slice(1) : raw; return { n: i + 1, mark: ch ? '±' : '', t, style: "display:flex;gap:8px;padding:0 12px;font-family:'IBM Plex Mono',monospace;font-size:13px;line-height:20px;" + (ch ? 'background:var(--wb);color:var(--ink)' : 'color:var(--ink)') }; });
+const seg = (on) => 'height:32px;padding:0 12px;border:none;font:inherit;font-size:13px;cursor:pointer;' + (on ? 'background:var(--soft);color:var(--brand);font-weight:600' : 'background:var(--raised);color:var(--muted)');
+const edit = this.state.edit;
+return {
+root: vars + ";font-family:'IBM Plex Sans',system-ui,sans-serif;background:var(--surface);color:var(--ink);min-height:100vh;display:block",
+lines, jsonText: src.map((l) => l.startsWith('+') ? ' ' + l.slice(1) : l).join('\n'),
+editing: edit, viewing: !edit, aiPending: !this.state.applied, aiDone: this.state.applied, aiApply: () => this.setState({ applied: true }), aiUndo: () => this.setState({ applied: false }),
+editLabel: edit ? 'Check and save to draft' : 'Edit JSON',
+toggleEdit: () => this.setState({ edit: !edit }),
+typeTab: seg(this.state.view === 'type'), effTab: seg(this.state.view !== 'type'),
+showType: () => this.setState({ view: 'type' }), showEff: () => this.setState({ view: 'eff' }),
+viewNote: this.state.view === 'type' ? 'Shared by every SAP connection. Edit here.' : 'Read-only: the ERP type, plus this connection\'s changes and its subsidiaries. Lines marked ± differ from the ERP type.',
+themeLabel: dark ? 'Light theme' : 'Dark theme', toggleTheme: () => this.setState({ dark: !dark })
+};
+}
+}
+
+</script>
+
+
+</body></html>

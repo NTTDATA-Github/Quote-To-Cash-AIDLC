@@ -1,0 +1,31 @@
+.group {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--lines);
+  border-radius: 8px;
+}
+
+.option {
+  height: 32px;
+  padding: 0 12px;
+  border: none;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.option + .option {
+  border-left: 1px solid var(--lines);
+}
+
+.option[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.small .option {
+  height: 28px;
+  padding: 0 10px;
+}

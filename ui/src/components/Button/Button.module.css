@@ -1,0 +1,54 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:disabled,
+.button[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.secondary {
+  border: 1px solid var(--lines);
+  background: var(--raised);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.secondary:hover:not(:disabled) {
+  background: var(--sunken);
+}
+
+.primary {
+  padding: 0 14px;
+  border: none;
+  background: var(--brand);
+  color: var(--onb);
+  font-weight: 600;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--brandh);
+}
+
+.danger {
+  border: 1px solid var(--df);
+  background: var(--raised);
+  color: var(--df);
+  font-weight: 500;
+}
+
+.small {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 13px;
+}

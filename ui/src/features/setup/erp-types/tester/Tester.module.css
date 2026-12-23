@@ -1,0 +1,412 @@
+.mono {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 13px;
+}
+
+.lab {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.caption {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raised);
+}
+
+.picker {
+  min-width: 240px;
+}
+
+.mode {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.modeNote {
+  flex: 1 1 240px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 250px) minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+@media (width <= 1200px) {
+  .layout {
+    grid-template-columns: minmax(200px, 250px) minmax(0, 1fr);
+  }
+
+  .answer {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (width <= 760px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Journey */
+.journey {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.journey > h2 {
+  margin: 4px 0 0 10px;
+}
+
+.operations {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.operation {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 10px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.operation[aria-current="true"] {
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--brand);
+}
+
+.method {
+  flex: none;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--sunken);
+  color: var(--ink);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.methodPost {
+  background: var(--wb);
+  color: var(--wf);
+}
+
+.operationText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.operationName {
+  font-weight: 500;
+}
+
+.operationWhen {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Request */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raised);
+}
+
+.urlRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.url {
+  display: flex;
+  flex: 1 1 400px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--lines);
+  border-radius: 10px;
+}
+
+.urlText {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 1.9;
+  word-break: break-all;
+}
+
+.fromConnection,
+.fromSetup,
+.fromOrder,
+.fromSecret {
+  padding: 1px 3px;
+  border-radius: 4px;
+}
+
+.fromConnection {
+  background: var(--pb);
+  color: var(--pf);
+}
+
+.fromSetup {
+  background: var(--sunken);
+  color: var(--ink);
+}
+
+.fromOrder {
+  background: var(--sb);
+  color: var(--sf);
+}
+
+.fromSecret {
+  background: var(--line);
+  color: var(--ink);
+}
+
+.run {
+  height: auto;
+  min-height: 44px;
+  padding: 0 22px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+  list-style: none;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.swatchConnection {
+  background: var(--pf);
+}
+
+.swatchSetup {
+  background: var(--ink);
+}
+
+.swatchOrder {
+  background: var(--sf);
+}
+
+.swatchSecret {
+  background: var(--lines);
+}
+
+.signIn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.clock {
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.comesFrom {
+  color: var(--muted);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.copyStatus {
+  color: var(--sf);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.headers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Answer */
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.answerHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.values {
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  list-style: none;
+}
+
+.value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+}
+
+.value + .value {
+  border-top: 1px solid var(--line);
+}
+
+.valueKey {
+  color: var(--muted);
+}
+
+.valueText {
+  font-weight: 500;
+}
+
+.usedFor {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--brand);
+  font-size: 11px;
+}
+
+.notUsed {
+  border: 1px dashed var(--brand);
+  background: var(--raised);
+}
+
+.linkButton {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--brand);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.empty {
+  padding: 22px;
+  border: 1px dashed var(--lines);
+  border-radius: 10px;
+  color: var(--muted);
+  line-height: 1.5;
+  text-align: center;
+}
+
+.understood {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid var(--sf);
+  border-radius: 14px;
+  background: var(--sb);
+  color: var(--sf);
+}
+
+.understoodList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.understoodList > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.understoodList dd {
+  margin: 0;
+  font-weight: 500;
+}
+
+.understoodActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.successButton {
+  border-color: var(--sf);
+}
+
+.savedNote {
+  font-weight: 600;
+}

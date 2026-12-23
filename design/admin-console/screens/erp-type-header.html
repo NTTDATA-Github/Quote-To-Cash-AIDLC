@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>ERP type header and tabs</title>
+<script src="3f4eedb6-477b-45ba-978b-b36dd4be17a7"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div style="font-family: 'IBM Plex Sans', system-ui, sans-serif; color: var(--ink, #141821); display: flex; flex-direction: column; gap: 10px">
+<a href="ConsoleErpTypes.dc.html" style="align-self: flex-start; font-size: 14px; color: var(--brand, #0d6e63); text-decoration: none; font-weight: 600">← All ERP types</a>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<h1 style="margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.01em">SAP S/4HANA</h1>
+<span style="font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 4px; color: var(--sf, #157a4a); background: var(--sb, #e1f5e9)">✓ v1 live</span>
+<span style="font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 4px; color: var(--pf, #1d5fc4); background: var(--pb, #e4edfc)">◐ Draft v2 waiting for approval</span>
+</div>
+<label style="display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted, #5c6270)">You're editing
+<sc-raw-select aria-label="Version" style="height: 32px; border: 1px solid var(--lines, #c3c9d3); border-radius: 8px; background: var(--raised, #ffffff); color: var(--ink, #141821); font: inherit; font-size: 14px; padding: 0 8px"><option>Draft v2</option><option>v1 (live, read-only)</option></sc-raw-select></label>
+</div>
+<nav aria-label="SAP S/4HANA sections" style="display: flex; gap: 22px; border-bottom: 1px solid var(--line, #e1e4ea); flex-wrap: wrap">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="6"><a href="{{t.href}}" style="{{t.style}}">{{t.label}}</a></sc-for>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;active&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;overview&quot;,&quot;mapping&quot;,&quot;status&quot;,&quot;errors&quot;,&quot;tester&quot;,&quot;json&quot;],&quot;default&quot;:&quot;overview&quot;},&quot;$preview&quot;:{&quot;width&quot;:1392,&quot;height&quot;:130}}">
+class Component extends DCLogic {
+renderVals() {
+const a = this.props.active ?? 'overview';
+const tabs = [['overview', 'Overview', 'ConsoleTypeOverview.dc.html'], ['mapping', 'Field mapping', 'ConsoleMapping.dc.html'], ['status', 'Status rules', 'ConsoleStatus.dc.html'], ['errors', 'Errors and retries', 'ConsoleErrors.dc.html'], ['tester', 'Request tester', 'ConsoleTester.dc.html'], ['json', 'JSON (advanced)', 'ConsoleJson.dc.html']].map((x) => ({
+label: x[1], href: x[2],
+style: 'display:inline-flex;align-items:center;height:40px;font-size:14px;text-decoration:none;margin-bottom:-1px;border-bottom:2px solid ' + (x[0] === a ? 'var(--brand,#0d6e63);color:var(--ink,#141821);font-weight:600' : 'transparent;color:var(--muted,#5c6270)')
+}));
+return { tabs };
+}
+}
+</script>
+
+
+</body></html>

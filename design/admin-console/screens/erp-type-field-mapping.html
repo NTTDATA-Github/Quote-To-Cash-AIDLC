@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title></title>
+<script src="7a29efb8-ac92-4a45-b33f-e8368a35d832"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+:root{--surface:#f7f9fc;--raised:#fff;--sunken:#eef1f6;--line:#e1e4ea;--lines:#c3c9d3;--ink:#141821;--muted:#5c6270;--brand:#0d6e63;--brandh:#0a5a51;--soft:#e3f3f0;--onb:#fff;--acc:#4f46e5;--accs:#ebeafe;--nf:#4c5261;--nb:#eef0f4;--pf:#1d5fc4;--pb:#e4edfc;--sf:#157a4a;--sb:#e1f5e9;--wf:#8a5a00;--wb:#fdf0d2;--df:#c0291c;--db:#fde3df}
+body{margin:0;background:var(--surface)}
+a{color:var(--brand)}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px;white-space:nowrap}
+.btn{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--lines);background:var(--raised);color:var(--ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.btn1{height:32px;padding:0 14px;border-radius:8px;border:none;background:var(--brand);color:var(--onb);font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.pn{background:var(--raised);border:1px solid var(--line);border-radius:12px}
+.cap{font-size:12px;color:var(--muted)}
+.chip{font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--raised);color:var(--ink)}
+select{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 8px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);text-align:left;padding:8px 12px;background:var(--sunken);border-bottom:1px solid var(--line)}
+.t td{padding:8px 12px;font-size:14px;border-bottom:1px solid var(--line)}
+.t tbody tr:last-child td{border-bottom:none}
+.li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:8px;text-decoration:none;color:var(--ink);border:1px solid transparent}
+.lab{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+input{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 10px}
+
+</style>
+</helmet>
+<div style="{{root}}">
+<dc-import name="ConsoleTopBar" active="setup" tab="types" hint-size="100%,97px"></dc-import>
+<main style="padding: 24px; max-width: 1440px; margin: 0 auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+
+<dc-import name="ConsoleTypeNav" active="mapping" hint-size="100%,130px"></dc-import>
+<div style="display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap">
+<div role="tablist" aria-label="Direction" style="display: inline-flex; background: var(--sunken); border-radius: 12px; padding: 4px; gap: 4px">
+<button type="button" role="tab" sc-camel-on-click="{{toSend}}" style="{{sendTabStyle}}">What we put into SAP</button>
+<button type="button" role="tab" sc-camel-on-click="{{toRead}}" style="{{readTabStyle}}">What we read back from SAP</button>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px; align-items: flex-end"><div style="display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); flex-wrap: wrap">Editing
+<div role="group" aria-label="Scope" style="display: inline-flex; border: 1px solid var(--lines); border-radius: 8px; overflow: hidden"><button type="button" sc-camel-on-click="{{scopeAll}}" style="{{scopeAllStyle}}">SAP standard (template)</button><button type="button" sc-camel-on-click="{{scopeEu}}" style="{{scopeEuStyle}}">This connection: Northwind SAP, EU</button></div></div>
+<span class="cap">{{scopeNote}}</span></div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+
+<section style="flex: 1 1 460px; min-width: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 16px; overflow: hidden">
+
+<div style="padding: 14px 16px; display: flex; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--line); align-items: center">
+<input aria-label="Search fields" placeholder="e.g. SoldToParty, price" style="flex: 1 1 180px; height: 30px"><span style="font-size: 13px; color: var(--muted); margin-right: 4px">Show</span>
+<span style="font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--ink); color: var(--onb)">All</span>
+<span style="font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--sunken); color: var(--ink)">Calculated</span>
+<span style="font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--sunken); color: var(--ink)">Only Northwind SAP, EU</span>
+<span style="font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--wb); color: var(--wf)">Not filled yet · 1</span>
+</div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 20px minmax(0, 0.9fr); gap: 10px; padding: 10px 16px; font-size: 12px; font-weight: 500; color: var(--muted); background: var(--sunken)"><span>{{fromHead}} <span style="font-weight: 400; text-transform: none; letter-spacing: 0">· 9 of 46 fields</span></span><span></span><span>{{toHead}}</span></div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+<button type="button" sc-camel-on-click="{{r.pick}}" style="{{r.rowStyle}}">
+<span style="display: flex; flex-wrap: wrap; gap: 4px; min-width: 0">
+<sc-for list="{{r.from}}" as="f" hint-placeholder-count="1"><span class="mono" style="font-size: 12px; padding: 3px 7px; border-radius: 6px; background: var(--sunken); color: var(--ink)">{{f}}</span></sc-for>
+</span>
+<span style="color: var(--muted); text-align: center">→</span>
+<span style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+<span style="font-size: 14px; font-weight: 500">{{r.to}}</span>
+<span style="display: flex; gap: 4px; flex-wrap: wrap">
+<span style="{{r.howStyle}}">{{r.how}}</span>
+<sc-if value="{{r.custom}}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--wb); color: var(--wf)">SAP, EU only</span></sc-if>
+</span>
+</span>
+</button>
+</sc-for>
+</section>
+
+<section style="flex: 999 1 600px; min-width: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start">
+<div>
+<h1 style="margin: 0 0 4px; font-family: 'IBM Plex Sans', sans-serif; font-size: 24px; font-weight: 600">{{sel.to}}</h1>
+<div class="mono" style="font-size: 12px; color: var(--muted)">{{sel.tech}}</div>
+</div>
+<span style="font-size: 13px; color: var(--muted); background: var(--sunken); padding: 5px 10px; border-radius: 8px">{{sel.scope}}</span>
+</div>
+
+<div>
+<div class="lab">Made from</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<sc-for list="{{sel.sources}}" as="s" hint-placeholder-count="2">
+<span style="display: inline-flex; flex-direction: column; gap: 2px; border: 1px solid var(--brand); background: var(--soft); border-radius: 10px; padding: 8px 12px">
+<span class="mono" style="font-size: 13px; color: var(--brand); font-weight: 500">{{s.name}}</span>
+<span style="font-size: 12px; color: var(--brand)">{{s.sample}}</span>
+</span>
+</sc-for>
+
+</div>
+</div>
+
+<div>
+<div class="lab">How</div>
+<div style="display: flex; gap: 6px; flex-wrap: wrap">
+<sc-for list="{{recipes}}" as="h" hint-placeholder-count="5"><span style="{{h.style}}">{{h.name}}</span></sc-for>
+</div>
+</div>
+
+<div style="background: var(--sunken); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 15px; line-height: 2">
+<sc-for list="{{sel.formula}}" as="k" hint-placeholder-count="5"><span style="{{k.style}}">{{k.text}}</span></sc-for>
+</div>
+<div style="display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px">
+<span style="color: var(--muted)">Reads like a sentence. <a href="ConsoleJson.dc.html">See it in the JSON</a></span>
+<a href="ConsoleJson.dc.html" class="mono" style="color: var(--brand)">{{sel.code}}</a>
+</div>
+</div>
+
+<div style="display: flex; gap: 12px; align-items: center; background: var(--sb); border: 1px solid var(--sf); border-radius: 12px; padding: 12px 14px; flex-wrap: wrap">
+<span style="font-size: 13px; color: var(--sf); font-weight: 500">With sample order CDW-PO-10422</span>
+<span style="font-size: 15px; color: var(--sf)">{{sel.result}}</span>
+</div>
+
+<sc-if value="{{hasEdges}}" hint-placeholder-val="{{ true }}">
+<div>
+<div class="lab">If a value is missing or unexpected</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{sel.edges}}" as="e" hint-placeholder-count="2">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px">
+<span style="font-size: 14px">{{e.q}}</span>
+<sc-raw-select aria-label="{{e.q}}" style="height: 34px; border: 1px solid var(--lines); border-radius: 8px; padding: 0 8px; font: inherit; font-size: 13px; background: var(--raised)"><option>{{e.a}}</option><option>Leave it empty</option><option>Hold the order and tell me</option></sc-raw-select>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+<div>
+<div class="lab">Test it</div>
+<div style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 12px">
+<sc-for list="{{sel.inputs}}" as="i" hint-placeholder-count="2">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted)"><span class="mono">{{i.name}}</span><input value="{{i.value}}" sc-camel-on-change="{{i.set}}" style="height: 38px; width: {{i.w}}; border: 1px solid var(--lines); border-radius: 8px; padding: 0 10px; font: inherit; font-size: 14px"></label>
+</sc-for>
+<span style="font-size: 18px; color: var(--muted); padding-bottom: 8px">=</span>
+<span class="mono" style="height: 38px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 8px; background: var(--soft); color: var(--brand); font-size: 14px; font-weight: 500">{{liveOut}}</span>
+</div>
+<sc-raw-table class="t">
+<sc-raw-thead><sc-raw-tr><sc-raw-th scope="col" style="width: 50%">Saved example</sc-raw-th><sc-raw-th scope="col" style="width: 35%">Should give</sc-raw-th><sc-raw-th scope="col" style="width: 15%">Now</sc-raw-th></sc-raw-tr></sc-raw-thead>
+<sc-raw-tbody>
+<sc-raw-tr><sc-raw-td class="mono">{{ex1in}}</sc-raw-td><sc-raw-td class="mono">{{ex1out}}</sc-raw-td><sc-raw-td style="color: var(--sf)">✓ Pass</sc-raw-td></sc-raw-tr>
+<sc-raw-tr><sc-raw-td class="mono">{{ex2in}}</sc-raw-td><sc-raw-td class="mono">{{ex2out}}</sc-raw-td><sc-raw-td style="color: var(--sf)">✓ Pass</sc-raw-td></sc-raw-tr>
+</sc-raw-tbody>
+</sc-raw-table>
+<div style="font-size: 13px; color: var(--muted); margin-top: 8px">Saved examples run again on every change, so nobody breaks this by accident.</div>
+</div>
+
+<label style="display: flex; flex-direction: column; gap: 8px; font-size: 13px; font-weight: 500; color: var(--sf)">Or describe the change in your words
+<span style="display: flex; gap: 8px; flex-wrap: wrap">
+<input placeholder="{{sel.ask}}" style="flex: 1 1 300px; height: 42px; border: 1px solid var(--sf); border-radius: 10px; padding: 0 12px; font: inherit; font-size: 14px; font-weight: 400; background: var(--sb)">
+<button type="button" class="btn" style="height: 42px; border-color: var(--sf); color: var(--sf)">Draft it</button>
+</span></label>
+</section>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;theme&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;Light&quot;, &quot;Dark&quot;], &quot;default&quot;: &quot;Light&quot;}, &quot;brand&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;Teal&quot;, &quot;Blue&quot;], &quot;default&quot;: &quot;Teal&quot;}, &quot;startTab&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;read&quot;, &quot;send&quot;], &quot;default&quot;: &quot;read&quot;}, &quot;$preview&quot;: {&quot;width&quot;: 1440, &quot;height&quot;: 1560}}">
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { scope: 'all', tab: null, selR: 'price', selS: 'po', net: '29500.00', qty: '25', po: 'CDW-PO-2025-EUROPE-0001234567' }; }
+renderVals() {
+const __TK = { surface: ['#f7f9fc', '#0d1017'], raised: ['#ffffff', '#1f2530'], sunken: ['#eef1f6', '#161b25'], line: ['#e1e4ea', '#262d3a'], lines: ['#c3c9d3', '#39414f'], ink: ['#141821', '#eef1f6'], muted: ['#5c6270', '#9aa3b2'], brand: ['#0d6e63', '#2fd4c4'], brandh: ['#0a5a51', '#58e0d3'], soft: ['#e3f3f0', '#113a37'], onb: ['#ffffff', '#06201e'], acc: ['#4f46e5', '#a5a0fb'], accs: ['#ebeafe', '#241f52'], nf: ['#4c5261', '#c3cad6'], nb: ['#eef0f4', '#262d3a'], pf: ['#1d5fc4', '#8fb7ff'], pb: ['#e4edfc', '#16294a'], sf: ['#157a4a', '#74d99f'], sb: ['#e1f5e9', '#0f2f20'], wf: ['#8a5a00', '#f0c164'], wb: ['#fdf0d2', '#352709'], df: ['#c0291c', '#f09a90'], db: ['#fde3df', '#38100c'] };
+const __BL = { brand: ['#2457c5', '#8fb3ff'], brandh: ['#1c47a3', '#b0c9ff'], soft: ['#e7eefc', '#16294a'], onb: ['#ffffff', '#0a1a3a'] };
+const __d = this.props.theme === 'Dark' ? 1 : 0, __b = this.props.brand === 'Blue';
+const __root = Object.keys(__TK).map((k) => '--' + k + ':' + ((__b && __BL[k]) ? __BL[k][__d] : __TK[k][__d])).join(';') + ";font-family:'IBM Plex Sans',system-ui,sans-serif;background:var(--surface);color:var(--ink);min-height:100vh;display:block";
+
+const tab = this.state.tab ?? (this.props.startTab ?? 'read');
+const F = (t) => ({ text: t, style: 'font-family:IBM Plex Mono,monospace;font-size:13px;padding:4px 9px;border-radius:8px;background:var(--soft);color:var(--brand);border:1px solid var(--brand)' });
+const W = (t) => ({ text: t, style: 'color:var(--ink)' });
+const N = (t) => ({ text: t, style: 'font-family:IBM Plex Mono,monospace;font-size:13px;padding:4px 9px;border-radius:8px;background:var(--wb);color:var(--wf)' });
+const read = [
+{ id: 'order', from: ['SalesOrder'], to: 'SAP order number', how: 'Copy', tech: 'erp_order_id', sources: [{ name: 'SalesOrder', sample: '1000123' }], formula: [W('Copy'), F('SalesOrder')], code: 'SalesOrder', result: '1000123' },
+{ id: 'status', from: ['4 status fields'], to: 'Order status', how: 'Rules', tech: 'status', sources: [{ name: 'OverallSDProcessStatus', sample: 'A' }, { name: 'OverallOrdReltdBillgStatus', sample: 'A' }, { name: 'OverallSDDocumentRejectionSts', sample: '' }, { name: 'TotalCreditCheckStatus', sample: 'A' }], formula: [W('Decided by'), N('4 rules'), W('on the status translation page')], code: 'status_rules', result: 'Confirmed (rule 4: SAP accepted the order)' },
+{ id: 'ship', from: ['DeliveryDocument'], to: 'Shipment number', how: 'Copy', tech: 'shipment.erp_shipment_id', sources: [{ name: 'DeliveryDocument', sample: '80000456' }], formula: [W('Copy'), F('DeliveryDocument')], code: 'DeliveryDocument', result: '80000456' },
+{ id: 'sprod', from: ['Material'], to: 'Shipped product', how: 'Look up', tech: 'shipment.lines[].product_key', sources: [{ name: 'Material', sample: 'TG11-LAP14' }], formula: [W('Find'), F('Material'), W('in'), N('product codes'), W('and use our product')], code: 'lookup_reverse(Material, material_xref)', result: 'TG11-LAP14 becomes NW-LAP-14', edges: [{ q: 'SAP sends a material we have no match for', a: 'Hold the update and tell me' }] },
+{ id: 'sqty', from: ['ActualDeliveryQuantity'], to: 'Shipped quantity', how: 'Copy', tech: 'shipment.lines[].quantity', sources: [{ name: 'ActualDeliveryQuantity', sample: '20' }], formula: [W('Copy'), F('ActualDeliveryQuantity')], code: 'ActualDeliveryQuantity', result: '20' },
+{ id: 'price', from: ['NetAmount', 'RequestedQuantity', 'TransactionCurrency'], to: 'Unit price', how: 'Calculate', tech: 'lines[].unit_price', sources: [{ name: 'NetAmount', sample: '29500.00' }, { name: 'RequestedQuantity', sample: '25' }, { name: 'TransactionCurrency', sample: 'EUR' }], formula: [W('Divide'), F('NetAmount'), W('by'), F('RequestedQuantity'), W(', round to'), N('2 decimals'), W(', currency from'), F('TransactionCurrency')], code: 'round(NetAmount / RequestedQuantity, 2)', result: '29500.00 ÷ 25 = 1180.00 EUR', edges: [{ q: 'RequestedQuantity is 0', a: 'Leave it empty' }, { q: 'NetAmount is missing', a: 'Leave it empty' }, { q: 'Currency differs from the order', a: 'Hold the update and tell me' }], test: 'price', ask: 'Use the price before discount instead' },
+{ id: 'eta', from: ['ScheduleLine dates'], to: 'Expected delivery', how: 'Calculate', custom: true, tech: 'lines[].expected_date', sources: [{ name: 'to_ScheduleLine[].ConfirmedDeliveryDate', sample: '12 Mar, 19 Mar' }], formula: [W('The'), N('earliest'), W('of'), F('ConfirmedDeliveryDate'), W('across schedule lines')], code: 'min(to_ScheduleLine[].ConfirmedDeliveryDate)', result: '12 Mar 2025', edges: [{ q: 'No schedule line is confirmed yet', a: 'Leave it empty' }] },
+{ id: 'inv', from: ['BillingDocument'], to: 'Invoice number', how: 'Copy', tech: 'invoice.number', sources: [{ name: 'BillingDocument', sample: '90004561' }], formula: [W('Copy'), F('BillingDocument')], code: 'BillingDocument', result: '90004561' },
+{ id: 'track', from: ['Not chosen'], to: 'Tracking number', how: 'Not filled yet', tech: 'shipment.tracking_number', sources: [], formula: [W('Pick the SAP field that holds the tracking number, or describe it below.')], code: '', result: 'Resellers see no tracking number' }
+];
+const send = [
+{ id: 'type', from: ['Ship-to country', 'Connection setting'], to: 'SalesOrderType', how: 'By condition', tech: 'settings.order_type', sources: [{ name: 'ship_to.country', sample: 'NL' }, { name: 'settings.order_type', sample: 'OR' }], formula: [W('When'), F('ship_to.country'), W('is any of'), N('NO, SE, DK'), W('use'), N('ZNO'), W('. Otherwise use'), F('settings.order_type')], code: 'when(ship_to.country in [NO,SE,DK]) "ZNO" else settings.order_type', result: 'OR (ship-to is NL, so the connection setting is used)', edges: [{ q: 'Ship-to country is missing', a: 'Use the connection setting' }], ask: 'Also use ZNO for Finland' },
+{ id: 'sold', from: ["Reseller's customer number"], to: 'SoldToParty', how: 'Copy', tech: 'erp_customer_id', sources: [{ name: 'erp_customer_id', sample: '10100007' }], formula: [W('Copy'), F('erp_customer_id')], code: 'erp_customer_id', result: '10100007' },
+{ id: 'po', from: ["Reseller's PO number"], to: 'PurchaseOrderByCustomer', how: 'Calculate', custom: true, tech: 'client_reference', sources: [{ name: 'client_reference', sample: 'CDW-PO-10422' }], formula: [W('Keep the'), N('last 20'), W('characters of'), F('client_reference')], code: '$substring(client_reference, -20)', result: 'CDW-PO-10422 (short enough, unchanged)', edges: [{ q: 'The PO number is empty', a: 'Hold the order and tell me' }], test: 'po', ask: 'Keep the start instead of the end' },
+{ id: 'date', from: ['Today'], to: 'CustomerPurchaseOrderDate', how: 'Format', tech: 'today', sources: [{ name: 'today', sample: '4 Mar 2025' }], formula: [W('Today\'s date, written as an'), N('SAP date')], code: 'format(today, SAP_DATE)', result: '/Date(1741046400000)/' },
+{ id: 'item', from: ['Line number'], to: 'SalesOrderItem', how: 'Calculate', tech: 'lines[].line_id', sources: [{ name: 'line_id', sample: '1, 2' }], formula: [W('Multiply'), F('line_id'), W('by'), N('10')], code: 'line_id * 10', result: '10, 20' },
+{ id: 'mat', from: ['Product'], to: 'Material', how: 'Look up', tech: 'lines[].product_key', sources: [{ name: 'product_key', sample: 'NW-LAP-14' }], formula: [W('Find'), F('product_key'), W('in'), N('product codes')], code: 'lookup(product_key, material_xref)', result: 'NW-LAP-14 becomes TG11-LAP14', edges: [{ q: 'The product has no SAP code', a: 'Hold the order and tell me' }] },
+{ id: 'qty', from: ['Quantity'], to: 'RequestedQuantity', how: 'Copy', tech: 'lines[].quantity', sources: [{ name: 'quantity', sample: '25' }], formula: [W('Copy'), F('quantity'), W('as text')], code: 'text(quantity)', result: '25' },
+{ id: 'uom', from: ['Unit'], to: 'RequestedQuantityUnit', how: 'Translate', tech: 'lines[].unit_of_measure', sources: [{ name: 'unit_of_measure', sample: 'Unit' }], formula: [W('Translate'), F('unit_of_measure'), W(':'), N('Unit → PC'), N('Box → BOX')], code: 'value_map', result: 'PC', edges: [{ q: 'A unit that isn\'t in the list', a: 'Hold the order and tell me' }] },
+{ id: 'end', from: ['End customer'], to: 'YY1_EndCustomer_SDH', how: 'Copy', custom: true, tech: 'parties.end_customer_name', sources: [{ name: 'end_customer_name', sample: 'Lakeside Medical Group' }], formula: [W('Copy'), F('end_customer_name'), W(', at most'), N('40 characters')], code: 'parties.end_customer_name', result: 'Lakeside Medical Group' }
+];
+const list = tab === 'read' ? read : send;
+const selId = tab === 'read' ? this.state.selR : this.state.selS;
+const sel = list.find((r) => r.id === selId) || list[0];
+const howColor = { 'Copy': 'var(--sunken);color:var(--ink)', 'Look up': 'var(--sunken);color:var(--ink)', 'Calculate': 'var(--soft);color:var(--brand)', 'Rules': 'var(--soft);color:var(--brand)', 'Translate': 'var(--sunken);color:var(--ink)', 'Fixed': 'var(--sunken);color:var(--ink)', 'Format': 'var(--sunken);color:var(--ink)', 'By condition': 'var(--soft);color:var(--brand)', 'Not filled yet': 'var(--wb);color:var(--wf)' };
+const rows = list.map((r) => ({
+from: r.from, to: r.to, how: r.how, custom: !!r.custom,
+howStyle: 'font-size:11px;padding:2px 7px;border-radius:999px;background:' + howColor[r.how],
+pick: () => this.setState(tab === 'read' ? { selR: r.id } : { selS: r.id }),
+rowStyle: 'width:100%;display:grid;grid-template-columns:minmax(0,1fr) 20px minmax(0,0.9fr);gap:10px;align-items:center;padding:12px 16px;border:none;border-top:1px solid var(--line);font:inherit;color:var(--ink);text-align:left;cursor:pointer;background:' + (r.id === sel.id ? 'var(--soft);box-shadow:inset 3px 0 0 var(--brand)' : 'var(--raised)')
+}));
+const recipes = ['Copy', 'Look up', 'Translate', 'Calculate', 'By condition', 'Fixed value', 'Rules'].map((n) => ({ name: n, style: 'font-size:13px;padding:6px 12px;border-radius:999px;' + ((n === sel.how || (n === 'Fixed value' && sel.how === 'Fixed')) ? 'background:var(--ink);color:var(--onb)' : 'background:var(--sunken);color:var(--ink)') }));
+let inputs, liveOut, ex1in, ex1out, ex2in, ex2out;
+if (sel.test === 'po' ) {
+const v = this.state.po || '';
+inputs = [{ name: 'client_reference', value: v, w: '320px', set: (e) => this.setState({ po: e.target.value }) }];
+liveOut = v.length > 20 ? v.slice(-20) : v;
+ex1in = 'CDW-PO-10422'; ex1out = 'CDW-PO-10422'; ex2in = 'CDW-PO-2025-EUROPE-0001234567'; ex2out = '25-EUROPE-0001234567';
+} else {
+const n = parseFloat(this.state.net), q = parseFloat(this.state.qty);
+inputs = [{ name: 'NetAmount', value: this.state.net, w: '140px', set: (e) => this.setState({ net: e.target.value }) }, { name: 'RequestedQuantity', value: this.state.qty, w: '140px', set: (e) => this.setState({ qty: e.target.value }) }];
+liveOut = (!isFinite(n) || !isFinite(q) || q === 0) ? 'empty (see What if…)' : (Math.round((n / q) * 100) / 100).toFixed(2) + ' EUR';
+ex1in = 'NetAmount 29500.00, qty 25'; ex1out = '1180.00 EUR'; ex2in = 'NetAmount 100.00, qty 3'; ex2out = '33.33 EUR';
+}
+const on = 'height:38px;padding:0 16px;border-radius:9px;border:none;font:inherit;font-size:14px;font-weight:500;cursor:pointer;';
+const __sg = (on) => 'height:32px;padding:0 12px;border:none;font:inherit;font-size:13px;cursor:pointer;' + (on ? 'background:var(--soft);color:var(--brand);font-weight:600' : 'background:var(--raised);color:var(--muted)');
+return { root: __root, scopeAll: () => this.setState({ scope: 'all' }), scopeEu: () => this.setState({ scope: 'eu' }), scopeAllStyle: __sg(this.state.scope !== 'eu'), scopeEuStyle: __sg(this.state.scope === 'eu'),
+scopeNote: this.state.scope === 'eu' ? 'Saved for this connection only. Fields you do not change keep following the SAP standard and its updates. Fields marked EU only already differ.' : 'Saved to the SAP standard. Connections that follow the standard get it; connections that changed this field keep their own.',
+rows, recipes, liveOut, inputs, ex1in, ex1out, ex2in, ex2out,
+sel: Object.assign({ edges: [], ask: 'Describe how this field should be filled', scope: 'All SAP connections' }, sel, sel.custom ? { scope: 'Only Northwind SAP, EU · its own change' } : {}),
+hasEdges: !!(sel.edges && sel.edges.length),
+fromHead: tab === 'read' ? 'From SAP' : 'From the order',
+toHead: tab === 'read' ? 'Fills our field' : 'Fills SAP field',
+sendTabStyle: on + (tab === 'send' ? 'background:var(--raised);color:var(--ink)' : 'background:transparent;color:var(--muted)'),
+readTabStyle: on + (tab === 'read' ? 'background:var(--raised);color:var(--ink)' : 'background:transparent;color:var(--muted)'),
+toSend: () => this.setState({ tab: 'send' }), toRead: () => this.setState({ tab: 'read' })
+};
+}
+}
+</script>
+
+
+</body></html>

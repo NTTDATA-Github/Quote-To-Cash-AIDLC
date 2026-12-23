@@ -1,0 +1,83 @@
+/*
+ * Design tokens, copied from the Admin console export (design/admin-console).
+ * Components use these variables only; no hex values elsewhere.
+ *
+ * surface/raised/sunken: page, card and inset backgrounds
+ * line/lines: hairline and control borders
+ * ink/muted: text
+ * brand/brandh/soft/onb: brand colour, hover, tint, text on brand
+ * acc/accs: assistant accent and its tint
+ * badge roles (foreground/background): n neutral, p progress, s success, w warning, d danger
+ */
+:root,
+[data-theme="light"] {
+  --surface: #f7f9fc;
+  --raised: #fff;
+  --sunken: #eef1f6;
+  --line: #e1e4ea;
+  --lines: #c3c9d3;
+  --ink: #141821;
+  --muted: #5c6270;
+  --brand: #0d6e63;
+  --brandh: #0a5a51;
+  --soft: #e3f3f0;
+  --onb: #fff;
+  --acc: #4f46e5;
+  --accs: #ebeafe;
+  --nf: #4c5261;
+  --nb: #eef0f4;
+  --pf: #1d5fc4;
+  --pb: #e4edfc;
+  --sf: #157a4a;
+  --sb: #e1f5e9;
+  --wf: #8a5a00;
+  --wb: #fdf0d2;
+  --df: #c0291c;
+  --db: #fde3df;
+  --logo: linear-gradient(135deg, #0d6e63 0%, #0ea5a0 55%, #22b8cf 100%);
+
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --surface: #0d1017;
+  --raised: #1f2530;
+  --sunken: #161b25;
+  --line: #262d3a;
+  --lines: #39414f;
+  --ink: #eef1f6;
+  --muted: #9aa3b2;
+  --brand: #2fd4c4;
+  --brandh: #58e0d3;
+  --soft: #113a37;
+  --onb: #06201e;
+  --acc: #a5a0fb;
+  --accs: #241f52;
+  --nf: #c3cad6;
+  --nb: #262d3a;
+  --pf: #8fb7ff;
+  --pb: #16294a;
+  --sf: #74d99f;
+  --sb: #0f2f20;
+  --wf: #f0c164;
+  --wb: #352709;
+  --df: #f09a90;
+  --db: #38100c;
+
+  color-scheme: dark;
+}
+
+[data-brand="blue"][data-theme="light"],
+[data-brand="blue"]:not([data-theme]) {
+  --brand: #2457c5;
+  --brandh: #1c47a3;
+  --soft: #e7eefc;
+  --onb: #fff;
+}
+
+[data-brand="blue"][data-theme="dark"] {
+  --brand: #8fb3ff;
+  --brandh: #b0c9ff;
+  --soft: #16294a;
+  --onb: #0a1a3a;
+}

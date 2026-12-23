@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title></title>
+<script src="f4e42e01-e641-4759-a8d5-d80335de7267"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+:root{--surface:#f7f9fc;--raised:#fff;--sunken:#eef1f6;--line:#e1e4ea;--lines:#c3c9d3;--ink:#141821;--muted:#5c6270;--brand:#0d6e63;--brandh:#0a5a51;--soft:#e3f3f0;--onb:#fff;--acc:#4f46e5;--accs:#ebeafe;--nf:#4c5261;--nb:#eef0f4;--pf:#1d5fc4;--pb:#e4edfc;--sf:#157a4a;--sb:#e1f5e9;--wf:#8a5a00;--wb:#fdf0d2;--df:#c0291c;--db:#fde3df}
+body{margin:0;background:var(--surface)}
+a{color:var(--brand)}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px;white-space:nowrap}
+.btn{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--lines);background:var(--raised);color:var(--ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.btn1{height:32px;padding:0 14px;border-radius:8px;border:none;background:var(--brand);color:var(--onb);font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.pn{background:var(--raised);border:1px solid var(--line);border-radius:12px}
+.cap{font-size:12px;color:var(--muted)}
+.chip{font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--raised);color:var(--ink)}
+select{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 8px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);text-align:left;padding:8px 12px;background:var(--sunken);border-bottom:1px solid var(--line)}
+.t td{padding:8px 12px;font-size:14px;border-bottom:1px solid var(--line)}
+.t tbody tr:last-child td{border-bottom:none}
+.li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:8px;text-decoration:none;color:var(--ink);border:1px solid transparent}
+.lab{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+input{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 10px}
+
+</style>
+</helmet>
+<div style="{{root}}">
+<dc-import name="ConsoleTopBar" active="setup" tab="types" hint-size="100%,97px"></dc-import>
+<main style="padding: 24px; max-width: 1440px; margin: 0 auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap"><a href="ConsoleErpTypes.dc.html" style="font-size: 14px; font-weight: 600; color: var(--brand); text-decoration: none">← All ERP types</a><span style="display: flex; gap: 8px; align-items: center"><button type="button" class="btn" style="color: var(--df); border-color: var(--df)">Discard draft</button></span></div>
+<div style="display: flex; flex-direction: column; gap: 28px">
+
+<div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap">
+<div>
+<div style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--sf); background: var(--sb); padding: 4px 10px; border-radius: 999px; margin-bottom: 12px">Drafted by the assistant</div>
+<h1 style="margin: 0 0 6px; font-family: 'IBM Plex Sans', sans-serif; font-size: 32px; font-weight: 600; letter-spacing: -0.01em">Microsoft Dynamics 365</h1>
+<p style="margin: 0; font-size: 16px; color: var(--muted); max-width: 640px">The assistant read the documents below and worked out how to send orders to this ERP. Check the highlighted points, then use it for your connections.</p>
+</div>
+<div style="display: flex; gap: 10px; flex-wrap: wrap">
+<button type="button" class="btn" style="border: 1px solid var(--lines); background: var(--raised); color: var(--ink)">Try a test order</button>
+<button type="button" class="btn" style="border: none; background: var(--brand); color: var(--onb)">Approve and use it</button>
+</div>
+</div>
+
+<ol aria-label="Progress" style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px">
+<li style="display: flex; gap: 10px; align-items: center; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px"><span style="width: 26px; height: 26px; border-radius: 50%; background: var(--sb); color: var(--sf); display: inline-flex; align-items: center; justify-content: center; font-size: 13px">✓</span><span style="font-size: 14px">Share the documents</span></li>
+<li style="display: flex; gap: 10px; align-items: center; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px"><span style="width: 26px; height: 26px; border-radius: 50%; background: var(--sb); color: var(--sf); display: inline-flex; align-items: center; justify-content: center; font-size: 13px">✓</span><span style="font-size: 14px">Assistant drafts the setup</span></li>
+<li style="display: flex; gap: 10px; align-items: center; background: var(--raised); border: 2px solid var(--brand); border-radius: 12px; padding: 13px 15px"><span style="width: 26px; height: 26px; border-radius: 50%; background: var(--brand); color: var(--onb); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600">3</span><span style="font-size: 14px; font-weight: 500">You check it</span></li>
+<li style="display: flex; gap: 10px; align-items: center; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px"><span style="width: 26px; height: 26px; border-radius: 50%; background: var(--sunken); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600">4</span><span style="font-size: 14px">Ready to connect</span></li>
+</ol>
+
+<div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+
+<section style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600">What the assistant worked out</h2>
+<span style="font-size: 14px; font-weight: 500; color: {{leftColor}}">{{leftText}}</span>
+</div>
+<sc-for list="{{items}}" as="it" hint-placeholder-count="6">
+<div style="{{it.cardStyle}}">
+<div style="display: flex; gap: 14px; align-items: flex-start">
+<span style="{{it.badgeStyle}}">{{it.badge}}</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<div style="font-size: 16px; font-weight: 600">{{it.title}}</div>
+<div style="font-size: 14px; color: var(--muted); line-height: 1.5">{{it.summary}}</div>
+<sc-if value="{{it.needsCheck}}" hint-placeholder-val="{{ false }}">
+<div style="margin-top: 10px; background: var(--wb); border: 1px solid var(--wf); border-radius: 10px; padding: 12px 14px; font-size: 14px; color: var(--wf); line-height: 1.5">{{it.question}}</div>
+<div style="display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap">
+<button type="button" class="btn" sc-camel-on-click="{{it.approve}}" style="border: 1px solid var(--sf); background: var(--raised); color: var(--sf)">Looks right</button>
+<button type="button" class="btn" style="border: 1px solid var(--lines); background: var(--raised); color: var(--ink)">Change it</button>
+<button type="button" class="btn" style="border: none; background: transparent; color: var(--brand)">See where this came from</button>
+</div>
+</sc-if>
+</div>
+</div>
+</div>
+</sc-for>
+</section>
+
+<aside style="flex: 1 1 280px; max-width: 340px; display: flex; flex-direction: column; gap: 14px">
+<div style="background: var(--raised); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<div style="font-size: 14px; font-weight: 600">What the assistant read</div>
+<div style="display: flex; gap: 10px; align-items: center; font-size: 14px"><span style="width: 32px; height: 32px; border-radius: 8px; background: var(--soft); color: var(--brand); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600">PDF</span>Sales order API guide</div>
+<div style="display: flex; gap: 10px; align-items: center; font-size: 14px"><span style="width: 32px; height: 32px; border-radius: 8px; background: var(--soft); color: var(--brand); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600">JSON</span>3 sample orders from their system</div>
+<div style="display: flex; gap: 10px; align-items: center; font-size: 14px; color: var(--muted)"><span style="width: 32px; height: 32px; border-radius: 8px; background: var(--sunken); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600">—</span>No test system connected</div>
+<button type="button" class="btn" style="border: 1px dashed var(--lines); background: var(--raised); color: var(--ink)">Add more documents</button>
+</div>
+<div style="background: var(--raised); border: 1px solid var(--line); border-radius: 14px; padding: 18px">
+<div style="font-size: 14px; font-weight: 600; margin-bottom: 8px">Each connection will need</div>
+<ul style="margin: 0; padding-left: 18px; font-size: 14px; color: var(--muted); line-height: 1.8">
+<li>Their system's web address</li>
+<li>An app login and its secret</li>
+<li>Company ID</li>
+<li>Warehouse location code</li>
+</ul>
+</div>
+<div style="background: var(--sunken); border: 1px solid var(--line); border-radius: 14px; padding: 18px; font-size: 13px; color: var(--muted); line-height: 1.55">
+The assistant never sees passwords or customer data. Nothing it drafts is used until you approve it.
+</div>
+</aside>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;theme&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;Light&quot;, &quot;Dark&quot;], &quot;default&quot;: &quot;Light&quot;}, &quot;brand&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;Teal&quot;, &quot;Blue&quot;], &quot;default&quot;: &quot;Teal&quot;}, &quot;$preview&quot;: {&quot;width&quot;: 1440, &quot;height&quot;: 1480}}">
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { ok: {} }; }
+renderVals() {
+const __TK = { surface: ['#f7f9fc', '#0d1017'], raised: ['#ffffff', '#1f2530'], sunken: ['#eef1f6', '#161b25'], line: ['#e1e4ea', '#262d3a'], lines: ['#c3c9d3', '#39414f'], ink: ['#141821', '#eef1f6'], muted: ['#5c6270', '#9aa3b2'], brand: ['#0d6e63', '#2fd4c4'], brandh: ['#0a5a51', '#58e0d3'], soft: ['#e3f3f0', '#113a37'], onb: ['#ffffff', '#06201e'], acc: ['#4f46e5', '#a5a0fb'], accs: ['#ebeafe', '#241f52'], nf: ['#4c5261', '#c3cad6'], nb: ['#eef0f4', '#262d3a'], pf: ['#1d5fc4', '#8fb7ff'], pb: ['#e4edfc', '#16294a'], sf: ['#157a4a', '#74d99f'], sb: ['#e1f5e9', '#0f2f20'], wf: ['#8a5a00', '#f0c164'], wb: ['#fdf0d2', '#352709'], df: ['#c0291c', '#f09a90'], db: ['#fde3df', '#38100c'] };
+const __BL = { brand: ['#2457c5', '#8fb3ff'], brandh: ['#1c47a3', '#b0c9ff'], soft: ['#e7eefc', '#16294a'], onb: ['#ffffff', '#0a1a3a'] };
+const __d = this.props.theme === 'Dark' ? 1 : 0, __b = this.props.brand === 'Blue';
+const __root = Object.keys(__TK).map((k) => '--' + k + ':' + ((__b && __BL[k]) ? __BL[k][__d] : __TK[k][__d])).join(';') + ";font-family:'IBM Plex Sans',system-ui,sans-serif;background:var(--surface);color:var(--ink);min-height:100vh;display:block";
+
+const base = [
+{ id: 'signin', title: 'How we sign in', summary: 'An app login using a token from Microsoft. You give us an app ID; the secret goes into a secure vault.', check: false },
+{ id: 'send', title: 'How we send an order', summary: 'We create a sales order. The reseller\'s customer number, their PO number and each product line go into the matching fields.', check: false },
+{ id: 'dupes', title: 'How we avoid sending an order twice', summary: 'Before sending, we look the order up by its reference.', check: true, question: 'The guide shows two reference fields: "External document no." and "Your reference". The assistant picked "External document no." because the sample orders use it. Is that the field your team uses for reseller PO numbers?' },
+{ id: 'updates', title: 'How we check for updates', summary: 'Every 30 minutes we read the order and its status until it is closed or cancelled.', check: false },
+{ id: 'status', title: 'How their statuses translate to ours', summary: 'Open → Confirmed, Shipped → Closed, Cancelled → Cancelled.', check: true, question: 'The guide also lists "Released" and "Pending prepayment". The assistant isn\'t sure what resellers should see for these. It suggests Confirmed for both.' },
+{ id: 'errors', title: 'When to try again', summary: 'Busy or unavailable errors are retried for up to 6 hours. Errors about wrong data stop and alert you.', check: true, question: 'No examples of error messages were in the documents. The assistant used Microsoft\'s standard error codes. Add a sample error if you have one.' }
+];
+const ok = this.state.ok;
+let left = 0;
+const items = base.map((b) => {
+const pending = b.check && !ok[b.id];
+if (pending) left++;
+return {
+title: b.title, summary: b.summary, question: b.question || '', needsCheck: pending,
+badge: pending ? 'Please check' : (b.check ? 'Checked' : 'Sure'),
+approve: () => this.setState({ ok: Object.assign({}, ok, { [b.id]: true }) }),
+cardStyle: 'background:var(--raised);border-radius:14px;padding:18px 20px;border:' + (pending ? '1px solid var(--wf)' : '1px solid var(--line)'),
+badgeStyle: 'flex:none;min-width:92px;text-align:center;font-size:12px;font-weight:500;padding:4px 10px;border-radius:999px;' + (pending ? 'background:var(--wb);color:var(--wf)' : 'background:var(--sb);color:var(--sf)')
+};
+});
+return { root: __root,
+items,
+leftText: left ? left + ' things to check' : 'All checked. Ready to approve',
+leftColor: left ? 'var(--wf)' : 'var(--sf)'
+};
+}
+}
+</script>
+
+
+</body></html>

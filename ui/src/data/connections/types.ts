@@ -1,0 +1,239 @@
+/*
+ * ERP connections: what the operator GraphQL API will return for connections and for the
+ * Connect wizard's draft. Dates are ISO 8601 strings; screens format them.
+ * A secret is never returned, only when it was saved, by whom and its last 4 characters.
+ */
+import type { ConnectionHealth, Id } from "@/data/types";
+
+export type Environment = "production" | "sandbox";
+
+export interface ConnectionSummary {
+  id: Id;
+  name: string;
+  typeId: Id;
+  typeName: string;
+  environment: Environment;
+  live: boolean;
+  health: ConnectionHealth;
+  subsidiaryCount: number;
+}
+
+// ---------- Checks ----------
+
+export type CheckKind = "sign_in" | "reachable" | "sending" | "reading";
+export type CheckOutcome = "passed" | "failed" | "not_run";
+
+export interface ConnectionCheck {
+  kind: CheckKind;
+  outcome: CheckOutcome;
+  /** When it last happened: token fetched, last order sent, last update read. */
+  at: string | null;
+  /** How long the ERP took to answer, for the reachability check. */
+  answerMs?: number;
+  /** Shown instead of the usual detail, for example why it failed. */
+  note?: string;
+}
+
+// ---------- The connection's own changes ----------
+
+export type ChangeKind = "field_mapping" | "status_rule" | "error_rule";
+
+export interface OwnChange {
+  id: Id;
+  kind: ChangeKind;
+  /** What the change does, in plain words. */
+  description: string;
+  state: "live" | "waiting_for_approval";
+  addedAt: string;
+  addedBy: string;
+}
+
+export interface ProposalCheck {
+  label: string;
+  passed: boolean;
+}
+
+/** The assistant's proposal for one connection. Nothing changes until it is added. */
+export interface ConnectionChangeProposal {
+  id: Id;
+  connectionId: Id;
+  connectionName: string;
+  typeShortName: string;
+  /** The ERP field the change sets, and its value. */
+  field: string;
+  value: string;
+  /** The added line of the setup, as JSON. */
+  diff: string;
+  checks: ProposalCheck[];
+}
+
+// ---------- Subsidiaries ----------
+
+/** Where a subsidiary's orders land in the ERP. */
+export type ErpCompany =
+  | { kind: "sap_sales_area"; salesOrg: string; channel: string; division: string }
+  | { kind: "netsuite_subsidiary"; subsidiaryId: string }
+  | { kind: "odoo_company"; companyId: string };
+
+export interface ConnectionSubsidiary {
+  id: Id;
+  name: string;
+  erpCompany: ErpCompany;
+}
+
+// ---------- Sign-in and limits ----------
+
+export type SignInMethod = "oauth_client_credentials" | "password";
+
+export interface SecretInfo {
+  savedAt: string;
+  savedBy: string;
+  /** True when the signed-in operator saved it. */
+  savedByYou: boolean;
+  last4: string;
+  expiresOn: string | null;
+}
+
+export interface SignIn {
+  method: SignInMethod;
+  loginUrl: string | null;
+  /** App ID or user name. */
+  appId: string;
+  secret: SecretInfo | null;
+}
+
+export interface RequestLimit {
+  maxConcurrent: number;
+  inUse: number;
+}
+
+export interface StatusPolling {
+  openOrders: number;
+  batchSize: number;
+  everyMinutes: number;
+  olderThanDays: number;
+  olderEveryHours: number;
+}
+
+export interface ConnectionDetail {
+  id: Id;
+  name: string;
+  typeId: Id;
+  typeName: string;
+  /** How operators refer to the ERP in sentences, for example "SAP". */
+  typeShortName: string;
+  /** The ERP type version this connection runs. */
+  typeVersion: number;
+  environment: Environment;
+  live: boolean;
+  paused: boolean;
+  health: ConnectionHealth;
+  /** When it went live; null if it hasn't. */
+  since: string | null;
+  address: string;
+  /** SAP only: the SAP client number. */
+  sapClient: string | null;
+  timeoutSeconds: number;
+  signIn: SignIn;
+  checks: ConnectionCheck[];
+  checksRunAt: string;
+  ownChanges: OwnChange[];
+  subsidiaries: ConnectionSubsidiary[];
+  requestLimit: RequestLimit;
+  polling: StatusPolling;
+}
+
+// ---------- Connect wizard ----------
+
+export interface MappingPreviewRow {
+  erpField: string;
+  filledWith: string;
+  source: "standard" | "changed";
+}
+
+/** An ERP type the wizard can connect to. */
+export interface WizardErpType {
+  id: Id;
+  name: string;
+  shortName: string;
+  standardFieldCount: number;
+  /** A few fields of a customised mapping, shown as an example. */
+  mappingPreview: MappingPreviewRow[];
+  /** A connection of the same type whose product codes can be copied. */
+  copySource: { connectionId: Id; label: string } | null;
+}
+
+export interface DraftProduct {
+  productId: Id;
+  /** Portal product name, for example 'Laptop 14" (TG11)'. */
+  name: string;
+  /** Portal product code, for example "TG11". */
+  code: string;
+  unit: string;
+  erpCode: string | null;
+}
+
+export interface DraftSignIn {
+  method: SignInMethod;
+  loginUrl: string;
+  appId: string;
+  /** Set once sign-in was tested and the secret saved. */
+  secret: SecretInfo | null;
+  secretExpiresOn: string | null;
+}
+
+/** A connection being set up. Saved after every step, so setup can resume. */
+export interface ConnectionDraft {
+  id: Id;
+  typeId: Id;
+  /** The furthest step the operator may open. */
+  reachedStep: number;
+  name: string;
+  address: string;
+  environment: Environment | null;
+  signIn: DraftSignIn;
+  subsidiaries: ConnectionSubsidiary[];
+  mapping: "standard" | "custom";
+  products: DraftProduct[];
+}
+
+export interface DraftPatch {
+  typeId?: Id;
+  name?: string;
+  address?: string;
+  environment?: Environment;
+  signIn?: Pick<DraftSignIn, "method" | "loginUrl" | "appId" | "secretExpiresOn">;
+  subsidiaries?: ConnectionSubsidiary[];
+  mapping?: "standard" | "custom";
+  products?: { productId: Id; erpCode: string | null }[];
+}
+
+export interface SignInInvite {
+  email: string;
+  expiresAt: string;
+}
+
+export interface ProductMatchResult {
+  draft: ConnectionDraft;
+  /** Products that got a code. */
+  matched: { productId: Id; erpCode: string }[];
+  /** Rows of the file that matched no portal product. */
+  skippedRows: number;
+}
+
+export type DryRunOutcome = "passed" | "warning" | "failed";
+
+export interface DryRunCheck {
+  label: string;
+  outcome: DryRunOutcome;
+  /** The wizard step that fixes it. */
+  fixStep?: number;
+}
+
+export interface DryRunResult {
+  checks: DryRunCheck[];
+  /** What the ERP will receive, in plain words. */
+  receives: { label: string; value: string; fromStep?: number }[];
+  /** The technical request, for those who want to see it. */
+  request: string;
+}

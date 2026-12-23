@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Conflicts</title>
+<script src="f412c9ac-aee7-4cb4-9a1e-d2a3ba2acaef"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+:root{--surface:#f7f9fc;--raised:#fff;--sunken:#eef1f6;--line:#e1e4ea;--lines:#c3c9d3;--ink:#141821;--muted:#5c6270;--brand:#0d6e63;--brandh:#0a5a51;--soft:#e3f3f0;--onb:#fff;--acc:#4f46e5;--accs:#ebeafe;--nf:#4c5261;--nb:#eef0f4;--pf:#1d5fc4;--pb:#e4edfc;--sf:#157a4a;--sb:#e1f5e9;--wf:#8a5a00;--wb:#fdf0d2;--df:#c0291c;--db:#fde3df}
+body{margin:0;background:var(--surface)}
+a{color:var(--brand)}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px;white-space:nowrap}
+.btn{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--lines);background:var(--raised);color:var(--ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.btn1{height:32px;padding:0 14px;border-radius:8px;border:none;background:var(--brand);color:var(--onb);font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.pn{background:var(--raised);border:1px solid var(--line);border-radius:12px}
+.cap{font-size:12px;color:var(--muted)}
+.chip{font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--raised);color:var(--ink)}
+select{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 8px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);text-align:left;padding:8px 12px;background:var(--sunken);border-bottom:1px solid var(--line)}
+.t td{padding:8px 12px;font-size:14px;border-bottom:1px solid var(--line)}
+.t tbody tr:last-child td{border-bottom:none}
+.li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:8px;text-decoration:none;color:var(--ink);border:1px solid transparent}
+.lab{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+input{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 10px}
+</style>
+</helmet>
+<div style="{{root}}">
+<dc-import name="ConsoleTopBar" active="conflicts" tab="subsidiaries" hint-size="100%,56px"></dc-import>
+<main style="padding: 24px; max-width: 1440px; margin: 0 auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap">
+<div><h1 style="margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.01em">Conflicts</h1><div style="font-size: 14px; color: var(--muted)">Orders the ERP refused or that need a decision. Repeated problems are grouped, so you fix each cause once.</div></div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap"></div>
+</div>
+<div role="alert" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; border: 1px solid var(--df); background: var(--db); color: var(--df); border-radius: 8px; padding: 10px 14px; font-size: 14px">
+<span style="font-weight: 600">✕ Northwind SAP, US production can't sign in.</span><span style="color: var(--ink)">7 orders are waiting, none lost. They aren't listed here because they need one fix, not 7 decisions.</span><a href="ConsoleConnections.dc.html" style="margin-left: auto; font-weight: 600; color: var(--df)">Fix sign-in</a></div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+<input aria-label="Search conflicts" placeholder="e.g. PO-48202, ANVIL, Summit" style="width: 260px">
+<sc-raw-select aria-label="Type"><option>All types</option><option>Rejected by ERP</option><option>Price differs</option><option>Not delivered</option></sc-raw-select>
+<label style="display: inline-flex; align-items: center; gap: 6px; height: 32px; border: 1px solid var(--lines); border-radius: 8px; padding: 0 10px; background: var(--raised); font-size: 14px"><span class="cap">Subsidiary</span><input aria-label="Subsidiary" placeholder="Any" style="border: none; height: 28px; padding: 0; width: 110px"></label>
+<sc-raw-select aria-label="Assigned"><option>Anyone</option><option>Me</option><option>Unassigned</option></sc-raw-select>
+<sc-raw-select aria-label="Status"><option>Open and in review</option><option>Resolved</option></sc-raw-select>
+<div role="tablist" aria-label="View" style="margin-left: auto; display: inline-flex; border: 1px solid var(--lines); border-radius: 8px; overflow: hidden">
+<button type="button" role="tab" style="height: 30px; padding: 0 12px; border: none; background: var(--soft); color: var(--brand); font: inherit; font-size: 13px; font-weight: 600">Grouped by cause</button>
+<button type="button" role="tab" style="height: 30px; padding: 0 12px; border: none; background: var(--raised); color: var(--muted); font: inherit; font-size: 13px">Every order</button>
+</div></div>
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+<section class="pn" style="flex: 999 1 560px; min-width: 0; overflow: hidden">
+<div style="display: flex; justify-content: space-between; gap: 10px; padding: 12px 16px; flex-wrap: wrap; align-items: center"><span style="font-size: 16px; font-weight: 600">5 causes · 135 orders</span><span class="cap">2 overdue · 9 unassigned · sorted by due time</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 70px 90px 110px 120px; gap: 12px; padding: 8px 16px; background: var(--sunken); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line)" class="lab"><span>Problem</span><span>Orders</span><span>Severity</span><span>Due</span><span>Owner</span></div>
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="5">
+<button type="button" sc-camel-on-click="{{g.pick}}" style="{{g.rowStyle}}">
+<span style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-size: 14px; font-weight: 600; display: flex; gap: 6px; align-items: center; flex-wrap: wrap">{{g.title}}<sc-if value="{{g.hasAi}}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; font-weight: 600; color: var(--acc); background: var(--accs); border-radius: 4px; padding: 1px 6px">AI hint</span></sc-if></span><span class="cap">{{g.where}}</span></span>
+<span class="mono">{{g.n}}</span>
+<span style="{{g.sevStyle}}">{{g.sev}}</span>
+<span style="{{g.dueStyle}}">{{g.due}}</span>
+<span style="font-size: 13px; color: var(--muted)">{{g.who}}</span>
+</button>
+</sc-for>
+<div style="padding: 0 12px 10px"><div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 4px 2px; border-top: 1px solid var(--line); margin-top: 6px; flex-wrap: wrap"><span class="cap">1–5 of 5 causes · 25 per page</span><span style="display: flex; gap: 4px; align-items: center"><button type="button" class="btn" aria-label="Previous page" style="height: 28px; width: 28px; padding: 0; justify-content: center">‹</button><button type="button" class="btn" aria-label="Next page" style="height: 28px; width: 28px; padding: 0; justify-content: center">›</button></span></div></div>
+</section>
+
+<aside class="pn" style="flex: 1 1 400px; max-width: 480px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; justify-content: space-between; gap: 10px; align-items: flex-start"><div><div class="cap">{{sel.n}} orders · {{sel.where}}</div><h2 style="margin: 2px 0 0; font-size: 18px; line-height: 26px; font-weight: 600">{{sel.title}}</h2></div><button type="button" class="btn">Assign to me</button></div>
+<div style="font-size: 14px; line-height: 20px">{{sel.plain}}</div>
+<div><div class="lab" style="margin-bottom: 6px">What the ERP said</div><div class="mono" style="background: var(--sunken); border-radius: 8px; padding: 10px 12px; font-size: 12px; line-height: 18px">{{sel.raw}}</div></div>
+<sc-if value="{{sel.hasQuote}}" hint-placeholder-val="{{ false }}"><div style="border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px"><span class="lab">The reseller's quote</span><span style="font-size: 14px"><span class="mono">{{sel.quoteId}}</span> · {{sel.quoteText}}</span><a href="ConsoleResellers.dc.html" style="font-size: 13px">Open in the reseller's quotes</a></div></sc-if>
+<sc-if value="{{sel.hasAi}}" hint-placeholder-val="{{ true }}"><div style="background: var(--accs); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 600; color: var(--acc)">AI hint · check before acting</span><span style="font-size: 14px; line-height: 20px">{{sel.ai}}</span></div></sc-if>
+<div><div class="lab" style="margin-bottom: 6px">{{sel.ordersTitle}}</div><div style="display: flex; flex-direction: column; gap: 4px">
+<sc-for list="{{sel.orders}}" as="o" hint-placeholder-count="2"><label style="display: flex; gap: 10px; align-items: center; font-size: 14px"><input type="checkbox" checked="" style="height: 16px; width: 16px"><a href="ConsoleOrders.dc.html" class="mono">{{o}}</a><span class="cap">Summit Retail Partners</span></label></sc-for>
+<sc-if value="{{sel.more}}" hint-placeholder-val="{{ false }}"><a href="ConsoleOrders.dc.html" style="font-size: 14px">Show all {{sel.n}} in Orders</a></sc-if>
+<span class="cap">Your decision applies to every order in this group. New orders with the same cause join it until you close it.</span>
+</div></div>
+<fieldset style="border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px"><legend class="lab" style="margin-bottom: 6px">What do you want to do?</legend>
+<sc-for list="{{sel.choices}}" as="c" hint-placeholder-count="2">
+<button type="button" sc-camel-on-click="{{c.pick}}" style="{{c.style}}"><span style="font-size: 14px; font-weight: 600">{{c.label}}</span><span style="font-size: 13px; color: var(--muted); line-height: 18px">{{c.effect}}</span></button>
+</sc-for>
+</fieldset>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Note <span class="cap" style="font-weight: 400">Optional. Saved on each order's history.</span><textarea rows="2" placeholder="e.g. Called Summit, hold lifted at 15:00" style="border: 1px solid var(--lines); border-radius: 8px; background: var(--raised); color: var(--ink); font: inherit; font-size: 14px; padding: 8px 10px; resize: vertical"></textarea></label>
+<div style="display: flex; gap: 8px; flex-wrap: wrap"><button type="button" class="btn1">{{sel.cta}}</button><a href="ConsoleOrders.dc.html" class="btn">Open first order</a></div>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Light&quot;,&quot;Dark&quot;],&quot;default&quot;:&quot;Light&quot;},&quot;brand&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Teal&quot;,&quot;Blue&quot;],&quot;default&quot;:&quot;Teal&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:1220}}">
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { dark: null, sel: 'hold', choice: {} }; }
+renderVals() {
+const TK = { surface: ['#f7f9fc', '#0d1017'], raised: ['#ffffff', '#1f2530'], sunken: ['#eef1f6', '#161b25'], line: ['#e1e4ea', '#262d3a'], lines: ['#c3c9d3', '#39414f'], ink: ['#141821', '#eef1f6'], muted: ['#5c6270', '#9aa3b2'], brand: ['#0d6e63', '#2fd4c4'], brandh: ['#0a5a51', '#58e0d3'], soft: ['#e3f3f0', '#113a37'], onb: ['#ffffff', '#06201e'], acc: ['#4f46e5', '#a5a0fb'], accs: ['#ebeafe', '#241f52'], nf: ['#4c5261', '#c3cad6'], nb: ['#eef0f4', '#262d3a'], pf: ['#1d5fc4', '#8fb7ff'], pb: ['#e4edfc', '#16294a'], sf: ['#157a4a', '#74d99f'], sb: ['#e1f5e9', '#0f2f20'], wf: ['#8a5a00', '#f0c164'], wb: ['#fdf0d2', '#352709'], df: ['#c0291c', '#f09a90'], db: ['#fde3df', '#38100c'] };
+const BL = { brand: ['#2457c5', '#8fb3ff'], brandh: ['#1c47a3', '#b0c9ff'], soft: ['#e7eefc', '#16294a'], onb: ['#ffffff', '#0a1a3a'] };
+const dark = this.state.dark ?? (this.props.theme === 'Dark');
+const d = dark ? 1 : 0, blue = this.props.brand === 'Blue';
+const vars = Object.keys(TK).map((k) => '--' + k + ':' + ((blue && BL[k]) ? BL[k][d] : TK[k][d])).join(';');
+const G = [
+{ id: 'odoo', title: 'Odoo did not respond', where: 'Northstar Distribution', n: 1, sev: 'Medium', due: 'Overdue 9d', late: true, who: 'operator1', plain: 'This order waited because Odoo did not answer. Odoo has been answering again since yesterday, so a retry should work.', raw: 'target ERP connection unavailable', ai: '', orders: ['PO-ui-demo-odoo-001'], choices: [['Retry now', 'Odoo answered our last check 10 minutes ago.', 'Retry 1 order'], ['Cancel the order', 'The reseller is told the supplier could not accept it. This can\'t be undone.', 'Cancel 1 order']] },
+{ id: 'hold', title: 'Customer on credit hold', where: 'NetSuite Distribution', n: 2, sev: 'High', due: 'Overdue 2d', late: true, who: 'Unassigned', plain: 'NetSuite refused both orders because Summit Retail Partners is on credit hold in NetSuite. Retrying won\'t help until the hold is lifted.', raw: 'You cannot save this transaction because the customer is on credit hold.', ai: 'Summit Retail Partners has 2 invoices more than 60 days old in NetSuite, so the hold is probably about overdue payment.', orders: ['PO-48202-145537', 'PO-48202-145723'], choices: [['Keep waiting, send when the hold is lifted', 'We check every hour and send both orders on their own once NetSuite accepts them. The reseller sees "On hold at supplier".', 'Keep waiting'], ['Retry now', 'Only if you know the hold was lifted.', 'Retry 2 orders'], ['Cancel both orders', 'The reseller is told the supplier could not accept them. This can\'t be undone.', 'Cancel 2 orders']] },
+{ id: 'price', title: 'Price differs for ANVIL', where: 'NetSuite Distribution', n: 2, sev: 'High', due: 'Due in 5h', who: 'Unassigned', plain: 'The reseller ordered ANVIL at 19.99. NetSuite\'s price is 24.99, which is 25% higher; the limit is 2%.', raw: 'Unit price · ANVIL (reseller 19.99, ERP 24.99)', quote: { id: 'qot_5439f4160cdb', text: 'ANVIL at 19.99 USD · issued 1 Dec · valid until 31 Dec 2026 · status Issued' }, ai: 'NetSuite\'s price for ANVIL changed on 5 Dec. The reseller\'s quote is from 1 Dec, so they probably ordered from an old quote.', orders: ['PO-48203-145537', 'PO-48203-145723'], choices: [['Use the ERP price, 24.99', 'We resend at 24.99 and tell the reseller the price changed.', 'Resend at 24.99'], ['Honour the quote, 19.99', 'The quote is still valid, so we send 19.99 as a price override. An Admin has to approve it.', 'Ask for approval'], ['Reject the orders', 'The reseller is told the quoted price is no longer valid.', 'Reject 2 orders']] },
+{ id: 'sku', title: 'Product not in NetSuite: DOES-NOT-EXIST-SKU', where: 'NetSuite Distribution', n: 128, sev: 'Medium', due: 'Due in 1d', who: 'Unassigned', plain: 'NetSuite has no item with this code. Create or sync it in NetSuite, or match it to an item that exists.', raw: "no NetSuite item with itemid 'DOES-NOT-EXIST-SKU'", ai: '', orders: ['PO-demo-unknown-sku', 'PO-48201-145537', 'PO-48201-145723', 'PO-48207-145801', 'PO-48209-145822', 'PO-48211-145840'], choices: [['It now exists in NetSuite, retry all 128', 'We resend all 128 orders, 8 at a time, within NetSuite\'s request limit.', 'Retry 128 orders'], ['Match it to another item', 'Opens product codes for NetSuite 1234567. All 128 orders resend after you match.', 'Match product'], ['Reject the orders', 'Each reseller is told an item is not available.', 'Reject 128 orders']] },
+{ id: 'addr', title: 'Shipping address has no postal code', where: 'NetSuite Distribution', n: 2, sev: 'Medium', due: 'Due in 1d', who: 'Unassigned', plain: 'The address "Somewhere, Unknown" came from the reseller\'s order. Usually only the reseller can correct it.', raw: "Invalid shipping address 'Somewhere, Unknown': missing a postal code.", ai: '', orders: ['PO-48204-145537', 'PO-48204-145723'], choices: [['Ask the reseller to correct it', 'They get a "Needs correction" update with the reason.', 'Send to reseller'], ['Enter the address yourself', 'For when the reseller gave you the address by phone or email.', 'Edit address']] }
+];
+const sel = G.find((g) => g.id === this.state.sel) || G[1];
+const ci = this.state.choice[sel.id] ?? 0;
+const sev = (s) => 'font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px;justify-self:start;' + (s === 'High' ? 'color:var(--df);background:var(--db)' : 'color:var(--wf);background:var(--wb)');
+const groups = G.map((g) => ({
+title: g.title, where: g.where, n: g.n, sev: (g.sev === 'High' ? '✕ ' : '▲ ') + g.sev, due: g.due, who: g.who, hasAi: !!g.ai,
+sevStyle: sev(g.sev),
+dueStyle: 'font-size:13px;' + (g.late ? 'color:var(--df);font-weight:600' : 'color:var(--ink)'),
+pick: () => this.setState({ sel: g.id }),
+rowStyle: 'width:100%;display:grid;grid-template-columns:minmax(0,1fr) 70px 90px 110px 120px;gap:12px;align-items:center;padding:12px 16px;border:none;border-bottom:1px solid var(--line);font:inherit;color:var(--ink);text-align:left;cursor:pointer;background:' + (g.id === sel.id ? 'var(--soft);box-shadow:inset 3px 0 0 var(--brand)' : 'var(--raised)')
+}));
+const choices = sel.choices.map((c, i) => ({
+label: c[0], effect: c[1],
+pick: () => this.setState({ choice: Object.assign({}, this.state.choice, { [sel.id]: i }) }),
+style: 'display:flex;flex-direction:column;gap:2px;text-align:left;padding:10px 12px;border-radius:8px;font:inherit;color:var(--ink);cursor:pointer;' + (i === ci ? 'border:1px solid var(--brand);background:var(--soft)' : 'border:1px solid var(--lines);background:var(--raised)')
+}));
+return {
+root: vars + ";font-family:'IBM Plex Sans',system-ui,sans-serif;background:var(--surface);color:var(--ink);min-height:100vh;display:block",
+groups,
+sel: { ordersTitle: sel.n > 5 ? 'Orders · first 5 of ' + sel.n : 'Orders', more: sel.n > 5, title: sel.title, where: sel.where, n: sel.n, plain: sel.plain, raw: sel.raw, hasQuote: !!sel.quote, quoteId: sel.quote ? sel.quote.id : '', quoteText: sel.quote ? sel.quote.text : '', ai: sel.ai, hasAi: !!sel.ai, orders: sel.orders.slice(0, 5), choices, cta: sel.choices[ci][2] },
+themeLabel: dark ? 'Light theme' : 'Dark theme',
+toggleTheme: () => this.setState({ dark: !dark })
+};
+}
+}
+
+</script>
+
+
+</body></html>

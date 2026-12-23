@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Add subsidiary</title>
+<script src="ac035abb-1b7a-44d1-a9fa-c7e37949dd2a"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+:root{--surface:#f7f9fc;--raised:#fff;--sunken:#eef1f6;--line:#e1e4ea;--lines:#c3c9d3;--ink:#141821;--muted:#5c6270;--brand:#0d6e63;--brandh:#0a5a51;--soft:#e3f3f0;--onb:#fff;--acc:#4f46e5;--accs:#ebeafe;--nf:#4c5261;--nb:#eef0f4;--pf:#1d5fc4;--pb:#e4edfc;--sf:#157a4a;--sb:#e1f5e9;--wf:#8a5a00;--wb:#fdf0d2;--df:#c0291c;--db:#fde3df}
+body{margin:0;background:var(--surface)}
+a{color:var(--brand)}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px;white-space:nowrap}
+.btn{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--lines);background:var(--raised);color:var(--ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.btn1{height:32px;padding:0 14px;border-radius:8px;border:none;background:var(--brand);color:var(--onb);font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.pn{background:var(--raised);border:1px solid var(--line);border-radius:12px}
+.cap{font-size:12px;color:var(--muted)}
+.chip{font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--raised);color:var(--ink)}
+select{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 8px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);text-align:left;padding:8px 12px;background:var(--sunken);border-bottom:1px solid var(--line)}
+.t td{padding:8px 12px;font-size:14px;border-bottom:1px solid var(--line)}
+.t tbody tr:last-child td{border-bottom:none}
+.li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:8px;text-decoration:none;color:var(--ink);border:1px solid transparent}
+.lab{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+input{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 10px}
+</style>
+</helmet>
+<div style="{{root}}">
+<div style="position: relative">
+<dc-import name="ConsoleSubsidiaries" hint-size="100%,1320px"></dc-import>
+<div style="position: absolute; inset: 0; background: rgba(13, 16, 23, 0.45); display: flex; justify-content: flex-end">
+<aside role="dialog" aria-modal="true" aria-labelledby="dt" style="width: 540px; max-width: 100%; background: var(--raised); color: var(--ink); box-shadow: 0 12px 32px rgba(16, 24, 40, 0.16); display: flex; flex-direction: column">
+<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--line)"><div><h2 id="dt" style="margin: 0; font-size: 18px; line-height: 26px; font-weight: 600">Add subsidiary</h2><div style="font-size: 14px; color: var(--muted)">A company in your group that receives orders in its own ERP company.</div></div><a href="ConsoleSubsidiaries.dc.html" aria-label="Close" class="btn" style="width: 32px; padding: 0; justify-content: center">×</a></div>
+<div style="padding: 20px; display: flex; flex-direction: column; gap: 22px; flex: 1">
+<section style="display: flex; flex-direction: column; gap: 12px"><h3 style="margin: 0; font-size: 15px; font-weight: 600">Company</h3><label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600">Name<input value="Harbor Supply Co."></label><div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px"><label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600">Country<sc-raw-select><option>United States</option><option>Netherlands</option></sc-raw-select></label><label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600">Language for resellers<sc-raw-select><option>English (United States)</option><option>Dutch</option></sc-raw-select></label><label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600">Time zone<sc-raw-select><option>America/New_York</option></sc-raw-select></label><label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600">Currency<span class="cap" style="font-weight: 400">Comes from the ERP company.</span><input value="{{currency}}" readonly=""></label></div></section><section style="display: flex; flex-direction: column; gap: 12px"><h3 style="margin: 0; font-size: 15px; font-weight: 600">ERP connection</h3><div class="cap" style="margin-top: -6px">A subsidiary uses one ERP connection. Several subsidiaries can share one. <a href="ConsoleConnect.dc.html">Connect a new ERP</a></div><div style="display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{conns}}" as="c" hint-placeholder-count="4"><button type="button" sc-camel-on-click="{{c.pick}}" style="{{c.style}}"><span style="font-size: 14px; font-weight: 600">{{c.name}}</span><span class="cap">{{c.sub}}</span></button></sc-for>
+</div></section><sc-if value="{{isList}}" hint-placeholder-val="{{ true }}"><section style="display: flex; flex-direction: column; gap: 12px"><h3 style="margin: 0; font-size: 15px; font-weight: 600">ERP company</h3><div class="cap" style="margin-top: -6px">{{listHint}}</div><div style="display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{companies}}" as="co" hint-placeholder-count="4"><button type="button" sc-camel-on-click="{{co.pick}}" style="{{co.style}}"><span class="mono" style="width: 30px">{{co.id}}</span><span style="flex: 1; text-align: left">{{co.name}}</span><span class="cap">{{co.note}}</span></button></sc-for>
+</div></section></sc-if>
+<sc-if value="{{isSap}}" hint-placeholder-val="{{ false }}"><section style="display: flex; flex-direction: column; gap: 12px"><h3 style="margin: 0; font-size: 15px; font-weight: 600">ERP company: SAP sales area</h3><div class="cap" style="margin-top: -6px">SAP has no list we can read here, so type them. A test order confirms them.</div><div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px"><label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600">Sales organization<input class="mono" placeholder="e.g. 1030"></label><label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600">Distribution channel<input class="mono" placeholder="e.g. 10"></label><label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600">Division<input class="mono" placeholder="e.g. 00"></label></div></section></sc-if>
+</div>
+<div style="display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--line); background: var(--raised)"><a href="ConsoleSubsidiaries.dc.html" class="btn">Cancel</a><button type="button" class="btn1">Add subsidiary</button></div>
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Light&quot;,&quot;Dark&quot;],&quot;default&quot;:&quot;Light&quot;},&quot;brand&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Teal&quot;,&quot;Blue&quot;],&quot;default&quot;:&quot;Teal&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:1320}}">
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { dark: null, conn: 'ns1', co: {} }; }
+renderVals() {
+const TK = { surface: ['#f7f9fc', '#0d1017'], raised: ['#ffffff', '#1f2530'], sunken: ['#eef1f6', '#161b25'], line: ['#e1e4ea', '#262d3a'], lines: ['#c3c9d3', '#39414f'], ink: ['#141821', '#eef1f6'], muted: ['#5c6270', '#9aa3b2'], brand: ['#0d6e63', '#2fd4c4'], brandh: ['#0a5a51', '#58e0d3'], soft: ['#e3f3f0', '#113a37'], onb: ['#ffffff', '#06201e'], acc: ['#4f46e5', '#a5a0fb'], accs: ['#ebeafe', '#241f52'], nf: ['#4c5261', '#c3cad6'], nb: ['#eef0f4', '#262d3a'], pf: ['#1d5fc4', '#8fb7ff'], pb: ['#e4edfc', '#16294a'], sf: ['#157a4a', '#74d99f'], sb: ['#e1f5e9', '#0f2f20'], wf: ['#8a5a00', '#f0c164'], wb: ['#fdf0d2', '#352709'], df: ['#c0291c', '#f09a90'], db: ['#fde3df', '#38100c'] };
+const BL = { brand: ['#2457c5', '#8fb3ff'], brandh: ['#1c47a3', '#b0c9ff'], soft: ['#e7eefc', '#16294a'], onb: ['#ffffff', '#0a1a3a'] };
+const dark = this.state.dark ?? (this.props.theme === 'Dark');
+const d = dark ? 1 : 0, blue = this.props.brand === 'Blue';
+const vars = Object.keys(TK).map((k) => '--' + k + ':' + ((blue && BL[k]) ? BL[k][d] : TK[k][d])).join(';');
+const CONNS = [
+{ id: 'ns1', name: 'NetSuite 1234567', sub: 'NetSuite · used by 3 subsidiaries', kind: 'list', cur: 'USD', label: 'NetSuite subsidiary', hint: 'Read from NetSuite just now. Each ERP company can belong to only one subsidiary here.', list: [['1', 'NetSuite Distribution', 'In use'], ['4', 'Meridian Wholesale Group', 'In use'], ['7', 'Cascade Trading Partners', 'In use'], ['9', 'Harbor Supply Co.', 'Free']] },
+{ id: 'ns2', name: 'NetSuite 7654321', sub: 'NetSuite · used by 1 subsidiary', kind: 'list', cur: 'USD', hint: 'Read from NetSuite just now.', list: [['1', 'Brightline Wholesale Co.', 'In use'], ['3', 'Brightline Canada', 'Free']] },
+{ id: 'sapeu', name: 'Northwind SAP, EU', sub: 'SAP S/4HANA · used by 2 subsidiaries', kind: 'sap', cur: 'EUR' },
+{ id: 'odoo', name: 'Northstar Odoo', sub: 'Odoo · used by 1 subsidiary', kind: 'list', cur: 'USD', hint: 'Read from Odoo just now.', list: [['1', 'Northstar Distribution', 'In use'], ['2', 'Northstar Canada', 'Free']] }
+];
+const cur = CONNS.find((c) => c.id === this.state.conn) || CONNS[0];
+const pickCo = this.state.co[cur.id] ?? (cur.list ? cur.list.findIndex((x) => x[2] === 'Free') : -1);
+const card = (on) => 'display:flex;flex-direction:column;gap:2px;text-align:left;padding:10px 12px;border-radius:8px;font:inherit;color:var(--ink);cursor:pointer;' + (on ? 'border:1px solid var(--brand);background:var(--soft)' : 'border:1px solid var(--lines);background:var(--raised)');
+return {
+root: vars + ";font-family:'IBM Plex Sans',system-ui,sans-serif;background:var(--surface);color:var(--ink);min-height:100vh;display:block",
+conns: CONNS.map((c) => ({ name: c.name, sub: c.sub, style: card(c.id === cur.id), pick: () => this.setState({ conn: c.id }) })),
+isList: cur.kind === 'list', isSap: cur.kind === 'sap', currency: cur.cur, listHint: cur.hint || '',
+companies: (cur.list || []).map((x, i) => { const used = x[2] === 'In use'; return { id: x[0], name: x[1], note: used ? 'Already used' : '', style: 'display:flex;gap:10px;align-items:center;padding:8px 12px;border-radius:8px;font:inherit;font-size:14px;color:var(--ink);' + (used ? 'border:1px solid var(--line);background:var(--sunken);opacity:0.7;cursor:not-allowed' : (i === pickCo ? 'border:1px solid var(--brand);background:var(--soft);cursor:pointer' : 'border:1px solid var(--lines);background:var(--raised);cursor:pointer')), pick: () => { if (!used) this.setState({ co: Object.assign({}, this.state.co, { [cur.id]: i }) }); } }; }),
+themeLabel: dark ? 'Light theme' : 'Dark theme', toggleTheme: () => this.setState({ dark: !dark })
+};
+}
+}
+
+</script>
+
+
+</body></html>

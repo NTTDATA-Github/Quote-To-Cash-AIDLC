@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title></title>
+<script src="329d604e-0154-42ab-91a9-30ce913a0722"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+:root{--surface:#f7f9fc;--raised:#fff;--sunken:#eef1f6;--line:#e1e4ea;--lines:#c3c9d3;--ink:#141821;--muted:#5c6270;--brand:#0d6e63;--brandh:#0a5a51;--soft:#e3f3f0;--onb:#fff;--acc:#4f46e5;--accs:#ebeafe;--nf:#4c5261;--nb:#eef0f4;--pf:#1d5fc4;--pb:#e4edfc;--sf:#157a4a;--sb:#e1f5e9;--wf:#8a5a00;--wb:#fdf0d2;--df:#c0291c;--db:#fde3df}
+body{margin:0;background:var(--surface)}
+a{color:var(--brand)}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px;white-space:nowrap}
+.btn{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--lines);background:var(--raised);color:var(--ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.btn1{height:32px;padding:0 14px;border-radius:8px;border:none;background:var(--brand);color:var(--onb);font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.pn{background:var(--raised);border:1px solid var(--line);border-radius:12px}
+.cap{font-size:12px;color:var(--muted)}
+.chip{font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--raised);color:var(--ink)}
+select{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 8px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);text-align:left;padding:8px 12px;background:var(--sunken);border-bottom:1px solid var(--line)}
+.t td{padding:8px 12px;font-size:14px;border-bottom:1px solid var(--line)}
+.t tbody tr:last-child td{border-bottom:none}
+.li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:8px;text-decoration:none;color:var(--ink);border:1px solid transparent}
+.lab{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+input{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 10px}
+.sel{height:40px;border:1px solid var(--lines);border-radius:10px;padding:0 10px;font:inherit;font-size:14px;background:var(--raised);color:var(--ink)}
+</style>
+</helmet>
+<div style="{{root}}">
+<dc-import name="ConsoleTopBar" active="setup" tab="types" hint-size="100%,97px"></dc-import>
+<main style="padding: 24px; max-width: 1440px; margin: 0 auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+
+<dc-import name="ConsoleTypeNav" active="tester" hint-size="100%,130px"></dc-import>
+<div style="display: flex; flex-direction: column; gap: 18px">
+<div style="background: var(--raised); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap">
+<label style="display: flex; flex-direction: column; gap: 4px"><span class="lab">Connection</span><sc-raw-select class="sel" style="min-width: 240px"><option>SAP, Northwind SAP, EU</option><option>SAP, test system</option><option>SAP, US production</option></sc-raw-select></label>
+<label style="display: flex; flex-direction: column; gap: 4px"><span class="lab">Order</span><sc-raw-select class="sel" style="min-width: 260px"><option>CDW-PO-10422 · 2 lines · SAP 1000123</option><option>Sample order (made up)</option></sc-raw-select></label>
+<div style="display: flex; flex-direction: column; gap: 4px"><span class="lab">Mode</span>
+<div style="display: inline-flex; background: var(--sunken); border-radius: 10px; padding: 3px; gap: 3px">
+<button type="button" sc-camel-on-click="{{toPreview}}" style="{{previewStyle}}">Preview only</button>
+<button type="button" sc-camel-on-click="{{toLive}}" style="{{liveStyle}}">Send for real</button>
+</div></div>
+<span style="flex: 1 1 240px; font-size: 13px; color: var(--muted); line-height: 1.5">{{modeNote}}</span>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start">
+
+<nav aria-label="Requests" style="flex: 1 1 220px; max-width: 250px; display: flex; flex-direction: column; gap: 4px">
+<div class="lab" style="margin: 4px 0 8px 10px">An order's journey</div>
+<sc-for list="{{actions}}" as="a" hint-placeholder-count="5">
+<button type="button" sc-camel-on-click="{{a.pick}}" style="{{a.style}}">
+<span style="{{a.methodStyle}}">{{a.method}}</span>
+<span style="display: flex; flex-direction: column; gap: 2px; text-align: left"><span style="font-size: 14px; font-weight: 500">{{a.name}}</span><span style="font-size: 12px; color: var(--muted)">{{a.when}}</span></span>
+</button>
+</sc-for>
+</nav>
+
+<section style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<div style="background: var(--raised); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap">
+<div style="flex: 1 1 400px; min-width: 0; display: flex; align-items: center; gap: 10px; border: 1px solid var(--lines); border-radius: 10px; padding: 8px 12px; flex-wrap: wrap">
+<span class="mono" style="{{cur.methodStyle}}">{{cur.method}}</span>
+<span class="mono" style="font-size: 13px; line-height: 1.9; word-break: break-all">
+<sc-for list="{{cur.url}}" as="u" hint-placeholder-count="4"><span title="{{u.from}}" style="{{u.style}}">{{u.t}}</span></sc-for>
+</span>
+</div>
+<button type="button" sc-camel-on-click="{{run}}" class="btn" style="height: auto; min-height: 44px; border: none; background: var(--brand); color: var(--onb); padding: 0 22px">Run</button>
+</div>
+<div style="display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted)">
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: var(--pf)"></span>From the connection</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: var(--ink)"></span>From SAP S/4HANA setup</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: var(--sf)"></span>From this order</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: var(--lines)"></span>Secret, never shown</span>
+</div>
+<div style="display: flex; gap: 10px; align-items: center; background: var(--sunken); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; color: var(--muted); flex-wrap: wrap">
+<svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 8v4l3 2"></path><circle cx="12" cy="12" r="9"></circle></svg>
+<span>{{cur.auto}}</span>
+</div>
+<div>
+<div class="lab" style="margin-bottom: 8px">{{cur.partsTitle}}</div>
+<sc-raw-table class="t">
+<sc-raw-thead><sc-raw-tr><sc-raw-th scope="col" style="width: 34%">Name</sc-raw-th><sc-raw-th scope="col" style="width: 38%">Value</sc-raw-th><sc-raw-th scope="col" style="width: 28%">Comes from</sc-raw-th></sc-raw-tr></sc-raw-thead>
+<sc-raw-tbody>
+<sc-raw-tr><sc-raw-td class="mono">{{p1.n}}</sc-raw-td><sc-raw-td class="mono">{{p1.v}}</sc-raw-td><sc-raw-td style="color: var(--muted)">{{p1.s}}</sc-raw-td></sc-raw-tr>
+<sc-raw-tr><sc-raw-td class="mono">{{p2.n}}</sc-raw-td><sc-raw-td class="mono">{{p2.v}}</sc-raw-td><sc-raw-td style="color: var(--muted)">{{p2.s}}</sc-raw-td></sc-raw-tr>
+<sc-raw-tr><sc-raw-td class="mono">{{p3.n}}</sc-raw-td><sc-raw-td class="mono">{{p3.v}}</sc-raw-td><sc-raw-td style="color: var(--muted)">{{p3.s}}</sc-raw-td></sc-raw-tr>
+</sc-raw-tbody>
+</sc-raw-table>
+<div style="display: flex; gap: 16px; margin-top: 10px; font-size: 13px; flex-wrap: wrap"><a href="#">Headers (4)</a><a href="#">Sign-in</a><a href="#">Copy as cURL, secrets hidden</a></div>
+</div>
+</div>
+</section>
+
+<section style="flex: 999 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<div style="background: var(--raised); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">What came back</h2>
+<span style="{{respBadgeStyle}}">{{respBadge}}</span>
+</div>
+<sc-if value="{{hasResp}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; overflow: hidden">
+<sc-for list="{{resp}}" as="r" hint-placeholder-count="5">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--line); flex-wrap: wrap">
+<span class="mono" style="font-size: 13px"><span style="color: var(--muted)">{{r.k}}</span>: <span style="color: var(--ink); font-weight: 500">{{r.v}}</span></span>
+<span style="{{r.tagStyle}}">{{r.tag}}</span>
+</div>
+</sc-for>
+</div>
+<div style="font-size: 13px; color: var(--muted)">Readable view. <a href="#">Show raw answer</a></div>
+</sc-if>
+<sc-if value="{{noResp}}" hint-placeholder-val="{{ false }}">
+<div style="border: 1px dashed var(--lines); border-radius: 10px; padding: 22px; text-align: center; font-size: 14px; color: var(--muted); line-height: 1.5">{{emptyText}}</div>
+</sc-if>
+</div>
+
+<sc-if value="{{hasResp}}" hint-placeholder-val="{{ true }}">
+<div style="background: var(--sb); border: 1px solid var(--sf); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600; color: var(--sf)">What the portal understood</h2>
+<sc-for list="{{cur.understood}}" as="x" hint-placeholder-count="2">
+<div style="display: flex; justify-content: space-between; gap: 12px; font-size: 14px; flex-wrap: wrap"><span style="color: var(--sf)">{{x.k}}</span><span style="font-weight: 500; color: var(--sf)">{{x.v}}</span></div>
+</sc-for>
+<div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px"><button type="button" class="btn" style="border-color: var(--sf)">Save as a test example</button><button type="button" class="btn" style="border-color: var(--sf)">Not right? Fix the mapping</button></div>
+</div>
+</sc-if>
+</section>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;theme&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;Light&quot;, &quot;Dark&quot;], &quot;default&quot;: &quot;Light&quot;}, &quot;brand&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;Teal&quot;, &quot;Blue&quot;], &quot;default&quot;: &quot;Teal&quot;}, &quot;$preview&quot;: {&quot;width&quot;: 1440, &quot;height&quot;: 1100}}">
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { act: 'status', mode: 'preview', ran: { status: true } }; }
+renderVals() {
+const __TK = { surface: ['#f7f9fc', '#0d1017'], raised: ['#ffffff', '#1f2530'], sunken: ['#eef1f6', '#161b25'], line: ['#e1e4ea', '#262d3a'], lines: ['#c3c9d3', '#39414f'], ink: ['#141821', '#eef1f6'], muted: ['#5c6270', '#9aa3b2'], brand: ['#0d6e63', '#2fd4c4'], brandh: ['#0a5a51', '#58e0d3'], soft: ['#e3f3f0', '#113a37'], onb: ['#ffffff', '#06201e'], acc: ['#4f46e5', '#a5a0fb'], accs: ['#ebeafe', '#241f52'], nf: ['#4c5261', '#c3cad6'], nb: ['#eef0f4', '#262d3a'], pf: ['#1d5fc4', '#8fb7ff'], pb: ['#e4edfc', '#16294a'], sf: ['#157a4a', '#74d99f'], sb: ['#e1f5e9', '#0f2f20'], wf: ['#8a5a00', '#f0c164'], wb: ['#fdf0d2', '#352709'], df: ['#c0291c', '#f09a90'], db: ['#fde3df', '#38100c'] };
+const __BL = { brand: ['#2457c5', '#8fb3ff'], brandh: ['#1c47a3', '#b0c9ff'], soft: ['#e7eefc', '#16294a'], onb: ['#ffffff', '#0a1a3a'] };
+const __d = this.props.theme === 'Dark' ? 1 : 0, __b = this.props.brand === 'Blue';
+const __root = Object.keys(__TK).map((k) => '--' + k + ':' + ((__b && __BL[k]) ? __BL[k][__d] : __TK[k][__d])).join(';') + ";font-family:'IBM Plex Sans',system-ui,sans-serif;background:var(--surface);color:var(--ink);min-height:100vh;display:block";
+
+const K = { conn: 'background:var(--pb);color:var(--pf);border-radius:4px;padding:1px 3px', erp: 'background:var(--sunken);color:var(--ink);border-radius:4px;padding:1px 3px', order: 'background:var(--sb);color:var(--sf);border-radius:4px;padding:1px 3px', secret: 'background:var(--line);color:var(--ink);border-radius:4px;padding:1px 3px' };
+const T = (t, k, from) => ({ t, style: K[k], from });
+const host = T('https://my300456-api.s4hana.example.com', 'conn', 'Web address of this connection');
+const svc = T('/sap/opu/odata/sap/API_SALES_ORDER_SRV', 'erp', 'SAP S/4HANA setup');
+const cl = [T('?', 'erp', ''), T('sap-client=100', 'conn', 'SAP client of this connection')];
+const P = (n, v, s) => ({ n, v, s });
+const A = [
+{ id: 'find', method: 'GET', name: 'Look for the order', when: 'Before sending, to avoid duplicates', url: [host, svc, T('/A_SalesOrder', 'erp', ''), T("?$filter=PurchaseOrderByCustomer eq '", 'erp', ''), T('CDW-PO-10422', 'order', 'Reseller PO number'), T("' and SoldToParty eq '", 'erp', ''), T('10100007', 'order', 'Reseller customer number'), T("'&sap-client=100", 'conn', '')], auto: 'We sign in first with the app login of this connection. The token is reused until 11:40.', partsTitle: 'Search', parts: [P('PurchaseOrderByCustomer', 'CDW-PO-10422', 'The order'), P('SoldToParty', '10100007', 'The order'), P('$select', 'SalesOrder', 'SAP S/4HANA setup')], resp: [{ k: 'd.results', v: '[ ] (none)', tag: 'No duplicate' }], understood: [{ k: 'Already in SAP?', v: 'No, safe to send' }] },
+{ id: 'send', method: 'POST', name: 'Send the order', when: 'Creates the sales order', url: [host, svc, T('/A_SalesOrder', 'erp', '')].concat(cl), auto: 'We sign in, then fetch a CSRF token from SAP. Both happen on their own; you never set them up.', partsTitle: 'Body (12 fields, first 3)', parts: [P('SalesOrganization', '1010', 'Connection setting'), P('PurchaseOrderByCustomer', 'CDW-PO-10422', 'Order, last 20 characters'), P('YY1_EndCustomer_SDH', 'Lakeside Medical Group', 'Order · EU only')], resp: [{ k: 'd.SalesOrder', v: '1000123', tag: 'SAP order number' }, { k: 'd.OverallSDProcessStatus', v: 'A', tag: 'Order status' }, { k: 'd.TotalCreditCheckStatus', v: 'A', tag: 'Order status' }, { k: 'd.SalesOrderType', v: 'OR', tag: '' }], understood: [{ k: 'SAP order number', v: '1000123' }, { k: 'Resellers see', v: 'Sent to ERP' }] },
+{ id: 'status', method: 'GET', name: 'Read the status', when: 'Every 15 minutes until closed', url: [host, svc, T("/A_SalesOrder('", 'erp', ''), T('1000123', 'order', 'SAP order number saved when we sent it'), T("')", 'erp', '')].concat(cl), auto: 'We sign in first with the app login of this connection. The token is reused until 11:40.', partsTitle: 'Query', parts: [P('$select', 'SalesOrder, 4 status fields, DeliveryBlockReason', 'Setup · EU adds the last one'), P('sap-client', '100', 'Connection setting'), P('$format', 'json', 'SAP S/4HANA setup')], resp: [{ k: 'd.SalesOrder', v: '1000123', tag: 'SAP order number' }, { k: 'd.OverallSDProcessStatus', v: 'A', tag: 'Order status' }, { k: 'd.OverallOrdReltdBillgStatus', v: 'A', tag: 'Order status' }, { k: 'd.OverallSDDocumentRejectionSts', v: '', tag: 'Order status' }, { k: 'd.DeliveryBlockReason', v: '', tag: 'EU status rule' }, { k: 'd.NetAmount', v: '33725.00', tag: '' }], understood: [{ k: 'Rule that matched', v: '4: SAP accepted the order' }, { k: 'Resellers see', v: 'Confirmed' }] },
+{ id: 'deliv', method: 'GET', name: 'Read deliveries', when: 'After the order is confirmed', url: [host, T('/sap/opu/odata/sap/API_OUTBOUND_DELIVERY_SRV/A_OutbDeliveryItem', 'erp', ''), T("?$filter=ReferenceSDDocument eq '", 'erp', ''), T('1000123', 'order', 'SAP order number'), T("'&sap-client=100", 'conn', '')], auto: 'We sign in first. Nothing else is needed for reading.', partsTitle: 'Query', parts: [P('ReferenceSDDocument', '1000123', 'The order'), P('sap-client', '100', 'Connection setting'), P('$format', 'json', 'SAP S/4HANA setup')], resp: [{ k: 'DeliveryDocument', v: '80000456', tag: 'Shipment number' }, { k: 'Material', v: 'TG12-DOCKU4', tag: 'Shipped product' }, { k: 'ActualDeliveryQuantity', v: '20', tag: 'Shipped quantity' }, { k: 'ShippingPoint', v: '1010', tag: '' }], understood: [{ k: 'Shipment 80000456', v: '25 laptops, 20 docks' }, { k: 'Resellers see', v: '5 docks still to come' }] },
+{ id: 'inv', method: 'GET', name: 'Read invoices', when: 'After delivery', url: [host, T('/sap/opu/odata/sap/API_BILLING_DOCUMENT_SRV/A_BillingDocumentItem', 'erp', ''), T("?$filter=SalesDocument eq '", 'erp', ''), T('1000123', 'order', 'SAP order number'), T("'&sap-client=100", 'conn', '')], auto: 'We sign in first. Nothing else is needed for reading.', partsTitle: 'Query', parts: [P('SalesDocument', '1000123', 'The order'), P('sap-client', '100', 'Connection setting'), P('$format', 'json', 'SAP S/4HANA setup')], resp: [{ k: 'BillingDocument', v: '90004561', tag: 'Invoice number' }, { k: 'BillingQuantity', v: '25', tag: 'Invoiced quantity' }], understood: [{ k: 'Invoice 90004561', v: '25 laptops' }, { k: 'Resellers see', v: 'Invoiced in part' }] }
+];
+const mode = this.state.mode;
+const cur = A.find((a) => a.id === this.state.act) || A[2];
+const mStyle = (m) => 'font-family:IBM Plex Mono,monospace;flex:none;font-size:11px;font-weight:500;padding:3px 7px;border-radius:6px;' + (m === 'POST' ? 'background:var(--wb);color:var(--wf)' : 'background:var(--sunken);color:var(--ink)');
+const actions = A.map((a) => ({ method: a.method, name: a.name, when: a.when, methodStyle: mStyle(a.method), pick: () => this.setState({ act: a.id }), style: 'display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:12px;border:none;font:inherit;color:var(--ink);cursor:pointer;text-align:left;background:' + (a.id === cur.id ? 'var(--raised);box-shadow:0 0 0 1px var(--brand)' : 'transparent') }));
+const blocked = mode === 'live' && cur.id === 'send';
+const ran = !!this.state.ran[cur.id] && !blocked;
+const rs = (t) => 'font-size:11px;padding:2px 8px;border-radius:999px;' + (t ? 'background:var(--soft);color:var(--brand)' : 'background:var(--raised);color:var(--brand);border:1px dashed var(--brand)');
+const btn = 'height:34px;padding:0 12px;border-radius:8px;border:none;font:inherit;font-size:13px;font-weight:500;cursor:pointer;';
+return { root: __root,
+actions, cur: Object.assign({}, cur, { methodStyle: mStyle(cur.method) }),
+p1: cur.parts[0], p2: cur.parts[1], p3: cur.parts[2],
+resp: cur.resp.map((r) => ({ k: r.k, v: r.v === '' ? '""' : r.v, tag: r.tag || 'Not used', tagStyle: rs(r.tag) })),
+hasResp: ran, noResp: !ran,
+emptyText: blocked ? 'Sending orders for real only works on a test system, so no real order is ever created by accident. Pick "SAP, test system" above.' : (mode === 'preview' ? 'Press Run. In Preview only, nothing is sent: we sign in and show you what would happen.' : 'Press Run to send this to SAP and see the answer.'),
+respBadge: blocked ? 'Blocked on live systems' : (ran ? (mode === 'preview' ? 'Saved answer from 10:52 · 200 OK' : '200 OK · 412 ms') : 'Not run yet'),
+respBadgeStyle: 'font-size:12px;padding:4px 10px;border-radius:999px;' + (blocked ? 'background:var(--db);color:var(--df)' : ran ? 'background:var(--sb);color:var(--sf)' : 'background:var(--sunken);color:var(--muted)'),
+modeNote: mode === 'preview' ? 'Nothing reaches SAP. You see the exact request and the last real answer.' : 'Reading is safe on any system. Sending orders is only allowed on test systems.',
+previewStyle: btn + (mode === 'preview' ? 'background:var(--raised);color:var(--ink)' : 'background:transparent;color:var(--muted)'),
+liveStyle: btn + (mode === 'live' ? 'background:var(--raised);color:var(--ink)' : 'background:transparent;color:var(--muted)'),
+toPreview: () => this.setState({ mode: 'preview' }), toLive: () => this.setState({ mode: 'live' }),
+run: () => this.setState({ ran: Object.assign({}, this.state.ran, { [cur.id]: true }) })
+};
+}
+}
+</script>
+
+
+</body></html>

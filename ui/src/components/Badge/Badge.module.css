@@ -1,0 +1,39 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.neutral {
+  color: var(--nf);
+  background: var(--nb);
+}
+
+.progress {
+  color: var(--pf);
+  background: var(--pb);
+}
+
+.success {
+  color: var(--sf);
+  background: var(--sb);
+}
+
+.warning {
+  color: var(--wf);
+  background: var(--wb);
+}
+
+.danger {
+  color: var(--df);
+  background: var(--db);
+}
+
+.large {
+  font-size: 14px;
+}

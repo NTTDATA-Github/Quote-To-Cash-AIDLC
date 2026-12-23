@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title></title>
+<script src="6dfff3b6-fc8c-4ac4-8403-538474650512"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+:root{--surface:#f7f9fc;--raised:#fff;--sunken:#eef1f6;--line:#e1e4ea;--lines:#c3c9d3;--ink:#141821;--muted:#5c6270;--brand:#0d6e63;--brandh:#0a5a51;--soft:#e3f3f0;--onb:#fff;--acc:#4f46e5;--accs:#ebeafe;--nf:#4c5261;--nb:#eef0f4;--pf:#1d5fc4;--pb:#e4edfc;--sf:#157a4a;--sb:#e1f5e9;--wf:#8a5a00;--wb:#fdf0d2;--df:#c0291c;--db:#fde3df}
+body{margin:0;background:var(--surface)}
+a{color:var(--brand)}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px;white-space:nowrap}
+.btn{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--lines);background:var(--raised);color:var(--ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.btn1{height:32px;padding:0 14px;border-radius:8px;border:none;background:var(--brand);color:var(--onb);font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.pn{background:var(--raised);border:1px solid var(--line);border-radius:12px}
+.cap{font-size:12px;color:var(--muted)}
+.chip{font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--raised);color:var(--ink)}
+select{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 8px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);text-align:left;padding:8px 12px;background:var(--sunken);border-bottom:1px solid var(--line)}
+.t td{padding:8px 12px;font-size:14px;border-bottom:1px solid var(--line)}
+.t tbody tr:last-child td{border-bottom:none}
+.li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:8px;text-decoration:none;color:var(--ink);border:1px solid transparent}
+.lab{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+input{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 10px}
+</style>
+</helmet>
+<div style="{{root}}">
+<dc-import name="ConsoleTopBar" active="setup" tab="types" hint-size="100%,97px"></dc-import>
+<main style="padding: 24px; max-width: 1440px; margin: 0 auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+
+<dc-import name="ConsoleTypeNav" active="errors" hint-size="100%,130px"></dc-import><section class="pn" style="padding: 16px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap"><h2 style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 600">Rules, checked top to bottom</h2><button type="button" class="btn">Add rule</button></div><div style="overflow-x: auto; border: 1px solid var(--line); border-radius: 8px"><sc-raw-table class="t"><sc-raw-thead><sc-raw-tr><sc-raw-th scope="col" style="width: 30%">When SAP answers</sc-raw-th><sc-raw-th scope="col" style="width: 22%">We treat it as</sc-raw-th><sc-raw-th scope="col" style="width: 32%">Resellers are told</sc-raw-th><sc-raw-th scope="col" style="width: 16%"></sc-raw-th></sc-raw-tr></sc-raw-thead><sc-raw-tbody><sc-raw-tr><sc-raw-td>403 with <span class="mono">x-csrf-token: Required</span></sc-raw-td><sc-raw-td><span class="bd" style="color: var(--pf); background: var(--pb)">◐ Get a new token, retry once</span></sc-raw-td><sc-raw-td><span class="cap">Nothing (handled silently)</span></sc-raw-td><sc-raw-td><span class="cap">Built in</span></sc-raw-td></sc-raw-tr><sc-raw-tr><sc-raw-td>401</sc-raw-td><sc-raw-td><span class="bd" style="color: var(--df); background: var(--db)">✕ Stop and alert</span></sc-raw-td><sc-raw-td><span class="cap">Nothing; the order waits</span></sc-raw-td><sc-raw-td><button type="button" class="btn">Edit</button></sc-raw-td></sc-raw-tr><sc-raw-tr><sc-raw-td>400, message contains "does not exist"</sc-raw-td><sc-raw-td><span class="bd" style="color: var(--df); background: var(--db)">✕ Stop, needs a decision</span></sc-raw-td><sc-raw-td>"An item on this order is not available. Replace it and resubmit."</sc-raw-td><sc-raw-td><button type="button" class="btn">Edit</button></sc-raw-td></sc-raw-tr><sc-raw-tr><sc-raw-td>400, anything else</sc-raw-td><sc-raw-td><span class="bd" style="color: var(--df); background: var(--db)">✕ Stop, needs a decision</span></sc-raw-td><sc-raw-td>"Your supplier could not accept this order."</sc-raw-td><sc-raw-td><button type="button" class="btn">Edit</button></sc-raw-td></sc-raw-tr><sc-raw-tr><sc-raw-td>429, 500, 502, 503, 504, timeout</sc-raw-td><sc-raw-td><span class="bd" style="color: var(--wf); background: var(--wb)">▲ Retry with backoff</span></sc-raw-td><sc-raw-td><span class="cap">Nothing unless it lasts over 2 hours</span></sc-raw-td><sc-raw-td><button type="button" class="btn">Edit</button></sc-raw-td></sc-raw-tr><sc-raw-tr><sc-raw-td>Timeout after sending an order</sc-raw-td><sc-raw-td><span class="bd" style="color: var(--wf); background: var(--wb)">▲ Check SAP first, then decide</span></sc-raw-td><sc-raw-td><span class="cap">Nothing</span></sc-raw-td><sc-raw-td><span class="cap">Built in</span></sc-raw-td></sc-raw-tr></sc-raw-tbody></sc-raw-table></div></section><section class="pn" style="padding: 16px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap"><h2 style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 600">Retries</h2></div><div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px 20px"><div style="display: flex; flex-direction: column; gap: 2px"><span class="cap">Retry schedule</span><span style="font-size: 14px">1, 5, 15, 30 minutes, then every hour</span></div><div style="display: flex; flex-direction: column; gap: 2px"><span class="cap">Give up after</span><span style="font-size: 14px">24 hours, then it becomes a conflict</span></div><div style="display: flex; flex-direction: column; gap: 2px"><span class="cap">Read only the message at</span><span style="font-size: 14px"><span class="mono">error.message.value</span></span></div></div></section><div class="cap">"Timeout after sending" is never retried blindly: we look the order up in SAP first, so it can't be created twice.</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Light&quot;,&quot;Dark&quot;],&quot;default&quot;:&quot;Light&quot;},&quot;brand&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Teal&quot;,&quot;Blue&quot;],&quot;default&quot;:&quot;Teal&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:980}}">
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { dark: null }; }
+renderVals() {
+const TK = { surface: ['#f7f9fc', '#0d1017'], raised: ['#ffffff', '#1f2530'], sunken: ['#eef1f6', '#161b25'], line: ['#e1e4ea', '#262d3a'], lines: ['#c3c9d3', '#39414f'], ink: ['#141821', '#eef1f6'], muted: ['#5c6270', '#9aa3b2'], brand: ['#0d6e63', '#2fd4c4'], brandh: ['#0a5a51', '#58e0d3'], soft: ['#e3f3f0', '#113a37'], onb: ['#ffffff', '#06201e'], acc: ['#4f46e5', '#a5a0fb'], accs: ['#ebeafe', '#241f52'], nf: ['#4c5261', '#c3cad6'], nb: ['#eef0f4', '#262d3a'], pf: ['#1d5fc4', '#8fb7ff'], pb: ['#e4edfc', '#16294a'], sf: ['#157a4a', '#74d99f'], sb: ['#e1f5e9', '#0f2f20'], wf: ['#8a5a00', '#f0c164'], wb: ['#fdf0d2', '#352709'], df: ['#c0291c', '#f09a90'], db: ['#fde3df', '#38100c'] };
+const BL = { brand: ['#2457c5', '#8fb3ff'], brandh: ['#1c47a3', '#b0c9ff'], soft: ['#e7eefc', '#16294a'], onb: ['#ffffff', '#0a1a3a'] };
+const dark = this.state.dark ?? (this.props.theme === 'Dark');
+const d = dark ? 1 : 0, blue = this.props.brand === 'Blue';
+const vars = Object.keys(TK).map((k) => '--' + k + ':' + ((blue && BL[k]) ? BL[k][d] : TK[k][d])).join(';');
+return {
+root: vars + ";font-family:'IBM Plex Sans',system-ui,sans-serif;background:var(--surface);color:var(--ink);min-height:100vh;display:block",
+themeLabel: dark ? 'Light theme' : 'Dark theme',
+toggleTheme: () => this.setState({ dark: !dark })
+};
+}
+}
+</script>
+
+
+</body></html>

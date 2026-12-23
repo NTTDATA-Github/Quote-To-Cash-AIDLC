@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title></title>
+<script src="3232eaae-745d-4c7a-9ac8-81e107944cbd"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+:root{--surface:#f7f9fc;--raised:#fff;--sunken:#eef1f6;--line:#e1e4ea;--lines:#c3c9d3;--ink:#141821;--muted:#5c6270;--brand:#0d6e63;--brandh:#0a5a51;--soft:#e3f3f0;--onb:#fff;--acc:#4f46e5;--accs:#ebeafe;--nf:#4c5261;--nb:#eef0f4;--pf:#1d5fc4;--pb:#e4edfc;--sf:#157a4a;--sb:#e1f5e9;--wf:#8a5a00;--wb:#fdf0d2;--df:#c0291c;--db:#fde3df}
+body{margin:0;background:var(--surface)}
+a{color:var(--brand)}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px;white-space:nowrap}
+.btn{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--lines);background:var(--raised);color:var(--ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.btn1{height:32px;padding:0 14px;border-radius:8px;border:none;background:var(--brand);color:var(--onb);font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.pn{background:var(--raised);border:1px solid var(--line);border-radius:12px}
+.cap{font-size:12px;color:var(--muted)}
+.chip{font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--raised);color:var(--ink)}
+select{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 8px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);text-align:left;padding:8px 12px;background:var(--sunken);border-bottom:1px solid var(--line)}
+.t td{padding:8px 12px;font-size:14px;border-bottom:1px solid var(--line)}
+.t tbody tr:last-child td{border-bottom:none}
+.li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:8px;text-decoration:none;color:var(--ink);border:1px solid transparent}
+.lab{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+input{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 10px}
+</style>
+</helmet>
+<div style="{{root}}">
+<dc-import name="ConsoleTopBar" active="setup" tab="types" hint-size="100%,97px"></dc-import>
+<main style="padding: 24px; max-width: 1440px; margin: 0 auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+
+<dc-import name="ConsoleTypeNav" active="status" hint-size="100%,130px"></dc-import>
+<div style="font-size: 14px; color: var(--muted)">SAP sends one-letter codes in several fields. Rules turn them into what resellers see. They're checked top to bottom and the first match wins. Custom rules for one connection are checked first.</div>
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+<section class="pn" style="flex: 1 1 380px; max-width: 460px; overflow: hidden">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 16px; flex-wrap: wrap"><span style="font-size: 16px; font-weight: 600">Rules for</span><sc-raw-select aria-label="Connection"><option>Northwind SAP, EU (with its custom rule)</option><option>All SAP connections</option></sc-raw-select></div>
+<sc-for list="{{rules}}" as="r" hint-placeholder-count="4">
+<button type="button" sc-camel-on-click="{{r.pick}}" style="{{r.rowStyle}}">
+<span class="mono" style="color: var(--muted); width: 18px">{{r.num}}</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 14px; font-weight: 600">{{r.name}}</span>
+<span style="font-size: 13px; color: var(--muted); line-height: 18px">{{r.summary}}</span>
+<sc-if value="{{r.custom}}" hint-placeholder-val="{{ false }}"><span style="align-self: flex-start; font-size: 11px; font-weight: 600; color: var(--wf); background: var(--wb); border-radius: 4px; padding: 1px 6px">Northwind SAP, EU only</span></sc-if>
+</span>
+<span style="{{r.thenStyle}}">{{r.then}}</span>
+</button>
+</sc-for>
+<div style="display: flex; justify-content: space-between; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--line); align-items: center; flex-wrap: wrap"><span class="cap">Nothing matches: status stays the same, and you get a warning.</span><button type="button" class="btn">+ Add rule</button></div>
+</section>
+
+<div style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+<section class="pn" style="padding: 18px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap"><h2 style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 600">Rule {{sel.num}}: {{sel.name}}</h2><span class="cap">{{sel.scope}}</span></div>
+<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span style="font-size: 14px; font-weight: 600">When</span>
+<div role="group" aria-label="Match" style="display: inline-flex; border: 1px solid var(--lines); border-radius: 8px; overflow: hidden"><button type="button" sc-camel-on-click="{{sel.setAll}}" style="{{sel.allStyle}}">all of these are true</button><button type="button" sc-camel-on-click="{{sel.setAny}}" style="{{sel.anyStyle}}">any of these is true</button></div></div>
+<div style="display: flex; flex-direction: column; gap: 8px; border-left: 2px solid var(--line); padding-left: 12px">
+<sc-for list="{{sel.rows}}" as="row" hint-placeholder-count="2">
+<sc-if value="{{row.isCond}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+<span class="mono" style="font-size: 12px; padding: 5px 8px; border-radius: 6px; background: var(--sunken)">{{row.field}}</span>
+<span style="font-size: 13px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--lines)">{{row.op}}</span>
+<sc-for list="{{row.vals}}" as="v" hint-placeholder-count="1"><span class="mono" style="font-size: 12px; padding: 4px 8px; border-radius: 999px; background: var(--soft); color: var(--brand); font-weight: 500">{{v}}</span></sc-for>
+<button type="button" aria-label="Remove condition" class="btn" style="height: 26px; width: 26px; padding: 0; justify-content: center; margin-left: auto">×</button>
+</div>
+</sc-if>
+<sc-if value="{{row.isGroup}}" hint-placeholder-val="{{ false }}">
+<div style="border: 1px dashed var(--lines); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span class="cap">and</span><div role="group" aria-label="Group match" style="display: inline-flex; border: 1px solid var(--lines); border-radius: 8px; overflow: hidden"><button type="button" sc-camel-on-click="{{row.setAll}}" style="{{row.allStyle}}">all of</button><button type="button" sc-camel-on-click="{{row.setAny}}" style="{{row.anyStyle}}">any of</button></div></div>
+<sc-for list="{{row.conds}}" as="c" hint-placeholder-count="2">
+<div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><span class="mono" style="font-size: 12px; padding: 5px 8px; border-radius: 6px; background: var(--sunken)">{{c.field}}</span><span style="font-size: 13px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--lines)">{{c.op}}</span><sc-for list="{{c.vals}}" as="v" hint-placeholder-count="1"><span class="mono" style="font-size: 12px; padding: 4px 8px; border-radius: 999px; background: var(--soft); color: var(--brand); font-weight: 500">{{v}}</span></sc-for></div>
+</sc-for>
+</div>
+</sc-if>
+</sc-for>
+<div style="display: flex; gap: 8px; flex-wrap: wrap"><button type="button" class="btn" style="height: 28px; font-size: 13px">+ Condition</button><button type="button" class="btn" style="height: 28px; font-size: 13px">+ Group</button><span class="cap" style="align-self: center">Operators: is any of, is none of, is empty, is not empty, contains, greater than, less than</span></div>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap"><span style="font-size: 14px; font-weight: 600">Then resellers see</span><span style="{{sel.thenStyle}}">{{sel.then}}</span><span class="cap">{{sel.why}}</span></div>
+</section>
+
+<section class="pn" style="padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 600">Try values</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px">
+<sc-for list="{{inputs}}" as="i" hint-placeholder-count="5"><label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted)"><span class="mono">{{i.label}}</span><input value="{{i.value}}" sc-camel-on-change="{{i.set}}" aria-label="{{i.label}}"></label></sc-for>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 15px">Resellers would see <span style="{{resultStyle}}">{{result}}</span><span class="cap">{{resultWhy}}</span></div>
+<ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px">
+<sc-for list="{{trace}}" as="t" hint-placeholder-count="4"><li style="{{t.style}}"><span class="mono" style="width: 18px">{{t.num}}</span><span style="flex: 1">{{t.name}}</span><span>{{t.res}}</span></li></sc-for>
+</ol>
+</section>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Light&quot;,&quot;Dark&quot;],&quot;default&quot;:&quot;Light&quot;},&quot;brand&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Teal&quot;,&quot;Blue&quot;],&quot;default&quot;:&quot;Teal&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:1240}}">
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { dark: null, sel: 'confirmed', modes: {}, vals: { process: 'A', billing: 'A', rejection: '', credit: 'A', delivery_block: '' } }; }
+renderVals() {
+const TK = { surface: ['#f7f9fc', '#0d1017'], raised: ['#ffffff', '#1f2530'], sunken: ['#eef1f6', '#161b25'], line: ['#e1e4ea', '#262d3a'], lines: ['#c3c9d3', '#39414f'], ink: ['#141821', '#eef1f6'], muted: ['#5c6270', '#9aa3b2'], brand: ['#0d6e63', '#2fd4c4'], brandh: ['#0a5a51', '#58e0d3'], soft: ['#e3f3f0', '#113a37'], onb: ['#ffffff', '#06201e'], acc: ['#4f46e5', '#a5a0fb'], accs: ['#ebeafe', '#241f52'], nf: ['#4c5261', '#c3cad6'], nb: ['#eef0f4', '#262d3a'], pf: ['#1d5fc4', '#8fb7ff'], pb: ['#e4edfc', '#16294a'], sf: ['#157a4a', '#74d99f'], sb: ['#e1f5e9', '#0f2f20'], wf: ['#8a5a00', '#f0c164'], wb: ['#fdf0d2', '#352709'], df: ['#c0291c', '#f09a90'], db: ['#fde3df', '#38100c'] };
+const BL = { brand: ['#2457c5', '#8fb3ff'], brandh: ['#1c47a3', '#b0c9ff'], soft: ['#e7eefc', '#16294a'], onb: ['#ffffff', '#0a1a3a'] };
+const dark = this.state.dark ?? (this.props.theme === 'Dark');
+const d = dark ? 1 : 0, blue = this.props.brand === 'Blue';
+const vars = Object.keys(TK).map((k) => '--' + k + ':' + ((blue && BL[k]) ? BL[k][d] : TK[k][d])).join(';');
+const LBL = { process: 'Processing', billing: 'Billing', rejection: 'Rejection', credit: 'Credit check', delivery_block: 'Delivery block' };
+const SAPF = { process: 'OverallSDProcessStatus', billing: 'OverallOrdReltdBillgStatus', rejection: 'OverallSDDocumentRejectionSts', credit: 'TotalCreditCheckStatus', delivery_block: 'DeliveryBlockReason' };
+const C = (f, op, v) => ({ f, op, v: v || [] });
+const modes = this.state.modes;
+const M = (key, def) => modes[key] ?? def;
+const R = [
+{ id: 'hold', name: 'On hold', custom: true, scope: 'Own rule of Northwind SAP, EU, checked first', group: { key: 'hold', mode: M('hold', 'any'), items: [C('credit', 'is any of', ['B']), C('delivery_block', 'is any of', ['01', '02'])] }, then: 'No change', why: 'Credit or delivery hold: not confirmed yet.' },
+{ id: 'cancel', name: 'Cancelled', scope: 'All SAP connections', group: { key: 'cancel', mode: M('cancel', 'all'), items: [C('rejection', 'is any of', ['C'])] }, then: 'Cancelled', why: 'Every line rejected: this is how SAP cancels.' },
+{ id: 'closed', name: 'Fully invoiced', scope: 'All SAP connections', group: { key: 'closed', mode: M('closed', 'all'), items: [C('billing', 'is any of', ['C'])] }, then: 'Closed', why: 'Billing complete.' },
+{ id: 'confirmed', name: 'Accepted', scope: 'All SAP connections', group: { key: 'confirmed', mode: M('confirmed', 'all'), items: [C('process', 'is any of', ['A', 'B', 'C']), { key: 'confirmed.g', mode: M('confirmed.g', 'any'), items: [C('credit', 'is empty'), C('credit', 'is any of', ['A'])] }] }, then: 'Confirmed', why: 'SAP accepted it and credit is not blocking.' }
+];
+const V = this.state.vals;
+const val = (f) => String(V[f] || '').trim().toUpperCase();
+const evc = (c) => { const x = val(c.f); if (c.op === 'is any of') return c.v.includes(x); if (c.op === 'is none of') return !c.v.includes(x); if (c.op === 'is empty') return x === ''; if (c.op === 'is not empty') return x !== ''; return false; };
+const evg = (g) => g.mode === 'all' ? g.items.every((it) => it.items ? evg(it) : evc(it)) : g.items.some((it) => it.items ? evg(it) : evc(it));
+const txt = (c) => LBL[c.f] + ' ' + c.op + (c.v.length ? ' ' + c.v.join(', ') : '');
+const sumg = (g) => g.items.map((it) => it.items ? '(' + it.items.map(txt).join(it.mode === 'all' ? ' and ' : ' or ') + ')' : txt(it)).join(g.mode === 'all' ? ' and ' : ' or ');
+const tstyle = (t) => 'flex:none;font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px;' + (t === 'Cancelled' ? 'color:var(--df);background:var(--db)' : t === 'Closed' ? 'color:var(--nf);background:var(--nb)' : t === 'Confirmed' ? 'color:var(--sf);background:var(--sb)' : 'color:var(--nf);background:var(--nb)');
+const sel = R.find((r) => r.id === this.state.sel) || R[3];
+const setMode = (key, m) => () => this.setState({ modes: Object.assign({}, modes, { [key]: m }) });
+const seg = (on) => 'height:30px;padding:0 10px;border:none;font:inherit;font-size:13px;cursor:pointer;' + (on ? 'background:var(--soft);color:var(--brand);font-weight:600' : 'background:var(--raised);color:var(--muted)');
+const cond = (c) => ({ field: SAPF[c.f], op: c.op, vals: c.v });
+const rows = sel.group.items.map((it) => it.items ? { isCond: false, isGroup: true, conds: it.items.map(cond), setAll: setMode(it.key, 'all'), setAny: setMode(it.key, 'any'), allStyle: seg(it.mode === 'all'), anyStyle: seg(it.mode === 'any') } : Object.assign({ isCond: true, isGroup: false }, cond(it)));
+let hit = -1;
+const trace = R.map((r, i) => { const m = hit < 0 && evg(r.group); if (m) hit = i; return { num: i + 1, name: r.name, res: hit === i ? '✓ matches, wins' : (hit >= 0 && hit < i ? 'not checked' : '✕ no match'), style: 'display:flex;gap:10px;font-size:13px;padding:6px 8px;border-radius:6px;' + (hit === i ? 'background:var(--soft);color:var(--brand);font-weight:600' : 'color:var(--muted)') }; });
+const result = hit >= 0 ? R[hit].then : 'No change';
+return {
+root: vars + ";font-family:'IBM Plex Sans',system-ui,sans-serif;background:var(--surface);color:var(--ink);min-height:100vh;display:block",
+rules: R.map((r, i) => ({ num: i + 1, name: r.name, summary: 'When ' + sumg(r.group), custom: !!r.custom, then: r.then, thenStyle: tstyle(r.then), pick: () => this.setState({ sel: r.id }), rowStyle: 'width:100%;display:flex;gap:12px;align-items:flex-start;padding:12px 16px;border:none;border-top:1px solid var(--line);font:inherit;color:var(--ink);text-align:left;cursor:pointer;background:' + (r.id === sel.id ? 'var(--soft);box-shadow:inset 3px 0 0 var(--brand)' : 'var(--raised)') })),
+sel: { num: R.indexOf(sel) + 1, name: sel.name, scope: sel.scope, then: sel.then, thenStyle: tstyle(sel.then), why: sel.why, rows, setAll: setMode(sel.group.key, 'all'), setAny: setMode(sel.group.key, 'any'), allStyle: seg(sel.group.mode === 'all'), anyStyle: seg(sel.group.mode === 'any') },
+inputs: Object.keys(SAPF).map((f) => ({ label: SAPF[f], value: V[f], set: (e) => this.setState({ vals: Object.assign({}, this.state.vals, { [f]: e.target.value }) }) })),
+trace, result, resultStyle: tstyle(result).replace('font-size:12px', 'font-size:14px'),
+resultWhy: hit >= 0 ? 'Rule ' + (hit + 1) + ': ' + R[hit].why : 'No rule matched, so the status stays as it was and you get a warning.',
+themeLabel: dark ? 'Light theme' : 'Dark theme', toggleTheme: () => this.setState({ dark: !dark })
+};
+}
+}
+
+</script>
+
+
+</body></html>

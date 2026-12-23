@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Admin console top bar</title>
+<script src="c92a32de-8b55-4b1d-8b4f-955c6952f1f3"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div style="font-family: 'IBM Plex Sans', system-ui, sans-serif; color: var(--ink, #141821); background: var(--raised, #ffffff); border-bottom: 1px solid var(--line, #e1e4ea)">
+<div style="padding: 0 24px; min-height: 56px; display: flex; align-items: center; gap: 28px; flex-wrap: wrap">
+<a href="ConsoleConflicts.dc.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink, #141821)">
+<span style="width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, #0d6e63 0%, #0ea5a0 55%, #22b8cf 100%); display: inline-flex; align-items: center; justify-content: center"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7h11l-3-3M16 17H5l3 3"></path></svg></span>
+<span style="display: flex; flex-direction: column; line-height: 1.15"><span style="font-size: 15px; font-weight: 600">Order-to-Cash</span><span style="font-size: 11px; color: var(--muted, #5c6270)">Admin console</span></span>
+</a>
+<nav aria-label="Main" style="display: flex; gap: 4px; align-self: stretch; flex-wrap: wrap">
+<sc-for list="{{items}}" as="it" hint-placeholder-count="4">
+<a href="{{it.href}}" style="{{it.style}}">
+<sc-if value="{{it.ai}}" hint-placeholder-val="{{ false }}"><svg width="15" height="15" sc-camel-view-box="0 0 24 24" fill="none" stroke="var(--acc, #4f46e5)" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4z"></path></svg></sc-if>
+{{it.label}}
+<sc-if value="{{it.hasCount}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; font-weight: 600; color: var(--df, #c0291c); background: var(--db, #fde3df); border-radius: 999px; padding: 0 7px">{{it.count}}</span></sc-if>
+</a>
+</sc-for>
+</nav>
+<div style="margin-left: auto; display: flex; align-items: center; gap: 12px">
+<label style="display: flex; align-items: center; gap: 8px; height: 32px; width: 280px; max-width: 100%; border: 1px solid var(--lines, #c3c9d3); border-radius: 8px; padding: 0 10px; background: var(--surface, #f7f9fc); color: var(--muted, #5c6270)">
+<svg width="15" height="15" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+<input aria-label="Search or ask" placeholder="Search or ask" style="flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 14px; color: var(--ink, #141821)">
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; border: 1px solid var(--line, #e1e4ea); border-radius: 4px; padding: 0 5px">Ctrl K</span>
+</label>
+<button type="button" aria-label="Profile menu: users, approvals, theme" style="width: 32px; height: 32px; border-radius: 50%; border: none; background: var(--soft, #e3f3f0); color: var(--brand, #0d6e63); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer">AR</button>
+</div>
+</div>
+<sc-if value="{{showTabs}}" hint-placeholder-val="{{ false }}">
+<nav aria-label="Setup" style="padding: 0 24px; display: flex; gap: 24px; border-top: 1px solid var(--line, #e1e4ea); flex-wrap: wrap">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="4"><a href="{{t.href}}" style="{{t.style}}">{{t.label}}</a></sc-for>
+</nav>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;active&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;conflicts&quot;,&quot;orders&quot;,&quot;assistant&quot;,&quot;setup&quot;],&quot;default&quot;:&quot;setup&quot;},&quot;tab&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;types&quot;,&quot;connections&quot;,&quot;subsidiaries&quot;,&quot;resellers&quot;],&quot;default&quot;:&quot;types&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:97}}">
+class Component extends DCLogic {
+renderVals() {
+const a = this.props.active ?? 'setup';
+const tab = this.props.tab ?? 'subsidiaries';
+const items = [['conflicts', 'Conflicts', 'ConsoleConflicts.dc.html', '99+'], ['orders', 'Orders', 'ConsoleOrders.dc.html'], ['assistant', 'Assistant', 'ConsoleAssistant.dc.html'], ['setup', 'Setup', 'ConsoleErpTypes.dc.html']].map((x) => ({
+label: x[1], href: x[2], count: x[3] || '', hasCount: !!x[3], ai: x[0] === 'assistant',
+style: 'display:inline-flex;align-items:center;gap:6px;padding:0 10px;font-size:14px;text-decoration:none;border-bottom:2px solid ' + (x[0] === a ? 'var(--brand,#0d6e63);color:var(--ink,#141821);font-weight:600' : 'transparent;color:var(--muted,#5c6270)')
+}));
+const tabs = [['types', 'ERP types', 'ConsoleErpTypes.dc.html'], ['connections', 'ERP connections', 'ConsoleConnections.dc.html'], ['subsidiaries', 'Subsidiaries', 'ConsoleSubsidiaries.dc.html'], ['resellers', 'Resellers', 'ConsoleResellers.dc.html']].map((x) => ({
+label: x[1], href: x[2],
+style: 'display:inline-flex;align-items:center;height:40px;font-size:14px;text-decoration:none;border-bottom:2px solid ' + (x[0] === tab ? 'var(--brand,#0d6e63);color:var(--ink,#141821);font-weight:600' : 'transparent;color:var(--muted,#5c6270)')
+}));
+return { items, tabs, showTabs: a === 'setup' };
+}
+}
+</script>
+
+
+</body></html>

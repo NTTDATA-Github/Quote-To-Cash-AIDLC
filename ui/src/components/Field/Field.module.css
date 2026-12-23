@@ -1,0 +1,42 @@
+.control {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--lines);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.control:disabled {
+  background: var(--sunken);
+  color: var(--muted);
+}
+
+select.control {
+  padding: 0 8px;
+}
+
+.mono {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 13px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.hint {
+  font-size: 12px;
+  color: var(--muted);
+}

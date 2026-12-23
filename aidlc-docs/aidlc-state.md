@@ -1062,3 +1062,40 @@ Not marked complete until the user explicitly approves.
   Resolve (advisory) + Claim + Retry (re-drive) and the two-sided Conflicting-fields diff in the
   drawer. "Failed Events" (a flat view of the same data) and the "accept ERP value into platform"
   acting path remain optional follow-ups; ERP Sync Status is out of scope (ADR-0027 amended).
+
+---
+
+## Increment — System revamp: configuration-driven ERP onboarding + Admin console redesign (Brownfield)
+- **Started**: 2026-12-17
+- **Goal**: Revamp the whole system to the Admin console redesign (`~/Downloads/ERP connections portal redesign - Admin console (1).html`). ERPs onboard through versioned configuration (ERP types), with no per-ERP adapter code. Remove code made unnecessary by this.
+- **Branch**: poc/config-engine
+
+### 🔵 INCEPTION PHASE (Revamp)
+- [x] Workspace Detection (brownfield, resume)
+- [x] Reverse Engineering — Completed and approved 2026-12-17; artifacts in `aidlc-docs/inception/reverse-engineering/`
+- [~] Requirements Analysis — comprehensive; decisions delegated to AI and recorded; `requirements/revamp-requirements.md` drafted; target architecture drafted in `application-design/revamp-target-architecture.md`; waiting for `requirements/revamp-follow-up-questions.md` (F1-F9) and approval
+- [ ] User Stories
+- [ ] Workflow Planning
+- [ ] Application Design
+- [ ] Units Generation
+
+## Reverse Engineering Status
+- [x] Reverse Engineering - Completed on 2026-12-17T00:30:00Z
+- **Artifacts Location**: aidlc-docs/inception/reverse-engineering/
+
+### Revamp standing directives (user, 2026-12-17)
+- Complete revamp; no patches or workarounds on the old structure.
+- Clean code organisation; delete old code that doesn't earn its place, including `erp-agent-service`.
+- AI selects libraries, justified per business need in NFR Requirements; user may override.
+
+### Revamp Extension Configuration
+| Extension | Enabled | Decided At |
+|---|---|---|
+| Security Baseline | Yes (all rules blocking) | Requirements Analysis (revamp, AI on user delegation) |
+| Resiliency Baseline | Yes (user decision points pending F2-F9) | Requirements Analysis (revamp, AI on user delegation) |
+| Property-Based Testing | Yes (full) | Requirements Analysis (revamp, AI on user delegation) |
+
+### Revamp workflow change (2026-12-17)
+- User asked for UI first with static data, then APIs and backend screen by screen.
+- Requirements treated as approved; G1-G4 (change-management reason, testing and incident references, fix-forward migrations) deferred to before Infrastructure Design.
+- [~] Code Generation (U10 Admin console UI, fixtures first) — steps 1-4 and 4b done, step 5 partly (Status rules, Errors);  plan in `construction/plans/admin-console-ui-code-generation-plan.md`

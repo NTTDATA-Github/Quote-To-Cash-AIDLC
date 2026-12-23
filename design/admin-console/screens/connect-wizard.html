@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title></title>
+<script src="4c5d990f-7e9b-47ac-bb11-10602215c28f"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+:root{--surface:#f7f9fc;--raised:#fff;--sunken:#eef1f6;--line:#e1e4ea;--lines:#c3c9d3;--ink:#141821;--muted:#5c6270;--brand:#0d6e63;--brandh:#0a5a51;--soft:#e3f3f0;--onb:#fff;--acc:#4f46e5;--accs:#ebeafe;--nf:#4c5261;--nb:#eef0f4;--pf:#1d5fc4;--pb:#e4edfc;--sf:#157a4a;--sb:#e1f5e9;--wf:#8a5a00;--wb:#fdf0d2;--df:#c0291c;--db:#fde3df}
+body{margin:0;background:var(--surface)}
+a{color:var(--brand)}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:13px}
+.bd{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px;white-space:nowrap}
+.btn{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--lines);background:var(--raised);color:var(--ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.btn1{height:32px;padding:0 14px;border-radius:8px;border:none;background:var(--brand);color:var(--onb);font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.pn{background:var(--raised);border:1px solid var(--line);border-radius:12px}
+.cap{font-size:12px;color:var(--muted)}
+.chip{font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--raised);color:var(--ink)}
+select{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 8px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);text-align:left;padding:8px 12px;background:var(--sunken);border-bottom:1px solid var(--line)}
+.t td{padding:8px 12px;font-size:14px;border-bottom:1px solid var(--line)}
+.t tbody tr:last-child td{border-bottom:none}
+.li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:8px;text-decoration:none;color:var(--ink);border:1px solid transparent}
+.lab{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+input{height:32px;border:1px solid var(--lines);border-radius:8px;background:var(--raised);color:var(--ink);font:inherit;font-size:14px;padding:0 10px}
+.f{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500}
+.f input,.f select{height:42px;border:1px solid var(--lines);border-radius:10px;padding:0 12px;font:inherit;font-weight:400;font-size:15px;color:var(--ink);background:var(--raised)}
+.hint{font-size:13px;font-weight:400;color:var(--muted)}
+</style>
+</helmet>
+<div style="{{root}}">
+<dc-import name="ConsoleTopBar" active="setup" tab="connections" hint-size="100%,97px"></dc-import>
+<main style="padding: 24px; max-width: 1440px; margin: 0 auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap"><a href="ConsoleConnections.dc.html" style="font-size: 14px; font-weight: 600; color: var(--brand); text-decoration: none">← ERP connections</a><span style="display: flex; gap: 8px; align-items: center"><span class="cap">Progress is saved as you go</span><a href="ConsoleConnections.dc.html" class="btn">Cancel setup</a></span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start">
+
+<nav aria-label="Setup steps" style="flex: 1 1 220px; max-width: 260px; display: flex; flex-direction: column; gap: 4px">
+<div style="font-family: 'IBM Plex Sans', sans-serif; font-size: 20px; font-weight: 600; margin-bottom: 16px">Connect your ERP</div>
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="6">
+<button type="button" sc-camel-on-click="{{s.go}}" style="{{s.rowStyle}}">
+<span style="{{s.dotStyle}}">{{s.mark}}</span>
+<span style="display: flex; flex-direction: column; gap: 2px; text-align: left">
+<span style="font-size: 14px; font-weight: 500">{{s.label}}</span>
+<span style="font-size: 12px; color: var(--muted)">{{s.sub}}</span>
+</span>
+</button>
+</sc-for>
+</nav>
+
+<section style="flex: 999 1 560px; min-width: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 16px; padding: 32px; display: flex; flex-direction: column; gap: 24px">
+<div style="font-size: 13px; color: var(--brand); font-weight: 500">Step {{num}} of 7</div>
+
+<sc-if value="{{step1}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 20px">
+<div><h1 style="margin: 0 0 6px; font-size: 26px; font-family: 'IBM Plex Sans', sans-serif; font-weight: 600">Which ERP do you use?</h1>
+<p style="margin: 0; color: var(--muted); font-size: 15px">Pick yours. We already know how it works, so most of the setup is done for you.</p></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px">
+<button type="button" style="text-align: left; border: 2px solid var(--brand); background: var(--soft); border-radius: 14px; padding: 18px; font: inherit; cursor: pointer">
+<div style="font-size: 16px; font-weight: 600; color: var(--brand)">SAP S/4HANA</div>
+<div style="font-size: 13px; color: var(--brand); margin-top: 4px">Ready to connect</div>
+</button>
+<button type="button" style="text-align: left; border: 1px solid var(--line); background: var(--raised); border-radius: 14px; padding: 18px; font: inherit; cursor: pointer">
+<div style="font-size: 16px; font-weight: 600">NetSuite</div>
+<div style="font-size: 13px; color: var(--muted); margin-top: 4px">Ready to connect</div>
+</button>
+<a href="ConsoleNewErp.dc.html" style="text-decoration: none; color: inherit; border: 1px dashed var(--lines); border-radius: 14px; padding: 18px">
+<div style="font-size: 16px; font-weight: 600">Not in the list?</div>
+<div style="font-size: 13px; color: var(--sf); margin-top: 4px">Set it up with the assistant →</div>
+</a>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{step2}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 20px">
+<div><h1 style="margin: 0 0 6px; font-size: 26px; font-family: 'IBM Plex Sans', sans-serif; font-weight: 600">Name it and tell us where it is</h1>
+<p style="margin: 0; color: var(--muted); font-size: 15px">Your IT team can give you the web address.</p></div>
+<label class="f">Connection name<input value="Northwind, Northwind SAP, EU"><span class="hint">Only your team sees this. You can change it later.</span></label>
+<label class="f">Web address of your SAP system<input value="https://my300456-api.s4hana.example.com"><span class="hint">It usually starts with https:// and ends in .com or .cloud</span></label>
+<div class="f">Is this a test or a live system?
+<div style="display: flex; gap: 10px; flex-wrap: wrap">
+<button type="button" class="btn" style="border: 1px solid var(--lines); background: var(--raised)">Test system</button>
+<button type="button" class="btn" style="border: 2px solid var(--brand); background: var(--soft); color: var(--brand)">Live system</button>
+</div></div>
+</div>
+</sc-if>
+
+<sc-if value="{{step3}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 20px">
+<div><h1 style="margin: 0 0 6px; font-size: 26px; font-family: 'IBM Plex Sans', sans-serif; font-weight: 600">How should we sign in?</h1>
+<p style="margin: 0; color: var(--muted); font-size: 15px">We sign in as a dedicated integration user, never as a person.</p></div>
+<label class="f">Sign-in method<sc-raw-select><option>App login (recommended for SAP)</option><option>Username and password</option></sc-raw-select><span class="hint">Your SAP team will know which one is set up.</span></label>
+<label class="f">Login address<input value="https://eu-auth.example.com/oauth/token"></label>
+<label class="f">App ID<input value="portal-eu-client"></label>
+<div class="f">App secret
+<div style="display: flex; gap: 10px; flex-wrap: wrap">
+<input type="password" value="xxxxxxxxxxxxxxxxxxxx" aria-label="App secret" style="flex: 1 1 260px; height: 42px; border: 1px solid var(--lines); border-radius: 10px; padding: 0 12px; font: inherit; font-size: 15px">
+<button type="button" class="btn" style="border: none; background: var(--brand); color: var(--onb)">Save and test sign-in</button>
+</div>
+<span class="hint">It goes straight into a secure vault. Once saved, nobody can view it, including our support team. You can only replace it.</span>
+</div>
+<div style="display: flex; gap: 12px; align-items: center; background: var(--sb); border: 1px solid var(--sf); border-radius: 12px; padding: 12px 14px; font-size: 14px; color: var(--sf); flex-wrap: wrap">
+<span style="width: 24px; height: 24px; border-radius: 50%; background: var(--sb); color: var(--sf); display: inline-flex; align-items: center; justify-content: center; font-size: 13px">✓</span>
+<span style="flex: 1 1 260px">SAP accepted the login. Secret saved today by you, ending in ••a91f.</span>
+</div>
+<label class="f">When does this secret expire? <span class="hint">Optional. We remind you 14 days before, so orders never stop.</span><input type="date" style="max-width: 220px"></label>
+<div style="display: flex; gap: 14px; align-items: flex-start; border: 1px dashed var(--lines); border-radius: 12px; padding: 16px">
+<svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none"><circle cx="9" cy="8" r="3.5"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M18 8v6M15 11h6"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 15px; font-weight: 500">Someone in IT has the secret?</div>
+<div style="font-size: 14px; color: var(--muted)">Invite them. They get a one-time link that opens only this sign-in step, and it expires after 72 hours. Nobody else sees what they type.</div>
+<div style="display: flex; gap: 10px; flex-wrap: wrap"><input placeholder="it.admin@northwind.com" aria-label="Colleague's email" style="flex: 1 1 220px; height: 38px; border: 1px solid var(--lines); border-radius: 10px; padding: 0 12px; font: inherit; font-size: 14px"><button type="button" class="btn" style="height: 38px; border: 1px solid var(--lines); background: var(--raised)">Send invite</button></div>
+</div></div>
+</div>
+</sc-if>
+
+<sc-if value="{{step4}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 18px">
+<div><h1 style="margin: 0 0 6px; font-size: 22px; font-weight: 600">Which subsidiaries use this SAP system?</h1>
+<p style="margin: 0; color: var(--muted); font-size: 15px">One SAP system can hold several companies. Each subsidiary gets its own sales area, so its orders land in the right place.</p></div>
+<sc-raw-table class="t" style="border: 1px solid var(--line); border-radius: 8px">
+<sc-raw-thead><sc-raw-tr><sc-raw-th scope="col" style="width: 34%">Subsidiary</sc-raw-th><sc-raw-th scope="col" style="width: 22%">Sales organization</sc-raw-th><sc-raw-th scope="col" style="width: 22%">Distribution channel</sc-raw-th><sc-raw-th scope="col" style="width: 22%">Division</sc-raw-th></sc-raw-tr></sc-raw-thead>
+<sc-raw-tbody>
+<sc-raw-tr><sc-raw-td>Northwind EU</sc-raw-td><sc-raw-td><input value="1010" aria-label="Sales organization for Northwind EU" style="width: 90px"></sc-raw-td><sc-raw-td><input value="20" aria-label="Channel for Northwind EU" style="width: 70px"></sc-raw-td><sc-raw-td><input value="00" aria-label="Division for Northwind EU" style="width: 70px"></sc-raw-td></sc-raw-tr>
+<sc-raw-tr><sc-raw-td>Northwind Nordics</sc-raw-td><sc-raw-td><input value="1020" aria-label="Sales organization for Northwind Nordics" style="width: 90px"></sc-raw-td><sc-raw-td><input value="10" aria-label="Channel for Northwind Nordics" style="width: 70px"></sc-raw-td><sc-raw-td><input value="00" aria-label="Division for Northwind Nordics" style="width: 70px"></sc-raw-td></sc-raw-tr>
+</sc-raw-tbody></sc-raw-table>
+<div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap"><button type="button" class="btn">+ Add a subsidiary</button><span class="hint">We check each sales area exists in SAP before you continue.</span></div>
+</div>
+</sc-if>
+
+<sc-if value="{{step5}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 18px">
+<div><h1 style="margin: 0 0 6px; font-size: 26px; font-family: 'IBM Plex Sans', sans-serif; font-weight: 600">Field mapping for this connection</h1>
+<p style="margin: 0; color: var(--muted); font-size: 15px">Mapping belongs to this connection. Start from the SAP standard, or change it for this system only. Other connections are never affected.</p></div>
+<button type="button" sc-camel-on-click="{{pickTpl}}" style="{{tplStyle}}"><span style="font-size: 15px; font-weight: 600">Follow the SAP standard mapping <span class="bd" style="background: var(--accs); color: var(--acc); margin-left: 6px">Default</span></span><span style="font-size: 14px; color: var(--muted)">46 fields. When the SAP standard is updated, this connection gets the update.</span><a href="ConsoleMapping.dc.html" style="font-size: 14px">View the standard mapping</a></button>
+<button type="button" sc-camel-on-click="{{pickCust}}" style="{{custStyle}}"><span style="font-size: 15px; font-weight: 600">Customise for this connection</span><span style="font-size: 14px; color: var(--muted)">Starts as a copy of the standard. Fields you do not change keep following it.</span></button>
+<sc-if value="{{isCust}}" hint-placeholder-val="{{ false }}">
+<div class="pn" style="overflow: clip"><sc-raw-table class="t"><sc-raw-thead><sc-raw-tr><sc-raw-th>Field in SAP order</sc-raw-th><sc-raw-th>We fill it with</sc-raw-th><sc-raw-th>Source</sc-raw-th></sc-raw-tr></sc-raw-thead><sc-raw-tbody>
+<sc-raw-tr><sc-raw-td>Customer PO number</sc-raw-td><sc-raw-td>Reseller's PO number</sc-raw-td><sc-raw-td><span class="bd" style="background: var(--sb); color: var(--sf)">Follows standard</span></sc-raw-td></sc-raw-tr>
+<sc-raw-tr><sc-raw-td>Sales organization</sc-raw-td><sc-raw-td>From the subsidiary's sales area</sc-raw-td><sc-raw-td><span class="bd" style="background: var(--sb); color: var(--sf)">Follows standard</span></sc-raw-td></sc-raw-tr>
+<sc-raw-tr><sc-raw-td>Order reference</sc-raw-td><sc-raw-td>Last 20 characters of PO number</sc-raw-td><sc-raw-td><span class="bd" style="background: var(--accs); color: var(--acc)">Changed here</span></sc-raw-td></sc-raw-tr>
+</sc-raw-tbody></sc-raw-table></div>
+<div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center"><a href="ConsoleMapping.dc.html" class="btn">Edit all fields</a><span class="cap">Reset any field to the standard later.</span></div>
+</sc-if>
+</div>
+</sc-if>
+<sc-if value="{{step6}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 18px">
+<div><h1 style="margin: 0 0 6px; font-size: 26px; font-family: 'IBM Plex Sans', sans-serif; font-weight: 600">Match portal products to your codes</h1>
+<p style="margin: 0; color: var(--muted); font-size: 15px">Resellers order using portal product names. Tell us the code for each one in your SAP. Orders with an unmatched product are held, never guessed.</p></div>
+<div style="display: flex; gap: 10px; flex-wrap: wrap">
+<button type="button" class="btn" style="border: 1px solid var(--lines); background: var(--raised)">Upload a spreadsheet</button>
+<button type="button" class="btn" style="border: 1px solid var(--lines); background: var(--raised)">Copy from Northwind, US</button>
+</div>
+<sc-raw-table class="t">
+<sc-raw-thead><sc-raw-tr><sc-raw-th scope="col" style="width: 50%">Product in the portal</sc-raw-th><sc-raw-th scope="col" style="width: 30%">Your code in SAP</sc-raw-th><sc-raw-th scope="col" style="width: 20%">Unit</sc-raw-th></sc-raw-tr></sc-raw-thead>
+<sc-raw-tbody>
+<sc-raw-tr><sc-raw-td>Laptop 14" (TG11)</sc-raw-td><sc-raw-td>TG11-LAP14</sc-raw-td><sc-raw-td>Piece</sc-raw-td></sc-raw-tr>
+<sc-raw-tr><sc-raw-td>Docking station (TG12)</sc-raw-td><sc-raw-td>TG12-DOCKU4</sc-raw-td><sc-raw-td>Piece</sc-raw-td></sc-raw-tr>
+<sc-raw-tr><sc-raw-td>Monitor 27" (TG20)</sc-raw-td><sc-raw-td style="color: var(--wf)">Not matched yet</sc-raw-td><sc-raw-td>Piece</sc-raw-td></sc-raw-tr>
+</sc-raw-tbody>
+</sc-raw-table>
+</div>
+</sc-if>
+
+<sc-if value="{{step7}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 20px">
+<div><h1 style="margin: 0 0 6px; font-size: 26px; font-family: 'IBM Plex Sans', sans-serif; font-weight: 600">Try it with a test order</h1>
+<p style="margin: 0; color: var(--muted); font-size: 15px">We walk a sample order through every step. Nothing reaches your SAP.</p></div>
+<ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px">
+<li style="display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px"><span style="width: 24px; height: 24px; border-radius: 50%; background: var(--sb); color: var(--sf); display: inline-flex; align-items: center; justify-content: center; font-size: 13px">✓</span><span style="font-size: 15px">We can sign in</span></li>
+<li style="display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px"><span style="width: 24px; height: 24px; border-radius: 50%; background: var(--sb); color: var(--sf); display: inline-flex; align-items: center; justify-content: center; font-size: 13px">✓</span><span style="font-size: 15px">We check the order isn't already in their system</span></li>
+<li style="display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px"><span style="width: 24px; height: 24px; border-radius: 50%; background: var(--sb); color: var(--sf); display: inline-flex; align-items: center; justify-content: center; font-size: 13px">✓</span><span style="font-size: 15px">The order is ready to send: 2 products, 50 pieces</span></li>
+<li style="display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--wf); background: var(--wb); border-radius: 12px"><span style="width: 24px; height: 24px; border-radius: 50%; background: var(--wb); color: var(--wf); display: inline-flex; align-items: center; justify-content: center; font-size: 13px">!</span><span style="font-size: 15px; color: var(--wf)">1 product isn't matched yet. Orders with it would be held. <a href="#">Fix it</a></span></li>
+</ol>
+<div style="background: var(--sunken); border: 1px solid var(--line); border-radius: 12px; padding: 18px">
+<div style="font-size: 13px; color: var(--muted); margin-bottom: 10px">What your SAP will receive</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px 24px; font-size: 14px">
+<div><div style="color: var(--muted); font-size: 12px">Reseller's customer number</div>10100007</div>
+<div><div style="color: var(--muted); font-size: 12px">Reseller's PO number</div>CDW-PO-10422</div>
+<div><div style="color: var(--muted); font-size: 12px">Sales organization</div>1010 <span style="color: var(--brand); font-size: 12px">from step 4</span></div>
+<div><div style="color: var(--muted); font-size: 12px">Lines</div>TG11-LAP14 × 25, TG12-DOCKU4 × 25</div>
+</div>
+<a href="#" style="display: inline-block; margin-top: 12px; font-size: 13px">Show the technical request</a>
+</div>
+</div>
+</sc-if>
+
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 20px; border-top: 1px solid var(--line); flex-wrap: wrap">
+<button type="button" class="btn" sc-camel-on-click="{{back}}" style="border: 1px solid var(--lines); background: var(--raised); color: var(--ink)">Back</button>
+<button type="button" class="btn" sc-camel-on-click="{{next}}" style="border: none; background: var(--brand); color: var(--onb)">{{nextLabel}}</button>
+</div>
+</section>
+
+<aside style="flex: 1 1 240px; max-width: 280px; display: flex; flex-direction: column; gap: 12px">
+<div style="background: var(--raised); border: 1px solid var(--line); border-radius: 14px; padding: 18px">
+<div style="font-size: 14px; font-weight: 600; margin-bottom: 8px">Good to know</div>
+<p style="margin: 0; font-size: 14px; color: var(--muted); line-height: 1.55">{{tip}}</p>
+</div>
+<div style="background: var(--raised); border: 1px solid var(--line); border-radius: 14px; padding: 18px">
+<div style="font-size: 14px; font-weight: 600; margin-bottom: 8px">Stuck?</div>
+<p style="margin: 0 0 10px; font-size: 14px; color: var(--muted); line-height: 1.55">Invite a colleague from IT to finish the technical steps.</p>
+<a href="#" style="font-size: 14px">Invite a colleague</a>
+</div>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;theme&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;Light&quot;, &quot;Dark&quot;], &quot;default&quot;: &quot;Light&quot;}, &quot;brand&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;Teal&quot;, &quot;Blue&quot;], &quot;default&quot;: &quot;Teal&quot;}, &quot;startStep&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;1&quot;, &quot;2&quot;, &quot;3&quot;, &quot;4&quot;, &quot;5&quot;, &quot;6&quot;], &quot;default&quot;: &quot;1&quot;}, &quot;$preview&quot;: {&quot;width&quot;: 1440, &quot;height&quot;: 1300}}">
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { step: null }; }
+renderVals() {
+const __TK = { surface: ['#f7f9fc', '#0d1017'], raised: ['#ffffff', '#1f2530'], sunken: ['#eef1f6', '#161b25'], line: ['#e1e4ea', '#262d3a'], lines: ['#c3c9d3', '#39414f'], ink: ['#141821', '#eef1f6'], muted: ['#5c6270', '#9aa3b2'], brand: ['#0d6e63', '#2fd4c4'], brandh: ['#0a5a51', '#58e0d3'], soft: ['#e3f3f0', '#113a37'], onb: ['#ffffff', '#06201e'], acc: ['#4f46e5', '#a5a0fb'], accs: ['#ebeafe', '#241f52'], nf: ['#4c5261', '#c3cad6'], nb: ['#eef0f4', '#262d3a'], pf: ['#1d5fc4', '#8fb7ff'], pb: ['#e4edfc', '#16294a'], sf: ['#157a4a', '#74d99f'], sb: ['#e1f5e9', '#0f2f20'], wf: ['#8a5a00', '#f0c164'], wb: ['#fdf0d2', '#352709'], df: ['#c0291c', '#f09a90'], db: ['#fde3df', '#38100c'] };
+const __BL = { brand: ['#2457c5', '#8fb3ff'], brandh: ['#1c47a3', '#b0c9ff'], soft: ['#e7eefc', '#16294a'], onb: ['#ffffff', '#0a1a3a'] };
+const __d = this.props.theme === 'Dark' ? 1 : 0, __b = this.props.brand === 'Blue';
+const __root = Object.keys(__TK).map((k) => '--' + k + ':' + ((__b && __BL[k]) ? __BL[k][__d] : __TK[k][__d])).join(';') + ";font-family:'IBM Plex Sans',system-ui,sans-serif;background:var(--surface);color:var(--ink);min-height:100vh;display:block";
+
+const step = this.state.step ?? Number(this.props.startStep ?? '1');
+const labels = [['Choose the ERP','SAP S/4HANA'],['Name and address','Where their system lives'],['Sign-in','How we log in'],['Subsidiaries','Who uses this system'],['Field mapping','Standard or custom'],['Products','Match product codes'],['Test and go live','Nothing is sent yet']];
+const tips = [
+'Each ERP is set up once and reused. Picking SAP fills in how orders are sent and how statuses are read.',
+'A test system is a safe copy of your live one. If you have one, connect it first.',
+'Use a dedicated integration user with only the rights to create and read sales orders. If its password changes in SAP, replace it here; we warn you the moment sign-in starts failing.',
+'Sales areas belong to each subsidiary, not to the SAP system. Wrong codes are the most common reason orders bounce.',
+'Mapping is saved for this connection only. Most teams keep the standard and change a field only when their SAP needs it.',
+'You can add more matches any time. New products show up here when a held order needs one.',
+'Go live sends real orders from now on. You can pause the connection at any time.'];
+const cust = this.state.mapMode === 'custom';
+const card = (on) => 'display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;font:inherit;color:var(--ink);cursor:pointer;padding:16px 18px;border-radius:12px;background:var(--raised);border:' + (on ? '2px solid var(--brand)' : '1px solid var(--lines)');
+const steps = labels.map((l, i) => {
+const n = i + 1, cur = n === step, done = n < step;
+return {
+label: l[0], sub: l[1], mark: done ? '✓' : String(n),
+go: () => this.setState({ step: n }),
+rowStyle: 'display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:12px;border:none;font:inherit;color:var(--ink);cursor:pointer;text-align:left;background:' + (cur ? 'var(--raised);box-shadow:0 0 0 1px var(--line)' : 'transparent'),
+dotStyle: 'flex:none;width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;' + (cur ? 'background:var(--brand);color:var(--onb)' : done ? 'background:var(--sb);color:var(--sf)' : 'background:var(--sunken);color:var(--muted)')
+};
+});
+return { root: __root,
+pickTpl: () => this.setState({ mapMode: 'template' }), pickCust: () => this.setState({ mapMode: 'custom' }), isCust: cust, tplStyle: card(!cust), custStyle: card(cust),
+steps, num: step, tip: tips[step - 1],
+step1: step === 1, step2: step === 2, step3: step === 3, step4: step === 4, step5: step === 5, step6: step === 6, step7: step === 7,
+nextLabel: step === 7 ? 'Go live' : 'Continue',
+next: () => this.setState({ step: Math.min(7, step + 1) }),
+back: () => this.setState({ step: Math.max(1, step - 1) })
+};
+}
+}
+</script>
+
+
+</body></html>
