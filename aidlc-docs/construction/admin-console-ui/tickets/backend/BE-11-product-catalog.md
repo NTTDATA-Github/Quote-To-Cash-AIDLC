@@ -52,9 +52,21 @@ pieces around the no-catalog model instead.
   the per-quote-line model that replaced it (no catalog, no matching step at all). This
   ticket assumes the former only because the UI was built that way; it may be the UI that
   needs to change instead.
-- If reintroducing it: add a product catalog as a new, small reference-data module (same
-  shape as `src/modules/reference/` already is for connections/tenancy): `product_id`,
-  `name`, `code`, `unit`.
+- **A third option worth weighing before committing to a stored catalog**: `list_items`/
+  `list_customers` exist and work, but **only on the old `NetSuiteAdapter` class**
+  (`src/modules/integration/erp/infrastructure/netsuite_adapter.py`) — checked directly:
+  `ConfigEngineAdapter`, which the registry now actually builds for NetSuite's real
+  delivery, has no `list_items`/`list_customers` at all. So "reuse the existing
+  capability" isn't free: either add an equivalent read operation to the config engine
+  (new work, not reuse), or call the old, no-longer-used-for-delivery `NetSuiteAdapter`
+  class just for this one read — which re-creates the exact "two adapter implementations
+  for one ERP" problem BE-15 is trying to retire. Decide this alongside BE-15, not
+  separately from it. The underlying idea — query the ERP's real item list on demand
+  instead of storing a copy — is still sound and worth comparing against a stored catalog;
+  it just needs a real home in the engine, not an assumed drop-in.
+- If reintroducing a stored catalog instead: add a product catalog as a new, small
+  reference-data module (same shape as `src/modules/reference/` already is for
+  connections/tenancy): `product_id`, `name`, `code`, `unit`.
 - Add a per-connection mapping table from `product_id` to that ERP connection's item code
   (what `DraftProduct.erpCode` and `ConnectionSubsidiary`'s shared product codes already
   assume exists).

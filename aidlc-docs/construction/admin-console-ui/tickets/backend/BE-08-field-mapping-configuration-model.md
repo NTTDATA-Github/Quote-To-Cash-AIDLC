@@ -137,6 +137,66 @@ put it behind the real schema, real persistence, and real auth."
       (`ErrorSettings`/`RetryPolicy`) are served from the same document, reusing
       `preview.py`'s `map_status` for the status-rule trial.
 
+## Resolution (closed)
+
+Built `src/modules/integration/erp/type_document/` — a real, Postgres-persisted, versioned
+document (migration `0030_erp_type_documents`) covering Field Mapping, Status Rules and
+Error Handling together, exposed through the operator schema (`typeDocument`,
+`fieldMappings`, `statusRuleSet`, `errorSettings` queries; `saveTypeDocumentDraft`/
+`approveTypeDocumentVersion`/`saveConnectionOverrideDraft`/`approveConnectionOverride`
+mutations). It's deliberately its own schema, not a serialized `config_engine.Profile`: a
+`Profile` describes how to *call* an ERP; this document describes how to *translate*
+fields, for an operator to read/approve. `FieldMapping.rule` is a `config_engine.mapping`
+rule dict, extended here with the `condition` transform (`cases`) and a real
+`leave_empty | hold | use_connection_setting` missing-value policy (`mapping.py`,
+`HoldForReview`) — so the live test, saved-example replay and status-rule trial
+(`type_document/domain/evaluate.py`) run through the exact same evaluation code real
+delivery uses, not a parallel calculator.
+
+**Decisions made, as asked:**
+- **`error_rule` dropped from `ChangeKind`** (`ui/src/data/connections/types.ts`). The
+  UI's own `ErrorRule`/`ErrorSettings` carry no connection/scope concept at all (unlike
+  `StatusRule`'s `scope` field) — they were never designed to be overridden per
+  connection, so `ChangeKind` now matches: `field_mapping` and `status_rule` only.
+  `config_engine`'s separate, lower-level `merge.py`-style restriction (profile-level HTTP
+  error classification can't be overridden per instance) was never actually ported into
+  `config_engine` at all (checked: no `merge.py` under `config_engine/`) — it governs a
+  different concern (is a response terminal/transient) from this document's `error_rules`
+  (reseller-facing action/message/retry), so there was no real structural conflict once
+  the two were told apart, only the UI's `error_rule` entry.
+- **Document-is-the-config vs. codegen**: confirmed via `MappingService`'s eligibility
+  check (`has_adapter`) that the one-shot `submitMapping`/`approveMapping` flow is
+  disjoint from this ticket's scope — it's gated OFF for any erp_type with a real adapter
+  (NetSuite/Odoo already have `ConfigEngineAdapter`), so there's no overlap to resolve.
+  **However**: this new document does NOT yet drive live delivery for either ERP. Request
+  building still reads the static `builtin_profiles/*.json` via `BuiltinProfileRepository`,
+  and live order-status reconciliation runs through the wholly separate, hand-written
+  `STATUS_MAPPERS` dict in `domain/status_mapping.py` — `Profile.status_rules`/
+  `status.evaluate()` (the thing `type_document` also reuses) turned out to have **no
+  live call site at all today**, in either the old or the new engine. So "the document IS
+  the config" is the right direction and nothing blocks it structurally, but actually
+  regenerating a live `Profile` from an edited Field Mapping document (tree surgery over
+  `operations[...].body`/`query`/`args`), and rewiring `reconcile.py` to read
+  `status_rules` from this document instead of `STATUS_MAPPERS`, is real, separate,
+  cross-cutting follow-up work — not attempted here (too large and too risky to bundle
+  into this ticket; `reconcile.py`'s status mapping is an already-working production path).
+
+**What's covered**: versioned/diffed/approvable document with the six named checks;
+`condition` transform + missing-value policy, functional not cosmetic; connection-level
+override precedence for field mappings AND status rules, enforced server-side
+(`TypeDocumentService._merge`/`get_merged_fields`/`get_merged_status_rules`); live test +
+saved-example replay + status-rule trial, all sharing the real evaluation path; Postgres
+repos (migration applied and round-tripped against a real `postgres` container in this
+session) plus in-memory ones wired into both `composition.py` profiles.
+
+**What's deliberately cut, reported rather than silently skipped**: read-direction field
+mappings (extract trees are JMESPath, a different shape — not attempted); `RetryPolicy`
+is stored but nothing reads it anywhere in the codebase yet, so it changes no behavior;
+the UI's nested `ConditionGroup` for status rules is only supported when it's a single
+`all`-group of `any_of` leaf conditions (anything richer is rejected by the schema check,
+not silently flattened); and, as above, neither Field Mapping nor Status Rules edits
+reach live delivery/reconciliation yet.
+
 ## Related
 
 - [BE-02](BE-02-assistant-real-nlu.md) — the assistant's NLU gap; this ticket is the data

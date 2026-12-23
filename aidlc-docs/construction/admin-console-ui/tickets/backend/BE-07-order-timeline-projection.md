@@ -48,7 +48,17 @@ missed delivery for one order. And `OrderSummary.status` collapses what the back
 as four separate enums (`status`, `fulfillment_status`, `delivery_status`,
 `invoice_status`) into one of five UI values (`confirmed | waiting | rejected | closed |
 held`) — that collapsing rule needs to be defined and done server-side, not guessed
-per-screen on the frontend.
+per-screen on the frontend. **One specific case worth naming explicitly within "waiting"**:
+confirmed by reading both adapters, a pushed order lands in the ERP unconfirmed by design
+— Odoo's `submit()` creates a `sale.order` in `state: "draft"` (a Quotation) and never
+calls `action_confirm`; NetSuite's own status mapper comment calls "Pending Approval"
+"deliberately no-transition: the order exists but isn't confirmed yet." Both map to no
+canonical transition at all (`_map_odoo`/`_map_netsuite` return `None`), so an order can
+sit as "waiting" indefinitely with zero distinction between "ERP hasn't gotten to it yet"
+and any other reason — and nothing reminds anyone it needs a human in the ERP to confirm
+it. Worth a distinct sub-status or a cause in BE-06's conflict grouping (e.g. "N orders
+pending ERP confirmation, oldest 9 days") rather than leaving it indistinguishable from
+every other "waiting" order.
 
 ## Why it matters
 

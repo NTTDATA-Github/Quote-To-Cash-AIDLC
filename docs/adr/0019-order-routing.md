@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted |
+| Status | Accepted — its routing/notification mechanism still holds; its order-origin claim ("does not create purchase orders or sales orders") is amended by [ADR-0028](0028-order-origin-push-draft-erp-confirms.md) |
 | Affects | `connections`, `tenancy`, `ordering`, `integration`, outbound webhooks |
 
 ## In one sentence

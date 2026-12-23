@@ -34,6 +34,7 @@ under a minute.
 | [0025](0025-mock-netsuite-mcp-server.md) | An MCP server exposes the existing mock NetSuite to agents over Streamable HTTP, forwarding to the mock's `/demo` surface — one shared fake, isolated deps, not in `src/` | Superseded by 0026 |
 | [0026](0026-mcp-over-erp-adapter-port.md) | One ERP-agnostic MCP server drives NetSuite and SAP through the real `ErpAdapter` port (mock↔real config-only); adds a read-only `SapAdapter`, kept out of the platform registry | Proposed |
 | [0027](0027-conflict-resolution-architecture.md) | Operator conflict page: the taxonomy→data mapping, boundary-safe detection, advisory→acting resolution; amended to drop ERP Sync Status (observability, not resolution) and treat "Failed Events" as a view of the conflict data, keeping dead-letters separate | Proposed (amended) |
+| [0028](0028-order-origin-push-draft-erp-confirms.md) | A reseller's PO is written into the ERP as an unconfirmed draft (Odoo Quotation / NetSuite Pending Approval); the ERP's own confirmation, not this product, is the real event — amends 0019's order-origin claim, reconciling it with the quote-to-order push flow already shipped | Accepted |
 
 ## How to read one
 
