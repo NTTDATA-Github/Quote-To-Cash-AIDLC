@@ -4,9 +4,22 @@ title: Replace both remaining fake assistant boxes with real extraction (Connect
 category: Backend
 severity: Medium
 source: UX Audit §16; expanded after BE-13 closed and the same bug was found on a sibling page
+status: Closed (commit 6147d28)
 ---
 
 # Replace both remaining fake assistant boxes with real extraction
+
+## Closed
+
+Both boxes now call real extraction, following BE-13's exact shape. Overview reuses
+BE-13's type-level propose/apply mutations directly; Connections got a new, parallel
+instance-level module (`connection_override_proposal.py`/`connection_override_proposer.py`)
+scoped to fields already mapped for the connection. Along the way, fixed a pre-existing
+BE-13 bug where the stale-version guard always compared the document to itself. Verified
+independently: full backend suite (637 passed/6 skipped), ruff/import-linter clean, tsc
+clean, vitest (79/89, the 10 `OrdersPage.test.tsx` failures pre-existing/unrelated), and
+live in-browser verification of both boxes against a real running backend (structured
+proposal → accept → confirmed the real write via GraphQL).
 
 **Related**: [FE-14](../frontend/FE-14-assistant-boxes-standardize.md) (standardizing the
 three assistant boxes' *interaction pattern* — inline review vs. JSON redirect; doesn't
