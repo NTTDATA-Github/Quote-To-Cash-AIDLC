@@ -27,6 +27,9 @@ dependencies = [
     # calls erp-agent-service) — not just tests. Confirmed the hard way: a `pip install .`
     # production image crashes the worker with ModuleNotFoundError without this here.
     "httpx==0.27.2",
+    # Used at runtime by integration/erp/config_engine (every profile's `extract`/`when`
+    # expressions) — was only present transitively (via boto3), undeclared here.
+    "jmespath==1.1.0",
 ]
 
 [project.optional-dependencies]
@@ -45,6 +48,11 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+# builtin_profiles/*.json has no __init__.py (it's data, not a sub-package), so
+# packages.find never picks it up on its own — confirmed missing from a built wheel.
+"modules.integration.erp.config_engine.infrastructure" = ["builtin_profiles/*.json"]
 
 # --- static typing: strict across our code ---
 [tool.mypy]

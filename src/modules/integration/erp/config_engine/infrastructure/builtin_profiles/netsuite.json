@@ -1,0 +1,302 @@
+{
+  "erp_type": "NETSUITE",
+  "name": "NetSuite (SuiteTalk REST)",
+  "api_style": "REST_JSON",
+  "auth": {
+    "allowed_methods": ["OAUTH1_HMAC_SHA256"],
+    "default": "OAUTH1_HMAC_SHA256"
+  },
+  "list_join": "per_item",
+  "quantity_text": "drop_trailing_zero",
+  "require_before_submit": [
+    {
+      "name": "erp_customer_id",
+      "format": "integer",
+      "missing_message": "no erp_customer_id on the order \u2014 the reseller is not linked to a NetSuite customer",
+      "invalid_message": "erp_customer_id {value} is not a valid NetSuite customer id"
+    }
+  ],
+  "line_resolutions": [
+    {
+      "name": "item_id",
+      "values_from": "product_key",
+      "collect": "first",
+      "on_missing": "fail",
+      "missing_message": "no NetSuite item with itemid '{value}' \u2014 sync it in NetSuite before retrying",
+      "operation": [
+        {
+          "name": "resolve_item",
+          "method": "POST",
+          "path": "/services/rest/query/v1/suiteql",
+          "headers": {"Prefer": "transient"},
+          "body": {"q": {"template": "SELECT id FROM item WHERE itemid = '{value|sql}'"}},
+          "extract": {"result": "items[0].id"}
+        }
+      ]
+    },
+    {
+      "name": "unit_id",
+      "values_from": "unit_of_measure",
+      "collect": "first",
+      "on_missing": "omit",
+      "operation": [
+        {
+          "name": "resolve_unit",
+          "method": "POST",
+          "path": "/services/rest/query/v1/suiteql",
+          "headers": {"Prefer": "transient"},
+          "body": {"q": {"template": "SELECT id FROM unitstypeuom WHERE unitname = '{value|sql}'"}},
+          "extract": {"result": "items[0].id"}
+        }
+      ]
+    },
+    {
+      "name": "tax_id",
+      "values_from": "tax_codes",
+      "collect": "first",
+      "on_missing": "omit",
+      "operation": [
+        {
+          "name": "resolve_tax",
+          "method": "POST",
+          "path": "/services/rest/query/v1/suiteql",
+          "headers": {"Prefer": "transient"},
+          "body": {"q": {"template": "SELECT id FROM salestaxitem WHERE itemid = '{value|sql}'"}},
+          "extract": {"result": "items[0].id"}
+        }
+      ]
+    }
+  ],
+  "operations": {
+    "find_existing": [
+      {
+        "name": "lookup_by_eid",
+        "when": "order_id",
+        "method": "GET",
+        "path": "/services/rest/record/v1/salesOrder/eid:{order_id}",
+        "not_found_ok": true,
+        "extract": {"erp_order_id": "id"}
+      }
+    ],
+    "submit": [
+      {
+        "name": "create",
+        "method": "POST",
+        "path": "/services/rest/record/v1/salesOrder",
+        "body": {
+          "entity": {"id": {"from": "erp_customer_id", "required": true, "format": "digits"}},
+          "item": {
+            "items": {
+              "each": "lines",
+              "map": {
+                "item": {"id": {"from": "item_id"}},
+                "quantity": {"from": "quantity"},
+                "rate": {"from": "net_price"},
+                "units": {"id": {"from": "unit_id"}},
+                "taxCode": {"id": {"from": "tax_id"}}
+              }
+            }
+          },
+          "externalId": {"from": "order_id"},
+          "shipAddress": {"from": "ship_to"},
+          "otherRefNum": {"from": "client_reference"}
+        },
+        "extract": {
+          "erp_order_id": [{"header": "location", "pattern": "([^/]+)/?$"}, "id"]
+        }
+      }
+    ],
+    "fetch_status": [
+      {
+        "name": "get",
+        "method": "GET",
+        "path": "/services/rest/record/v1/salesOrder/{erp_order_id}",
+        "not_found_ok": true,
+        "extract": {
+          "status": "status.refName || status.id || status",
+          "order_status": "orderStatus.refName || orderStatus.id || orderStatus"
+        }
+      }
+    ],
+    "fetch_order": [
+      {
+        "name": "get_order",
+        "method": "GET",
+        "path": "/services/rest/record/v1/salesOrder/{erp_order_id}",
+        "not_found_ok": true,
+        "save_as": "order",
+        "extract": {
+          "erp_order_id": "id",
+          "client_reference": "externalId || tranId || id"
+        }
+      },
+      {
+        "name": "lines_for_order",
+        "when": "order.erp_order_id",
+        "method": "POST",
+        "path": "/services/rest/query/v1/suiteql",
+        "headers": {"Prefer": "transient"},
+        "body": {
+          "q": {
+            "template": "SELECT i.itemid AS itemid, tl.quantity AS quantity, tl.rate AS rate FROM transactionline tl JOIN item i ON i.id = tl.item WHERE tl.transaction = {erp_order_id|int}"
+          }
+        },
+        "save_as": "lines",
+        "extract": {
+          "records": {
+            "list_path": "items",
+            "fields": {
+              "product_key": "itemid",
+              "quantity": "abs(to_number(quantity))",
+              "unit_price": "rate"
+            }
+          }
+        }
+      }
+    ],
+    "fetch_partner_orders": [
+      {
+        "name": "list_orders",
+        "method": "POST",
+        "path": "/services/rest/query/v1/suiteql",
+        "headers": {"Prefer": "transient"},
+        "body": {
+          "q": {
+            "template": "SELECT id, tranid, externalid, subsidiary FROM transaction WHERE type = 'SalesOrd' AND entity = {partner_id|int}"
+          }
+        },
+        "save_as": "primary",
+        "extract": {
+          "records": {
+            "list_path": "items",
+            "fields": {
+              "erp_order_id": "id",
+              "client_reference": "externalid || tranid || id",
+              "erp_company_id": "subsidiary"
+            }
+          }
+        }
+      },
+      {
+        "name": "lines_for_order",
+        "each": "primary.records",
+        "method": "POST",
+        "path": "/services/rest/query/v1/suiteql",
+        "headers": {"Prefer": "transient"},
+        "body": {
+          "q": {
+            "template": "SELECT i.itemid AS itemid, tl.quantity AS quantity, tl.rate AS rate FROM transactionline tl JOIN item i ON i.id = tl.item WHERE tl.transaction = {erp_order_id|int}"
+          }
+        },
+        "save_as": "lines",
+        "extract": {
+          "records": {
+            "list_path": "items",
+            "fields": {
+              "product_key": "itemid",
+              "quantity": "abs(to_number(quantity))",
+              "unit_price": "rate"
+            }
+          }
+        }
+      }
+    ],
+    "fetch_shipments": [
+      {
+        "name": "list_fulfillments",
+        "method": "POST",
+        "path": "/services/rest/query/v1/suiteql",
+        "headers": {"Prefer": "transient"},
+        "body": {
+          "q": {
+            "template": "SELECT id, tranid FROM transaction WHERE type = 'ItemShip' AND createdfrom = {erp_order_id|int}"
+          }
+        },
+        "save_as": "primary",
+        "extract": {
+          "records": {
+            "list_path": "items",
+            "fields": {"erp_shipment_id": "id", "proof_of_delivery": "tranid || id"}
+          }
+        }
+      },
+      {
+        "name": "lines_for_fulfillment",
+        "each": "primary.records",
+        "method": "POST",
+        "path": "/services/rest/query/v1/suiteql",
+        "headers": {"Prefer": "transient"},
+        "body": {
+          "q": {
+            "template": "SELECT i.itemid AS itemid, tl.quantity AS quantity, tl.rate AS rate FROM transactionline tl JOIN item i ON i.id = tl.item WHERE tl.transaction = {erp_shipment_id|int}"
+          }
+        },
+        "save_as": "lines",
+        "extract": {
+          "records": {
+            "list_path": "items",
+            "fields": {"product_key": "itemid", "quantity": "abs(to_number(quantity))"}
+          }
+        }
+      }
+    ],
+    "fetch_invoices": [
+      {
+        "name": "list_invoices",
+        "method": "POST",
+        "path": "/services/rest/query/v1/suiteql",
+        "headers": {"Prefer": "transient"},
+        "body": {
+          "q": {
+            "template": "SELECT id, tranid FROM transaction WHERE type = 'CustInvc' AND createdfrom = {erp_order_id|int}"
+          }
+        },
+        "save_as": "primary",
+        "extract": {
+          "records": {
+            "list_path": "items",
+            "fields": {"erp_invoice_id": "id", "number": "tranid || id"}
+          }
+        }
+      },
+      {
+        "name": "lines_for_invoice",
+        "each": "primary.records",
+        "method": "POST",
+        "path": "/services/rest/query/v1/suiteql",
+        "headers": {"Prefer": "transient"},
+        "body": {
+          "q": {
+            "template": "SELECT i.itemid AS itemid, tl.quantity AS quantity, tl.rate AS rate FROM transactionline tl JOIN item i ON i.id = tl.item WHERE tl.transaction = {erp_invoice_id|int}"
+          }
+        },
+        "save_as": "lines",
+        "extract": {
+          "records": {
+            "list_path": "items",
+            "fields": {"product_key": "itemid", "quantity": "abs(to_number(quantity))"}
+          }
+        }
+      }
+    ],
+    "cancel": [
+      {
+        "name": "delete",
+        "method": "DELETE",
+        "path": "/services/rest/record/v1/salesOrder/{erp_order_id}",
+        "not_found_ok": true
+      }
+    ],
+    "test_connection": [
+      {
+        "name": "ping",
+        "method": "GET",
+        "path": "/services/rest/record/v1/salesOrder/eid:__connection_check__",
+        "not_found_ok": true
+      }
+    ]
+  },
+  "errors": {
+    "transient": [429, "5XX"]
+  }
+}

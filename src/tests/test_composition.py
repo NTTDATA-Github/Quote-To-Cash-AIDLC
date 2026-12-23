@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import threading
 from dataclasses import dataclass
 from decimal import Decimal
@@ -8,7 +9,6 @@ from unittest.mock import patch
 
 from scripts.mock_netsuite import MockNetSuiteState, make_handler, seed_default
 from src.composition import _matched_lines, _native_erp_probe_for
-from src.modules.integration.erp.infrastructure.odoo_adapter import OdooAdapter, _OdooError
 from src.modules.sales.ordering.domain.models import OrderLine
 from src.shared.config import get_settings
 
@@ -136,13 +136,37 @@ def test_native_erp_probe_uses_odoos_real_authentication() -> None:
     probe = _native_erp_probe_for(get_settings())
     target_args = ("ODOO", "http://odoo", {"database": "odoo", "username": "admin"}, "secret")
 
-    with patch.object(OdooAdapter, "_authenticate", return_value=1):
+    def fake_urlopen(request: object, *args: object, **kwargs: object) -> object:
+        class _Resp:
+            def __enter__(self) -> _Resp:
+                return self
+
+            def __exit__(self, *exc: object) -> bool:
+                return False
+
+            def read(self) -> bytes:
+                return json.dumps({"jsonrpc": "2.0", "id": 1, "result": 1}).encode()
+
+        return _Resp()
+
+    with patch("urllib.request.urlopen", fake_urlopen):
         ok = probe(*target_args)
     assert ok is not None and ok.error is None
 
-    with patch.object(
-        OdooAdapter, "_authenticate", side_effect=_OdooError("authentication failed", terminal=True)
-    ):
+    def fake_urlopen_denied(request: object, *args: object, **kwargs: object) -> object:
+        class _Resp:
+            def __enter__(self) -> _Resp:
+                return self
+
+            def __exit__(self, *exc: object) -> bool:
+                return False
+
+            def read(self) -> bytes:
+                return json.dumps({"jsonrpc": "2.0", "id": 1, "result": False}).encode()
+
+        return _Resp()
+
+    with patch("urllib.request.urlopen", fake_urlopen_denied):
         failed = probe(*target_args)
     assert failed is not None and failed.error is not None
     assert "authentication failed" in failed.error

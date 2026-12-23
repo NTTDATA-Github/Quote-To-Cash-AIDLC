@@ -1,0 +1,79 @@
+{
+  "erp_type": "SAP",
+  "name": "SAP S/4HANA (OData API_SALES_ORDER_SRV, read-only)",
+  "api_style": "REST_JSON",
+  "auth": {
+    "allowed_methods": ["BASIC"],
+    "default": "BASIC"
+  },
+  "list_join": "grouped",
+  "unsupported": {
+    "submit": "SAP adapter is read-only: order create/cancel is not wired (no write surface on the mock, and real SAP order creation needs CSRF + deep insert). See ADR-0026.",
+    "cancel": "SAP adapter is read-only: order create/cancel is not wired (no write surface on the mock, and real SAP order creation needs CSRF + deep insert). See ADR-0026.",
+    "fetch_shipments": "the sales-order OData surface carries no delivery documents",
+    "fetch_invoices": "the sales-order OData surface carries no billing documents"
+  },
+  "operations": {
+    "fetch_status": [
+      {
+        "name": "list_orders",
+        "method": "GET",
+        "path": "/sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder",
+        "query": {"$format": "json", "$filter": "SalesOrder eq '{erp_order_id|odata}'"},
+        "not_found_ok": true,
+        "extract": {
+          "records": {
+            "list_path": "d.results",
+            "fields": {
+              "status": "OverallSDProcessStatus",
+              "status_text": "(OverallSDProcessStatus=='A' && 'Not Processed') || (OverallSDProcessStatus=='B' && 'In Process') || (OverallSDProcessStatus=='C' && 'Completed') || OverallSDProcessStatus"
+            },
+            "pick_where": {"SalesOrder": "erp_order_id"}
+          }
+        }
+      }
+    ],
+    "fetch_partner_orders": [
+      {
+        "name": "list_orders",
+        "method": "GET",
+        "path": "/sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder",
+        "query": {"$format": "json", "$filter": "SoldToParty eq '{partner_id|odata}'"},
+        "save_as": "primary",
+        "extract": {
+          "records": {
+            "list_path": "d.results",
+            "fields": {
+              "erp_order_id": "SalesOrder",
+              "_join_key": "SalesOrder",
+              "erp_company_id": "SalesOrganization",
+              "currency": "TransactionCurrency"
+            },
+            "pick_where": {"SoldToParty": "partner_id"}
+          }
+        }
+      },
+      {
+        "name": "list_items",
+        "method": "GET",
+        "path": "/sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrderItem",
+        "query": {"$format": "json"},
+        "save_as": "lines",
+        "extract": {
+          "records": {
+            "list_path": "d.results",
+            "fields": {
+              "_join_key": "SalesOrder",
+              "product_key": "Material",
+              "quantity": "RequestedQuantity"
+            },
+            "group_by": "_join_key"
+          }
+        }
+      }
+    ]
+  },
+  "errors": {
+    "transient": [429, "5XX"]
+  }
+}

@@ -1,0 +1,294 @@
+{
+  "erp_type": "ODOO",
+  "name": "Odoo (JSON-RPC)",
+  "api_style": "JSON_RPC",
+  "auth": {
+    "allowed_methods": ["NONE"],
+    "default": "NONE"
+  },
+  "list_join": "grouped",
+  "require_before_submit": [
+    {
+      "name": "erp_customer_id",
+      "format": "integer",
+      "missing_message": "no erp_customer_id on the order \u2014 the reseller is not linked to an ERP customer",
+      "invalid_message": "erp_customer_id {value} is not a valid Odoo partner id"
+    }
+  ],
+  "line_resolutions": [
+    {
+      "name": "item_id",
+      "values_from": "product_key",
+      "collect": "first",
+      "on_missing": "fail",
+      "missing_message": "no Odoo product with default_code '{value}' \u2014 sync it in Odoo before retrying",
+      "operation": [
+        {
+          "name": "resolve_product",
+          "rpc_model": "product.product",
+          "rpc_action": "search",
+          "args": [[[["default_code", "=", {"from": "value"}]]], {"limit": 1}],
+          "extract": {"result": "[0]"}
+        }
+      ]
+    },
+    {
+      "name": "uom_id",
+      "values_from": "unit_of_measure",
+      "collect": "first",
+      "on_missing": "omit",
+      "operation": [
+        {
+          "name": "resolve_uom",
+          "rpc_model": "uom.uom",
+          "rpc_action": "search",
+          "args": [[[["name", "=", {"from": "value"}]]], {"limit": 1}],
+          "extract": {"result": "[0]"}
+        }
+      ]
+    },
+    {
+      "name": "tax_ids",
+      "values_from": "tax_codes",
+      "collect": "all",
+      "on_missing": "omit",
+      "operation": [
+        {
+          "name": "resolve_tax",
+          "rpc_model": "account.tax",
+          "rpc_action": "search",
+          "args": [[[["name", "=", {"from": "value"}]]], {"limit": 1}],
+          "extract": {"result": "[0]"}
+        }
+      ]
+    }
+  ],
+  "operations": {
+    "find_existing": [
+      {
+        "name": "find_by_ref",
+        "rpc_model": "sale.order",
+        "rpc_action": "search_read",
+        "when": "order_id",
+        "args": [[[["client_order_ref", "=", {"from": "order_id"}]]], {"fields": ["name"], "limit": 1}],
+        "extract": {"erp_order_id": "[0].name"}
+      }
+    ],
+    "submit": [
+      {
+        "name": "create",
+        "rpc_model": "sale.order",
+        "rpc_action": "create",
+        "args": [[{
+          "partner_id": {"from": "erp_customer_id", "format": "integer"},
+          "order_line": {"each": "lines", "map": [0, 0, {
+            "product_id": {"from": "item_id", "format": "integer"},
+            "product_uom_qty": {"from": "quantity"},
+            "price_unit": {"from": "net_price"},
+            "product_uom": {"from": "uom_id"},
+            "tax_id": [[6, 0, {"from": "tax_ids"}]]
+          }]},
+          "client_order_ref": {"from": "order_id"}
+        }], {}],
+        "save_as": "created",
+        "extract": {"id": "@"}
+      },
+      {
+        "name": "read_name",
+        "rpc_model": "sale.order",
+        "rpc_action": "read",
+        "args": [[[{"from": "created.id"}], ["name"]], {}],
+        "extract": {"erp_order_id": "[0].name"}
+      }
+    ],
+    "fetch_status": [
+      {
+        "name": "find",
+        "rpc_model": "sale.order",
+        "rpc_action": "search_read",
+        "args": [[[["name", "=", {"from": "erp_order_id"}]]], {"fields": ["state", "invoice_status"], "limit": 1}],
+        "not_found_ok": true,
+        "extract": {"state": "[0].state", "invoice_status": "[0].invoice_status"}
+      }
+    ],
+    "fetch_partner_orders": [
+      {
+        "name": "list_orders",
+        "rpc_model": "sale.order",
+        "rpc_action": "search_read",
+        "args": [[[["partner_id", "=", {"from": "partner_id", "format": "integer"}]]], {"fields": ["name", "client_order_ref", "currency_id", "company_id"]}],
+        "save_as": "primary",
+        "extract": {
+          "records": {
+            "list_path": "@",
+            "fields": {
+              "_join_key": "id",
+              "erp_order_id": "name",
+              "client_reference": "client_order_ref || name",
+              "erp_company_id": "company_id[0]",
+              "currency": "currency_id[1]"
+            }
+          }
+        }
+      },
+      {
+        "name": "list_lines",
+        "rpc_model": "sale.order.line",
+        "rpc_action": "search_read",
+        "args": [[[["order_id", "in", {"each": "primary.records", "map": {"from": "_join_key"}}], ["display_type", "in", [false, "product"]], ["product_id", "!=", false]]], {"fields": ["order_id", "product_id", "product_uom_qty", "price_unit"]}],
+        "save_as": "lines",
+        "extract": {
+          "records": {
+            "list_path": "@",
+            "fields": {"_join_key": "order_id[0]", "product_ref": "product_id[0]", "quantity": "product_uom_qty", "unit_price": "price_unit"},
+            "group_by": "_join_key"
+          }
+        },
+        "lookup": {
+          "values_from": "product_ref",
+          "into": "product_key",
+          "operation": [
+            {
+              "name": "read_products",
+              "rpc_model": "product.product",
+              "rpc_action": "read",
+              "args": [[{"from": "ids"}, ["default_code"]], {}],
+              "extract": {"records": {"list_path": "@", "fields": {"key": "id", "value": "default_code"}}}
+            }
+          ]
+        }
+      }
+    ],
+    "fetch_shipments": [
+      {
+        "name": "find_order",
+        "rpc_model": "sale.order",
+        "rpc_action": "search_read",
+        "args": [[[["name", "=", {"from": "erp_order_id"}]]], {"fields": ["picking_ids"], "limit": 1}],
+        "not_found_ok": true,
+        "save_as": "order_lookup",
+        "extract": {"picking_ids": "[0].picking_ids"}
+      },
+      {
+        "name": "list_pickings",
+        "rpc_model": "stock.picking",
+        "rpc_action": "search_read",
+        "when": "order_lookup.picking_ids",
+        "args": [[[["id", "in", {"from": "order_lookup.picking_ids"}], ["state", "=", "done"], ["move_ids", "!=", false]]], {"fields": ["name"]}],
+        "save_as": "primary",
+        "extract": {
+          "records": {
+            "list_path": "@",
+            "fields": {"_join_key": "id", "erp_shipment_id": "id", "proof_of_delivery": "name || id"}
+          }
+        }
+      },
+      {
+        "name": "list_moves",
+        "rpc_model": "stock.move",
+        "rpc_action": "search_read",
+        "when": "order_lookup.picking_ids",
+        "args": [[[["picking_id", "in", {"each": "primary.records", "map": {"from": "_join_key"}}], ["state", "=", "done"], ["product_id", "!=", false]]], {"fields": ["picking_id", "product_id", "quantity"]}],
+        "save_as": "lines",
+        "extract": {
+          "records": {
+            "list_path": "@",
+            "fields": {"_join_key": "picking_id[0]", "product_ref": "product_id[0]", "quantity": "quantity"},
+            "group_by": "_join_key"
+          }
+        },
+        "lookup": {
+          "values_from": "product_ref",
+          "into": "product_key",
+          "operation": [
+            {
+              "name": "read_products",
+              "rpc_model": "product.product",
+              "rpc_action": "read",
+              "args": [[{"from": "ids"}, ["default_code"]], {}],
+              "extract": {"records": {"list_path": "@", "fields": {"key": "id", "value": "default_code"}}}
+            }
+          ]
+        }
+      }
+    ],
+    "fetch_invoices": [
+      {
+        "name": "find_order",
+        "rpc_model": "sale.order",
+        "rpc_action": "search_read",
+        "args": [[[["name", "=", {"from": "erp_order_id"}]]], {"fields": ["invoice_ids"], "limit": 1}],
+        "not_found_ok": true,
+        "save_as": "order_lookup",
+        "extract": {"invoice_ids": "[0].invoice_ids"}
+      },
+      {
+        "name": "list_invoices",
+        "rpc_model": "account.move",
+        "rpc_action": "search_read",
+        "when": "order_lookup.invoice_ids",
+        "args": [[[["id", "in", {"from": "order_lookup.invoice_ids"}], ["state", "=", "posted"], ["move_type", "=", "out_invoice"], ["invoice_line_ids", "!=", false]]], {"fields": ["name"]}],
+        "save_as": "primary",
+        "extract": {
+          "records": {
+            "list_path": "@",
+            "fields": {"_join_key": "id", "erp_invoice_id": "id", "number": "name || id"}
+          }
+        }
+      },
+      {
+        "name": "list_lines",
+        "rpc_model": "account.move.line",
+        "rpc_action": "search_read",
+        "when": "order_lookup.invoice_ids",
+        "args": [[[["move_id", "in", {"each": "primary.records", "map": {"from": "_join_key"}}], ["display_type", "in", [false, "product"]], ["product_id", "!=", false]]], {"fields": ["move_id", "product_id", "quantity"]}],
+        "save_as": "lines",
+        "extract": {
+          "records": {
+            "list_path": "@",
+            "fields": {"_join_key": "move_id[0]", "product_ref": "product_id[0]", "quantity": "quantity"},
+            "group_by": "_join_key"
+          }
+        },
+        "lookup": {
+          "values_from": "product_ref",
+          "into": "product_key",
+          "operation": [
+            {
+              "name": "read_products",
+              "rpc_model": "product.product",
+              "rpc_action": "read",
+              "args": [[{"from": "ids"}, ["default_code"]], {}],
+              "extract": {"records": {"list_path": "@", "fields": {"key": "id", "value": "default_code"}}}
+            }
+          ]
+        }
+      }
+    ],
+    "cancel": [
+      {
+        "name": "find",
+        "rpc_model": "sale.order",
+        "rpc_action": "search_read",
+        "args": [[[["name", "=", {"from": "erp_order_id"}]]], {"fields": ["id"], "limit": 1}],
+        "extract": {"id": "[0].id"},
+        "require": "id",
+        "require_message": "order not found",
+        "save_as": "found"
+      },
+      {
+        "name": "do_cancel",
+        "rpc_model": "sale.order",
+        "rpc_action": "action_cancel",
+        "args": [[[{"from": "found.id"}]], {}],
+        "extract": {}
+      }
+    ],
+    "test_connection": [
+      {"name": "ping"}
+    ]
+  },
+  "errors": {
+    "transient": ["5XX"]
+  }
+}
