@@ -74,12 +74,14 @@ the wire; "no sign-in needed" was wrong for every Odoo call; a connection with n
 orders yet couldn't be tested at all. Full account in the session's own report.
 
 Independently re-verified before committing: full test suite (791 backend, 96 UI) and
-lint all passed; 8 of the highest-risk claims spot-checked directly against the code
+lint all passed; 5 of the highest-risk claims spot-checked directly against the code
 (write-ops gate, cancel guard, the JSON-RPC envelope against the real sender, template
 filter preservation, timeout enforcement at both call sites) all confirmed exactly as
-reported; 3 of the live-browser claims (missing-field placeholder naming, a failed run
-showing no stale "understood" panel, a genuine 404 shown bare rather than as "404 OK")
-re-driven live again, independently, with the same result.
+reported; separately, 3 of the live-browser claims (missing-field placeholder naming, a
+failed run showing no stale "understood" panel, a genuine 404 shown bare rather than as
+"404 OK") were re-driven live again, independently, against the running app, with the
+same result — 8 checks in total, not 8 "against the code" as an earlier version of this
+note said; the 3 live ones were against the running app, not a code read.
 
 **Surfaced, not caused**: the Connect wizard's SAP step 7 now honestly fails (`✗ 'sap-s4'
 isn't supported yet.`), where the old fixture-only dry run always silently said "ready."
