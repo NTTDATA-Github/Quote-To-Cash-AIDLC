@@ -4,7 +4,22 @@ title: SubsidiaryType is missing most of what the Subsidiary page needs, includi
 category: backend
 severity: Medium
 source: schema-gap-analysis (ui/src/data/subsidiaries/types.ts vs src/api/graphql/operator/schema.py)
+status: Closed (commit 08b2f82)
 ---
+
+## Closed
+
+All six acceptance criteria pass: the missing display fields, the companies-for-connection
+and reseller-usage queries, the pending request exposed on `SubsidiaryType`, and the
+fixture-only UI layer replaced with real GraphQL (the `VITE_DATA_SOURCE` switch FE-19
+used). This is what makes BE-01's `ApprovalActions` component — mounted but inert on this
+page until now — actually functional. Live-verified end to end: a real unrouted
+subsidiary, a real requested move, a different real ADMIN approving/rejecting it, each
+re-confirmed via direct GraphQL. One real regression this ticket introduced
+(`SubsidiarySummary.connectionId`/`connectionName` becoming nullable broke
+`resellers/api.ts`'s assumption that they're never null) was caught on review — via
+`git stash` + a clean `tsc` run, not just checking the erroring file's own diff — and
+fixed with an honest rejection rather than papering over the type error.
 
 ## Area
 
