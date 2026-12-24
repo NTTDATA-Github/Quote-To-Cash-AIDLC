@@ -51,6 +51,21 @@ This is the schema work the revamped Conflicts page actually needs before it can
 to anything real. Without it, the frontend's bulk-resolve and grouped-cause UI (FE-05,
 already written) has no backend action to call that matches its own shape.
 
+## Decisions (2026-12-24): both open questions are now resolved by closed tickets
+
+- **`"approval"`-kind choice reuses BE-01's workflow directly.** BE-01 (closed) built a
+  generic `ApprovalRequest` primitive with a `kind -> applier` map, already extended once
+  by BE-09 (`subsidiary_move`) and about to be extended again by BE-21
+  (`connection_override`). Add `conflict_resolution` as a fourth kind rather than building
+  a second approval mechanism — same pattern, same primitive.
+- **Connection incidents build directly on BE-12's `ErpInstance.health`.** BE-12 Slice 1
+  (closed) already built the computed health value (`working | cant_sign_in |
+  unreachable | not_live | paused`) backed by real, stored check results — the
+  poll-and-store-vs-derive-on-read question this ticket originally raised is settled by
+  that work. A connection incident is just: for each `ErpInstance` whose health isn't
+  `working`, how many orders are blocked behind it — a join against the existing order
+  state, not new per-instance state.
+
 ## Recommended fix
 
 - Add a cause-grouping query (e.g. `conflictGroups`) that aggregates open conflicts by
@@ -70,11 +85,10 @@ already written) has no backend action to call that matches its own shape.
   staleness problem; pass the group's conflict ids instead, and return a per-id outcome.
   Cover both actions the mock `choices` need: bulk resolve (wrapping `resolve_conflict`)
   and bulk retry (wrapping `retry_delivery`).
-- Connection incidents: resolve the open design question above (poll-and-store vs.
-  derive-on-read) together with the Connections ticket (see Related) — this is really the
-  same "connection health" gap, just read from the Conflicts page.
-- Decide, together with BE-01, whether a `"approval"`-kind choice is just a bulk action
-  targeted at the approval workflow BE-01 builds, rather than a second mechanism.
+- Connection incidents: build on `ErpInstance.health` directly (decided above) — a join
+  from non-`working` connections to their blocked order count, not new per-instance state.
+- Approval-gated resolution: add `conflict_resolution` as a new kind on BE-01's
+  `ApprovalRequest` primitive (decided above).
 
 ## Acceptance criteria
 
@@ -84,8 +98,9 @@ already written) has no backend action to call that matches its own shape.
 - [ ] A bulk-resolve and a bulk-retry action each take explicit ids (not a group id) and
       report a per-id outcome, matching the dead-letter actions' pattern.
 - [ ] A query reports, per ERP connection, how many orders are blocked behind a sign-in or
-      reachability failure, built on whatever BE-12 decides for connection health.
-- [ ] Decision recorded on whether approval-gated resolution reuses BE-01's workflow.
+      reachability failure, built on BE-12's `ErpInstance.health`.
+- [ ] Approval-gated conflict resolution goes through BE-01's `ApprovalRequest` primitive
+      as a new `conflict_resolution` kind, not a second mechanism.
 
 ## Related
 
