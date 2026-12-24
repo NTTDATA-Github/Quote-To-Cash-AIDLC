@@ -4,7 +4,27 @@ title: Orders query has no filtering/pagination, and no narrative timeline proje
 category: backend
 severity: High
 source: schema-gap-analysis (ui/src/data/orders/types.ts vs src/api/graphql/operator/schema.py)
+status: Closed (commit 8bf9a63)
 ---
+
+## Closed
+
+All six acceptance criteria pass, verified by the full test/lint bar and a live
+in-browser check against the real backend. The open question (whether `payload` already
+captured what the timeline needs) resolved to "no" — this was genuinely new write-time
+capture (`OrderSentToErp`/`OrderConfirmed`/`OrderClosed`/`OrderCancelled` gained
+default-valued fields, zero migration), not just a read-side projection, exactly as the
+ticket flagged it might be.
+
+A real bug was caught during live verification: the capture was first added to the
+hand-written `OdooAdapter`/`NetSuiteAdapter`, which turn out to be dead code in
+production (kept only for `scripts/mcp_erp.py` and differential tests) — the real path
+is `ConfigEngineAdapter`. Moved there once live testing showed null values on fresh
+orders.
+
+Known minor leftover, accepted rather than cleaned up: the now-pointless capture code in
+the dead `OdooAdapter`/`NetSuiteAdapter` classes was left in place (harmless — their
+differential tests don't check the new fields). Not worth its own ticket.
 
 ## Area
 
