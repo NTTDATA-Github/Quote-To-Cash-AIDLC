@@ -385,3 +385,40 @@ def test_cannot_assign_a_closed_conflict() -> None:
     svc.resolve(conflict.conflict_id, resolution=Resolution.DISMISS, note="n", performed_by="op")
     with pytest.raises(ConflictClosed):
         svc.assign(conflict.conflict_id, assignee="operator1")
+
+
+def test_accepting_reseller_on_a_price_mismatch_needs_approval() -> None:
+    svc = _service()
+    conflict = _fail(svc, "ord_1", reason="Unit price differs from the price list")
+    assert conflict.category == ConflictCategory.PRICE_MISMATCH.value
+    assert svc.resolution_needs_approval(conflict, Resolution.ACCEPT_RESELLER) is True
+
+
+def test_accepting_reseller_on_a_value_mismatch_needs_approval_even_when_uncategorised() -> None:
+    svc = _service()
+    conflict = svc.note_value_conflict(
+        tenant_id="tnt_demo",
+        order_id="ord_1",
+        fields=[{"field": "Quantity · GEAR", "platform": "5", "erp": "4"}],
+    )
+    assert conflict is not None
+    assert conflict.category == ConflictCategory.OTHER.value  # the rules don't recognise it
+    assert svc.resolution_needs_approval(conflict, Resolution.ACCEPT_RESELLER) is True
+
+
+def test_accepting_the_erp_never_needs_approval() -> None:
+    svc = _service()
+    conflict = _fail(svc, "ord_1", reason="Unit price differs from the price list")
+    assert svc.resolution_needs_approval(conflict, Resolution.ACCEPT_ERP) is False
+
+
+def test_dismissing_never_needs_approval() -> None:
+    svc = _service()
+    conflict = _fail(svc, "ord_1", reason="Unit price differs from the price list")
+    assert svc.resolution_needs_approval(conflict, Resolution.DISMISS) is False
+
+
+def test_accepting_reseller_on_an_unrelated_cause_does_not_need_approval() -> None:
+    svc = _service()
+    conflict = _fail(svc, "ord_1", reason="customer on hold")
+    assert svc.resolution_needs_approval(conflict, Resolution.ACCEPT_RESELLER) is False

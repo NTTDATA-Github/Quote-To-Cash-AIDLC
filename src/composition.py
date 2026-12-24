@@ -16,6 +16,7 @@ except the api/worker hosts.
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass
 from datetime import date
@@ -23,6 +24,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from src.modules.integration.conflicts.application.service import ConflictService
+from src.modules.integration.conflicts.domain.models import ConflictNotFound, Resolution
 from src.modules.integration.conflicts.domain.value_compare import compare_order_values
 from src.modules.integration.conflicts.infrastructure.llm_classifier import (
     LlmCauseClassifier,
@@ -916,10 +918,12 @@ def _seed_demo_conflicts(container: Container, repo: EventSourcedRepository[Orde
 
 
 def _approval_appliers(
-    type_document_service: TypeDocumentService, quote_service: QuoteService
+    type_document_service: TypeDocumentService,
+    quote_service: QuoteService,
+    conflicts: ConflictService,
 ) -> dict[str, Callable[[ApprovalRequest], None]]:
-    """The two approvable kinds BE-01 ships with. A new kind is one more entry here —
-    the `approvals` module itself never changes."""
+    """The approvable kinds BE-01 ships with. A new kind is one more entry here — the
+    `approvals` module itself never changes."""
 
     def apply_erp_type_draft(approved: ApprovalRequest) -> None:
         type_document_service.approve_version(
@@ -933,9 +937,31 @@ def _approval_appliers(
             approved.payload.get("erp_company_id", ""),
         )
 
+    def apply_conflict_resolution(approved: ApprovalRequest) -> None:
+        # BE-06: `subject_id` is the comma-joined conflict ids (readable, and supersedes
+        # a still-pending request for the exact same set) — the ids themselves, the only
+        # thing ever sent back on approve/reject, live in `payload`. Skips a conflict
+        # that's gone or already closed since the request was opened, rather than
+        # raising: a raising applier leaves the whole request PENDING forever
+        # (`ApprovalService.approve`), which would wedge every other id in it after a
+        # partial apply.
+        resolution = Resolution(approved.payload["resolution"])
+        note = approved.payload.get("note", "")
+        for conflict_id in json.loads(approved.payload.get("conflict_ids", "[]")):
+            try:
+                conflict = conflicts.get(conflict_id)
+            except ConflictNotFound:
+                continue
+            if not conflicts.is_open(conflict):
+                continue
+            conflicts.resolve(
+                conflict_id, resolution=resolution, note=note, performed_by=approved.decided_by
+            )
+
     return {
         "erp_type_draft": apply_erp_type_draft,
         "subsidiary_move": apply_subsidiary_move,
+        "conflict_resolution": apply_conflict_resolution,
     }
 
 
@@ -978,16 +1004,17 @@ def _build_memory_container(settings: Settings) -> Container:
     adapter_for = _memory_erp_adapter(settings, type_document_service)
     mapping_chat_proposer: FieldMappingChatProposer = StubFieldMappingChatProposer()
     connection_override_proposer: ConnectionOverrideProposer = StubConnectionOverrideProposer()
-    approvals = ApprovalService(
-        MemoryApprovalRepository(), _approval_appliers(type_document_service, quote_service)
-    )
-
-    processor = OrderProcessor(repo, TenancyBindingQuery(bindings))
     conflicts = ConflictService(
         InMemoryConflictRepository(),
         rules=InMemorySeverityRules(),
         classifier=_cause_classifier(settings, secrets),
     )
+    approvals = ApprovalService(
+        MemoryApprovalRepository(),
+        _approval_appliers(type_document_service, quote_service, conflicts),
+    )
+
+    processor = OrderProcessor(repo, TenancyBindingQuery(bindings))
     order_fulfillment_consumer = OrderFulfillmentConsumer(
         repo, anomalies=OverCountRecorder(conflicts, projections)
     )
@@ -1392,20 +1419,20 @@ def _build_postgres_container(settings: Settings) -> Container:
         secret_ref_lookup=_secret_refs_for_erp_type(erp_instances),
     )
     adapter_for = _resolve_adapter_for(settings, type_document_service)
+    conflicts = ConflictService(
+        PostgresConflictRepository(session_factory),
+        rules=PostgresSeverityRuleRepository(session_factory),
+        classifier=_cause_classifier(settings, secrets),
+    )
     approvals = ApprovalService(
         PostgresApprovalRepository(session_factory),
-        _approval_appliers(type_document_service, quote_service),
+        _approval_appliers(type_document_service, quote_service, conflicts),
     )
 
     erp_instances_resolver = ErpInstancesResolver(erp_instances, secrets)
     status_applier = StatusApplier(repo)
 
     processor = OrderProcessor(repo, TenancyBindingQuery(bindings))
-    conflicts = ConflictService(
-        PostgresConflictRepository(session_factory),
-        rules=PostgresSeverityRuleRepository(session_factory),
-        classifier=_cause_classifier(settings, secrets),
-    )
     order_fulfillment_consumer = OrderFulfillmentConsumer(
         repo, anomalies=OverCountRecorder(conflicts, projections)
     )

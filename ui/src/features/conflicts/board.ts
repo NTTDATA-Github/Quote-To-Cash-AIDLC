@@ -3,15 +3,22 @@ import type { ConflictGroup, ConflictOrderRef, ConflictType, Severity } from "@/
 import { plural } from "@/lib/format";
 import type { ConflictsSearch } from "./search";
 
+// Same wording as the backend's own `LABELS` (categories.py), so the filter dropdown
+// and each card's title never disagree about what a category is called.
 export const TYPE_LABEL: Record<ConflictType, string> = {
-  rejected: "Rejected by ERP",
-  price: "Price differs",
-  not_delivered: "Not delivered",
+  customer_on_hold: "Customer on hold in the ERP",
+  product_not_found: "Product not found in the ERP",
+  price_mismatch: "Price does not match the ERP",
+  address_problem: "Shipping address rejected",
+  duplicate_order: "Order already exists in the ERP",
+  erp_unreachable: "ERP unreachable, still retrying",
+  other: "Other errors",
 };
 
 export const SEVERITY: Record<Severity, { label: string; tone: Tone }> = {
   high: { label: "High", tone: "danger" },
   medium: { label: "Medium", tone: "warning" },
+  low: { label: "Low", tone: "neutral" },
 };
 
 const HOUR = 3_600_000;

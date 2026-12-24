@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 from src.shared.types import generate_id
 
-from ..domain.categories import classify
+from ..domain.categories import ConflictCategory, classify
 from ..domain.models import (
     OPEN_STATUSES,
     ConflictClosed,
@@ -215,6 +215,21 @@ class ConflictService:
         conflict.resolved_at = self._clock()
         self._repo.update(conflict)
         return conflict
+
+    def resolution_needs_approval(self, conflict: OrderConflict, resolution: Resolution) -> bool:
+        """A resolution that overrides the ERP with the reseller's own claim, on a cause
+        where the two actually disagree about a value (not just availability), needs a
+        second person's sign-off before it takes effect (BE-06) — the one case the UI
+        design's own fixtures model as an approval choice ("Honour the quote, 19.99").
+        Checked here so every caller (the single and bulk resolve mutations) applies the
+        same rule — never a client-supplied flag."""
+        if resolution is not Resolution.ACCEPT_RESELLER:
+            return False
+        category = conflict.category or classify(conflict.reason_code, conflict.reason).value
+        return (
+            category == ConflictCategory.PRICE_MISMATCH.value
+            or conflict.reason_code == "value_mismatch"
+        )
 
     def assign(self, conflict_id: str, *, assignee: str) -> OrderConflict:
         """An operator claims a conflict (ADR-0027 step 3): records who is on it and moves an

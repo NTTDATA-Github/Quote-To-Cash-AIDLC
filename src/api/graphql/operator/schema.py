@@ -8,6 +8,7 @@ schema holds no new business logic.
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from datetime import UTC, date, datetime, timedelta
@@ -28,8 +29,11 @@ else:
     JSON = strawberry.scalars.JSON
 
 from src.modules.integration.conflicts.domain.categories import LABELS, ConflictCategory, classify
+from src.modules.integration.conflicts.domain.grouping import group_open_conflicts
 from src.modules.integration.conflicts.domain.models import (
     OPEN_STATUSES,
+    ConflictActionOutcome,
+    ConflictActionStatus,
     ConflictClosed,
     ConflictExplanationUnavailable,
     ConflictNotFound,
@@ -100,9 +104,12 @@ from .types import (
     CanonicalSchemaType,
     ChatHistoryEntryInput,
     ChatProposalReplyType,
+    ConflictActionOutcomeType,
     ConflictExplanationType,
     ConflictFieldType,
+    ConflictGroupType,
     ConnectionCheckType,
+    ConnectionIncidentType,
     ConnectionOverrideReplyType,
     DeadLetterActionOutcomeType,
     DeadLetterClusterType,
@@ -165,6 +172,7 @@ from .types import (
 if TYPE_CHECKING:
     from strawberry.types import Info
 
+    from src.modules.integration.conflicts.domain.grouping import ConflictGroup
     from src.modules.integration.erp.type_document.application.service import (
         DocumentView as DocumentServiceView,
     )
@@ -411,6 +419,75 @@ def _conflict_to_gql(conflict: OrderConflict) -> OrderConflictType:
             ConflictFieldType(field=f["field"], platform=f["platform"], erp=f["erp"])
             for f in conflict.conflicting_fields
         ],
+    )
+
+
+def _owning_info(ctx: GraphQLContext) -> dict[str, tuple[str, str]]:
+    """order_id -> (subsidiary_id, owning_erp_instance_id), one pass over every order
+    projection — the same join `_held_order_counts` already does, reused across every
+    row of one `conflictGroups`/`connectionIncidents` call rather than redone per order.
+    ponytail: this scans every order; add a by-ids projection query if conflict volume
+    ever makes that matter."""
+    return {
+        v.order_id: (v.parties.subsidiary_id, v.owning_erp_instance_id or "")
+        for v in ctx.container.projections.list_operator_views()
+    }
+
+
+def _conflicts_pending_approval(ctx: GraphQLContext) -> dict[str, ApprovalRequest]:
+    """conflict_id -> its pending `conflict_resolution` approval request, if any. A bulk
+    request's `payload["conflict_ids"]` is a JSON-encoded list (BE-01's `payload` is
+    `dict[str, str]`, so a single string field carries the whole set) — one request can
+    cover many conflict ids, so this expands each one back out."""
+    pending: dict[str, ApprovalRequest] = {}
+    requests = ctx.container.approvals.list(
+        kind="conflict_resolution", status=ApprovalStatus.PENDING
+    )
+    for request in requests:
+        for conflict_id in json.loads(request.payload.get("conflict_ids", "[]")):
+            pending[conflict_id] = request
+    return pending
+
+
+def _open_conflict_resolution_approval(
+    ctx: GraphQLContext, conflict_ids: list[str], resolution: Resolution, note: str
+) -> ApprovalRequest:
+    """One request per action, covering every id in it — so an Admin decides once, not
+    once per order (BE-06). `subject_id` is the sorted, comma-joined ids: readable, and a
+    second request for the exact same set supersedes the first (`ApprovalService.request`)
+    rather than piling up a duplicate."""
+    return ctx.container.approvals.request(
+        "conflict_resolution",
+        ",".join(sorted(conflict_ids)),
+        {"conflict_ids": json.dumps(conflict_ids), "resolution": resolution.value, "note": note},
+        ctx.username,
+    )
+
+
+def _conflict_group_to_gql(
+    group: ConflictGroup, pending: dict[str, ApprovalRequest]
+) -> ConflictGroupType:
+    return ConflictGroupType(
+        group_id=group.group_id,
+        category=group.category,
+        label=LABELS[ConflictCategory(group.category)],
+        reason=group.reason,
+        subsidiary_id=group.subsidiary_id,
+        erp_instance_id=group.erp_instance_id,
+        order_count=group.order_count,
+        conflict_ids=group.conflict_ids,
+        severity=group.severity.value,
+        opened_at=group.opened_at.isoformat(),
+        sla_due_at=group.sla_due_at.isoformat(),
+        owner=group.owner,
+        waiting_for_approval=any(c in pending for c in group.conflict_ids),
+        conflicts=[_conflict_to_gql(c) for c in group.conflicts],
+    )
+
+
+def _conflict_outcome_to_gql(outcome: ConflictActionOutcome) -> ConflictActionOutcomeType:
+    return ConflictActionOutcomeType(
+        conflict_id=outcome.conflict_id, status=outcome.status.value, error=outcome.error
     )
 
 
@@ -891,6 +968,60 @@ class Query:
             return _conflict_to_gql(ctx.container.conflicts.get(conflict_id))
         except ConflictNotFound:
             return None
+
+    @strawberry.field
+    def conflict_groups(
+        self, info: Info[GraphQLContext, None], status: str | None = None
+    ) -> list[ConflictGroupType]:
+        """Conflicts aggregated by shared cause (BE-06): one card per (category, cause,
+        subsidiary, connection), soonest due first, with enough member detail to render
+        it without a per-order follow-up query. `status` defaults to every open status
+        (OPEN and IN_REVIEW); pass one status to group by it alone instead."""
+        ctx = info.context
+        ctx.require_role(*BACK_OFFICE_ROLES)
+        conflict_service = ctx.container.conflicts
+        if status:
+            conflicts = conflict_service.list(ConflictStatus(status))
+        else:
+            conflicts = [c for c in conflict_service.list() if conflict_service.is_open(c)]
+        owning = _owning_info(ctx)
+        pending = _conflicts_pending_approval(ctx)
+        groups = group_open_conflicts(conflicts, lambda order_id: owning.get(order_id, ("", "")))
+        return [_conflict_group_to_gql(g, pending) for g in groups]
+
+    @strawberry.field
+    def connection_incidents(
+        self, info: Info[GraphQLContext, None]
+    ) -> list[ConnectionIncidentType]:
+        """Per ERP connection that can't sign in or can't be reached (BE-12's
+        `ErpInstance.health`), how many open orders are blocked behind it (BE-06) — a
+        join against open conflicts, never new per-instance state. A `paused` or
+        `not_live` connection is a deliberate state, not reported here."""
+        ctx = info.context
+        ctx.require_role(*BACK_OFFICE_ROLES)
+        owning = _owning_info(ctx)
+        blocked: dict[str, set[str]] = {}
+        for conflict in ctx.container.conflicts.list():
+            if not ctx.container.conflicts.is_open(conflict):
+                continue
+            _subsidiary_id, erp_instance_id = owning.get(conflict.order_id, ("", ""))
+            if erp_instance_id:
+                blocked.setdefault(erp_instance_id, set()).add(conflict.order_id)
+        incidents = []
+        for instance in ctx.container.erp_instances.list_all():
+            if instance.health not in ("cant_sign_in", "unreachable"):
+                continue
+            waiting_orders = len(blocked.get(str(instance.erp_instance_id), ()))
+            if waiting_orders:
+                incidents.append(
+                    ConnectionIncidentType(
+                        erp_instance_id=str(instance.erp_instance_id),
+                        erp_instance_label=instance.label,
+                        health=instance.health,
+                        waiting_orders=waiting_orders,
+                    )
+                )
+        return incidents
 
     @strawberry.field
     def conflict_severity_rules(self, info: Info[GraphQLContext, None]) -> list[SeverityRuleType]:
@@ -1522,23 +1653,125 @@ class Mutation:
         """An operator's manual decision - accept the ERP's rejection (ACCEPT_ERP), accept
         the reseller's order was right (ACCEPT_RESELLER), or dismiss it outright (DISMISS).
         Distinct from the automatic path (a later delivery succeeding), which this never
-        touches."""
+        touches. A resolution BE-06's `resolutionNeedsApproval` rule flags is opened as a
+        pending `conflict_resolution` approval instead of applying immediately - the same
+        rule for every caller (this mutation and `bulkResolveConflicts`), never a
+        client-supplied flag."""
         ctx = info.context
         ctx.require_role("ORDER_OPS")
         try:
-            conflict = ctx.container.conflicts.resolve(
-                conflict_id,
-                resolution=Resolution(resolution),
-                note=note,
-                performed_by=ctx.username,
-            )
-        except ConflictNotFound as e:
-            raise Exception(f"conflict not found: {e}") from e
-        except ConflictClosed as e:
-            raise Exception(f"conflict already resolved or dismissed: {e}") from e
+            resolution_enum = Resolution(resolution)
         except ValueError as e:
             raise Exception(str(e)) from e
+        try:
+            conflict = ctx.container.conflicts.get(conflict_id)
+        except ConflictNotFound as e:
+            raise Exception(f"conflict not found: {e}") from e
+        if not ctx.container.conflicts.is_open(conflict):
+            raise Exception(f"conflict already resolved or dismissed: {conflict_id}")
+        if conflict_id in _conflicts_pending_approval(ctx):
+            raise Exception(f"conflict {conflict_id} is already waiting for an Admin's decision")
+        if ctx.container.conflicts.resolution_needs_approval(conflict, resolution_enum):
+            _open_conflict_resolution_approval(ctx, [conflict_id], resolution_enum, note)
+            return _conflict_to_gql(conflict)
+        conflict = ctx.container.conflicts.resolve(
+            conflict_id, resolution=resolution_enum, note=note, performed_by=ctx.username
+        )
         return _conflict_to_gql(conflict)
+
+    @strawberry.mutation
+    def bulk_resolve_conflicts(
+        self,
+        info: Info[GraphQLContext, None],
+        conflict_ids: list[str],
+        resolution: str,
+        note: str = "",
+    ) -> list[ConflictActionOutcomeType]:
+        """`resolveConflict`, for the explicit list of conflict ids the operator is
+        looking at - never a group id computed from a point-in-time `conflictGroups`
+        read, which could be stale by the time of the click (same reasoning as
+        `resendDeadLetters`/`purgeDeadLetters`). One outcome per id. Every id this
+        action's resolution needs approval for shares one approval request, not one each
+        - see `resolveConflict`."""
+        ctx = info.context
+        ctx.require_role("ORDER_OPS")
+        try:
+            resolution_enum = Resolution(resolution)
+        except ValueError as e:
+            raise Exception(str(e)) from e
+        pending = _conflicts_pending_approval(ctx)
+        needs_approval: list[str] = []
+        outcomes: list[ConflictActionOutcome] = []
+        for conflict_id in conflict_ids:
+            try:
+                conflict = ctx.container.conflicts.get(conflict_id)
+            except ConflictNotFound:
+                outcomes.append(ConflictActionOutcome(conflict_id, ConflictActionStatus.NOT_FOUND))
+                continue
+            if not ctx.container.conflicts.is_open(conflict):
+                outcomes.append(
+                    ConflictActionOutcome(conflict_id, ConflictActionStatus.ALREADY_CLOSED)
+                )
+                continue
+            if conflict_id in pending:
+                outcomes.append(
+                    ConflictActionOutcome(conflict_id, ConflictActionStatus.WAITING_FOR_APPROVAL)
+                )
+                continue
+            if ctx.container.conflicts.resolution_needs_approval(conflict, resolution_enum):
+                needs_approval.append(conflict_id)
+                continue
+            resolved = ctx.container.conflicts.resolve(
+                conflict_id, resolution=resolution_enum, note=note, performed_by=ctx.username
+            )
+            status = (
+                ConflictActionStatus.DISMISSED
+                if resolved.status is ConflictStatus.DISMISSED
+                else ConflictActionStatus.RESOLVED
+            )
+            outcomes.append(ConflictActionOutcome(conflict_id, status))
+        if needs_approval:
+            _open_conflict_resolution_approval(ctx, needs_approval, resolution_enum, note)
+            outcomes.extend(
+                ConflictActionOutcome(conflict_id, ConflictActionStatus.WAITING_FOR_APPROVAL)
+                for conflict_id in needs_approval
+            )
+        return [_conflict_outcome_to_gql(o) for o in outcomes]
+
+    @strawberry.mutation
+    def request_conflict_resolution_approval(
+        self,
+        info: Info[GraphQLContext, None],
+        conflict_ids: list[str],
+        resolution: str,
+        note: str = "",
+    ) -> ApprovalRequestType:
+        """Explicitly asks for an Admin's sign-off on a resolution, for a choice the UI
+        itself marks `kind: "approval"` (e.g. honouring the reseller's quote over the
+        ERP's price) - the same `conflict_resolution` request `resolveConflict`/
+        `bulkResolveConflicts` open on their own when `resolutionNeedsApproval` says so,
+        exposed directly for a choice that always wants it regardless of that rule."""
+        ctx = info.context
+        ctx.require_role("ORDER_OPS")
+        try:
+            resolution_enum = Resolution(resolution)
+        except ValueError as e:
+            raise Exception(str(e)) from e
+        pending = _conflicts_pending_approval(ctx)
+        for conflict_id in conflict_ids:
+            try:
+                conflict = ctx.container.conflicts.get(conflict_id)
+            except ConflictNotFound as e:
+                raise Exception(f"conflict not found: {e}") from e
+            if not ctx.container.conflicts.is_open(conflict):
+                raise Exception(f"conflict already resolved or dismissed: {conflict_id}")
+            if conflict_id in pending:
+                raise Exception(
+                    f"conflict {conflict_id} is already waiting for an Admin's decision"
+                )
+        return _approval_to_gql(
+            _open_conflict_resolution_approval(ctx, conflict_ids, resolution_enum, note)
+        )
 
     @strawberry.mutation
     def assign_conflict(
@@ -1571,6 +1804,56 @@ class Mutation:
         ctx.container.orders.save(order)
         ctx.container.drain()
         return True
+
+    @strawberry.mutation
+    def bulk_retry_conflicts(
+        self, info: Info[GraphQLContext, None], conflict_ids: list[str]
+    ) -> list[ConflictActionOutcomeType]:
+        """`retryDelivery`, for the explicit list of conflict ids the operator is
+        looking at rather than their order ids - never a group id (same reasoning as
+        `bulkResolveConflicts`). Retrying only re-queues delivery; the conflict closes on
+        its own, later, when that delivery succeeds - so a success here is QUEUED, never
+        RESOLVED. Two open conflicts on the same order (a DELIVERY and a RECONCILE one)
+        share one retry rather than redriving the order twice."""
+        ctx = info.context
+        ctx.require_role("ORDER_OPS")
+        pending = _conflicts_pending_approval(ctx)
+        outcomes: list[ConflictActionOutcome] = []
+        retried_orders: dict[str, ConflictActionOutcome] = {}
+        for conflict_id in conflict_ids:
+            try:
+                conflict = ctx.container.conflicts.get(conflict_id)
+            except ConflictNotFound:
+                outcomes.append(ConflictActionOutcome(conflict_id, ConflictActionStatus.NOT_FOUND))
+                continue
+            if not ctx.container.conflicts.is_open(conflict):
+                outcomes.append(
+                    ConflictActionOutcome(conflict_id, ConflictActionStatus.ALREADY_CLOSED)
+                )
+                continue
+            if conflict_id in pending:
+                outcomes.append(
+                    ConflictActionOutcome(conflict_id, ConflictActionStatus.WAITING_FOR_APPROVAL)
+                )
+                continue
+            already = retried_orders.get(conflict.order_id)
+            if already is not None:
+                outcomes.append(ConflictActionOutcome(conflict_id, already.status, already.error))
+                continue
+            order = ctx.container.orders.get(conflict.order_id)
+            try:
+                order.retry_delivery()
+            except OrderInvalidTransition as e:
+                outcome = ConflictActionOutcome(conflict_id, ConflictActionStatus.FAILED, str(e))
+                retried_orders[conflict.order_id] = outcome
+                outcomes.append(outcome)
+                continue
+            ctx.container.orders.save(order)
+            outcome = ConflictActionOutcome(conflict_id, ConflictActionStatus.QUEUED)
+            retried_orders[conflict.order_id] = outcome
+            outcomes.append(outcome)
+        ctx.container.drain()
+        return [_conflict_outcome_to_gql(o) for o in outcomes]
 
     @strawberry.mutation
     def resend_dead_letters(

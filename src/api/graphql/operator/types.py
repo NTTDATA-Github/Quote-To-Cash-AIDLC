@@ -205,6 +205,55 @@ class OrderConflictType:
 
 
 @strawberry.type
+class ConflictGroupType:
+    """Open conflicts aggregated by shared cause (BE-06) — one card per (category, cause,
+    subsidiary, connection). `groupId` is a deterministic hash of that key, recomputed on
+    every read (ADR-0024), never a stored row or a target for a mutation: bulk actions
+    take `conflictIds`, never this."""
+
+    group_id: str
+    category: str
+    label: str
+    reason: str
+    subsidiary_id: str
+    erp_instance_id: str
+    order_count: int
+    conflict_ids: list[str]
+    severity: str
+    opened_at: str
+    sla_due_at: str
+    # Only when every member conflict shares the same assignee; None otherwise, same as
+    # an unassigned one.
+    owner: str | None
+    waiting_for_approval: bool
+    conflicts: list[OrderConflictType]
+
+
+@strawberry.type
+class ConnectionIncidentType:
+    """A connection-wide problem (BE-06), built on BE-12's `ErpInstance.health`: how many
+    open orders are blocked behind a connection that can't sign in or can't be reached."""
+
+    erp_instance_id: str
+    erp_instance_label: str
+    health: str
+    waiting_orders: int
+
+
+@strawberry.type
+class ConflictActionOutcomeType:
+    """Result of acting on one conflict id in a bulk action (BE-06). The ids the operator
+    is looking at, never a group id — the same anti-staleness reasoning as
+    `resendDeadLetters`/`purgeDeadLetters`. One outcome per id; a missing or
+    already-closed id is normal, not an error."""
+
+    conflict_id: str
+    # RESOLVED | DISMISSED | QUEUED | WAITING_FOR_APPROVAL | NOT_FOUND | ALREADY_CLOSED | FAILED
+    status: str
+    error: str | None
+
+
+@strawberry.type
 class SeverityRuleType:
     """How urgent one cause is: when the ERP refused the order, and when delivery is retrying."""
 

@@ -2,9 +2,17 @@
 import type { Named } from "../orders/types";
 import type { Id } from "../types";
 
-export type ConflictType = "rejected" | "price" | "not_delivered";
+/** Mirrors the backend's `ConflictCategory` (lowercased) — see `TYPE_LABEL` in `board.ts`. */
+export type ConflictType =
+  | "customer_on_hold"
+  | "product_not_found"
+  | "price_mismatch"
+  | "address_problem"
+  | "duplicate_order"
+  | "erp_unreachable"
+  | "other";
 
-export type Severity = "high" | "medium";
+export type Severity = "high" | "medium" | "low";
 
 /** "in_review" is decided but not finished, for example waiting for an approval. */
 export type ConflictState = "open" | "in_review" | "resolved";
@@ -50,6 +58,9 @@ export interface ConflictGroup {
   subsidiary: Named;
   connection: Named;
   orderCount: number;
+  /** Every conflict id in the group — what a resolve/retry action sends, never `id`
+   * above (BE-06: an action takes explicit ids, not a group id). */
+  conflictIds: Id[];
   severity: Severity;
   dueAt: string;
   /** Display name of the owner, or null when unassigned. */
@@ -70,7 +81,7 @@ export interface ConflictGroup {
 /** A connection-wide problem: its orders wait for one fix and are not listed as conflicts. */
 export interface ConnectionIncident {
   connection: Named;
-  problem: "cant_sign_in";
+  problem: "cant_sign_in" | "unreachable";
   waitingOrders: number;
 }
 
@@ -84,7 +95,10 @@ export interface ConflictBoard {
 }
 
 export interface ResolveInput {
-  groupId: Id;
+  /** The whole group being decided on — its own `conflictIds` is what's sent to the
+   * server (BE-06: explicit ids, never a group id); the rest lets the api rebuild the
+   * group's display state locally once the server has no open group left to re-fetch. */
+  group: ConflictGroup;
   choiceId: Id;
   note?: string;
 }

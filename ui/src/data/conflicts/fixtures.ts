@@ -12,6 +12,11 @@ function refs(numbers: string[], resellerName: string): ConflictOrderRef[] {
   return numbers.map((number) => ({ orderId: fixtureOrderId(number), number, resellerName }));
 }
 
+/** One fictional conflict id per order in the group, `orderCount` of them. */
+function conflictIds(groupId: string, orderCount: number): string[] {
+  return Array.from({ length: orderCount }, (_, i) => `${groupId}-cnf-${String(i + 1)}`);
+}
+
 function choices(groupId: string, list: [string, string, string, ConflictChoice["kind"]][]): ConflictChoice[] {
   return list.map(([label, effect, action, kind], i) => ({
     id: `${groupId}-choice-${String(i + 1)}`,
@@ -31,10 +36,11 @@ export function buildConflictFixtures(): ConflictGroup[] {
     {
       id: "odoo",
       title: "Odoo did not respond",
-      type: "not_delivered",
+      type: "erp_unreachable",
       subsidiary: { id: "sub-northstar", name: "Northstar Distribution" },
       connection: { id: "northstar-odoo", name: "Northstar Odoo" },
       orderCount: 1,
+      conflictIds: conflictIds("odoo", 1),
       severity: "medium",
       dueAt: due(-9 * 24),
       owner: "operator1",
@@ -59,10 +65,11 @@ export function buildConflictFixtures(): ConflictGroup[] {
     {
       id: "hold",
       title: "Customer on credit hold",
-      type: "rejected",
+      type: "customer_on_hold",
       subsidiary: NETSUITE_DIST,
       connection: NETSUITE,
       orderCount: 2,
+      conflictIds: conflictIds("hold", 2),
       severity: "high",
       dueAt: due(-2 * 24),
       owner: null,
@@ -94,10 +101,11 @@ export function buildConflictFixtures(): ConflictGroup[] {
     {
       id: "price",
       title: "Price differs for ANVIL",
-      type: "price",
+      type: "price_mismatch",
       subsidiary: NETSUITE_DIST,
       connection: NETSUITE,
       orderCount: 2,
+      conflictIds: conflictIds("price", 2),
       severity: "high",
       dueAt: due(5),
       owner: null,
@@ -133,10 +141,11 @@ export function buildConflictFixtures(): ConflictGroup[] {
     {
       id: "sku",
       title: "Product not in NetSuite: DOES-NOT-EXIST-SKU",
-      type: "rejected",
+      type: "product_not_found",
       subsidiary: NETSUITE_DIST,
       connection: NETSUITE,
       orderCount: 128,
+      conflictIds: conflictIds("sku", 128),
       severity: "medium",
       dueAt: due(24),
       owner: null,
@@ -177,10 +186,11 @@ export function buildConflictFixtures(): ConflictGroup[] {
     {
       id: "addr",
       title: "Shipping address has no postal code",
-      type: "rejected",
+      type: "address_problem",
       subsidiary: NETSUITE_DIST,
       connection: NETSUITE,
       orderCount: 2,
+      conflictIds: conflictIds("addr", 2),
       severity: "medium",
       dueAt: due(26),
       owner: null,

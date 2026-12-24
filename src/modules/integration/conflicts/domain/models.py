@@ -64,6 +64,29 @@ class Resolution(str, Enum):
 OPEN_STATUSES = frozenset({ConflictStatus.OPEN, ConflictStatus.IN_REVIEW})
 
 
+class ConflictActionStatus(str, Enum):
+    """Outcome of acting on one conflict id in a bulk action (BE-06) — same per-id
+    reporting as `DeadLetterActionOutcome`, since the queue of open conflicts can change
+    between a page load and a click the same way the dead-letter queue can."""
+
+    RESOLVED = "RESOLVED"
+    DISMISSED = "DISMISSED"
+    # Retry only re-queues delivery; the conflict itself closes later, on its own, when
+    # that delivery succeeds (see `ConflictService.close_for_order`) — never "RESOLVED".
+    QUEUED = "QUEUED"
+    WAITING_FOR_APPROVAL = "WAITING_FOR_APPROVAL"
+    NOT_FOUND = "NOT_FOUND"
+    ALREADY_CLOSED = "ALREADY_CLOSED"
+    FAILED = "FAILED"
+
+
+@dataclass(frozen=True)
+class ConflictActionOutcome:
+    conflict_id: str
+    status: ConflictActionStatus
+    error: str | None = None
+
+
 class ConflictNotFound(Exception):
     pass
 

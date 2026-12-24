@@ -19,7 +19,15 @@ export interface ConflictsSearch {
   view?: Exclude<ConflictView, "grouped">;
 }
 
-export const CONFLICT_TYPES: readonly ConflictType[] = ["rejected", "price", "not_delivered"];
+export const CONFLICT_TYPES: readonly ConflictType[] = [
+  "customer_on_hold",
+  "product_not_found",
+  "price_mismatch",
+  "address_problem",
+  "duplicate_order",
+  "erp_unreachable",
+  "other",
+];
 export const OWNER_FILTERS: readonly OwnerFilter[] = ["anyone", "me", "unassigned"];
 export const STATE_FILTERS: readonly StateFilter[] = ["open", "resolved"];
 export const CONFLICT_VIEWS: readonly ConflictView[] = ["grouped", "every"];

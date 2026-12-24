@@ -90,8 +90,8 @@ describe("Conflicts", () => {
   });
 
   it("filters from the URL and from the filter row", async () => {
-    const { user, router } = await openConflicts("/conflicts?type=price");
-    expect(screen.getByRole("combobox", { name: "Type" })).toHaveValue("price");
+    const { user, router } = await openConflicts("/conflicts?type=price_mismatch");
+    expect(screen.getByRole("combobox", { name: "Type" })).toHaveValue("price_mismatch");
     expect(causes()).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "1 cause · 2 orders" })).toBeInTheDocument();
 
@@ -165,16 +165,18 @@ describe("Conflicts", () => {
   });
 
   it("lists every order of the filtered groups", async () => {
-    const { user, router } = await openConflicts("/conflicts?view=every&type=rejected");
+    const { user, router } = await openConflicts(
+      "/conflicts?view=every&subsidiary=sub-netsuite-distribution",
+    );
     const table = screen.getByRole("table", { name: "Orders with a conflict" });
     const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows).toHaveLength(10);
+    expect(rows).toHaveLength(12);
     expect(rows[0]).toHaveTextContent("PO-48202-145537");
     expect(rows[0]).toHaveTextContent("Customer on credit hold");
-    expect(screen.getByText("Showing 10 of 132 orders · sorted by due time")).toBeInTheDocument();
+    expect(screen.getByText("Showing 12 of 134 orders · sorted by due time")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Grouped by cause" }));
-    expect(router.state.location.search).toEqual({ type: "rejected" });
-    expect(causes()).toHaveLength(3);
+    expect(router.state.location.search).toEqual({ subsidiary: "sub-netsuite-distribution" });
+    expect(causes()).toHaveLength(4);
   });
 });

@@ -63,7 +63,7 @@ function ResolveForm({ group, onDecided }: { group: ConflictGroup; onDecided: ()
       className={styles.form}
       onSubmit={(e) => {
         e.preventDefault();
-        resolve.mutate({ groupId: group.id, choiceId, note });
+        resolve.mutate({ group, choiceId, note });
       }}
     >
       <fieldset className={styles.choices}>

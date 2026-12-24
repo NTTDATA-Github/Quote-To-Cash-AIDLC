@@ -31,7 +31,9 @@ describe("filterGroups and summarize", () => {
   it("filters by type, subsidiary, owner, state and text", () => {
     const ids = (search: Parameters<typeof filterGroups>[1], me = "operator1") =>
       filterGroups(groups, search, me).map((g) => g.id);
-    expect(ids({ type: "rejected" })).toEqual(["hold", "sku", "addr"]);
+    expect(ids({ type: "customer_on_hold" })).toEqual(["hold"]);
+    expect(ids({ type: "product_not_found" })).toEqual(["sku"]);
+    expect(ids({ type: "address_problem" })).toEqual(["addr"]);
     expect(ids({ subsidiary: "sub-northstar" })).toEqual(["odoo"]);
     expect(ids({ owner: "me" })).toEqual(["odoo"]);
     expect(ids({ owner: "unassigned" })).toEqual(["hold", "price", "sku", "addr"]);
@@ -41,14 +43,14 @@ describe("filterGroups and summarize", () => {
   });
 
   it("keeps the selected group even when filtered out, else picks the first", () => {
-    const listed = filterGroups(groups, { type: "price" }, "x");
+    const listed = filterGroups(groups, { type: "price_mismatch" }, "x");
     expect(pickSelected(groups, listed, "sku")?.id).toBe("sku");
     expect(pickSelected(groups, listed, undefined)?.id).toBe("price");
     expect(pickSelected(groups, listed, "missing")?.id).toBe("price");
   });
 
   it("lists the orders of the groups", () => {
-    const rows = everyOrder(filterGroups(groups, { type: "price" }, "x"));
+    const rows = everyOrder(filterGroups(groups, { type: "price_mismatch" }, "x"));
     expect(rows.map((r) => r.number)).toEqual(["PO-48203-145537", "PO-48203-145723"]);
   });
 
@@ -63,7 +65,7 @@ describe("validateConflictsSearch", () => {
       validateConflictsSearch({
         group: "sku",
         q: " anvil ",
-        type: "price",
+        type: "price_mismatch",
         subsidiary: "sub-meridian",
         owner: "me",
         state: "resolved",
@@ -72,7 +74,7 @@ describe("validateConflictsSearch", () => {
     ).toEqual({
       group: "sku",
       q: "anvil",
-      type: "price",
+      type: "price_mismatch",
       subsidiary: "sub-meridian",
       owner: "me",
       state: "resolved",

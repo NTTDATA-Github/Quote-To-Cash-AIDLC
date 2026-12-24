@@ -33,6 +33,14 @@ export function getIdToken(): string | null {
   return loadStoredTokens()?.idToken ?? null;
 }
 
+/** The signed-in operator's username, for the same callers as `getIdToken` above —
+ * e.g. to match the real backend's `ctx.username` semantics for "owner"/"assigned to
+ * me" filtering outside React. */
+export function getUsername(): string | null {
+  const tokens = loadStoredTokens();
+  return tokens ? keycloak.decodeIdTokenClaims(tokens.idToken).username : null;
+}
+
 export type BackOfficeRole = "ADMIN" | "INTEGRATION" | "ORDER_OPS";
 
 interface AuthState {

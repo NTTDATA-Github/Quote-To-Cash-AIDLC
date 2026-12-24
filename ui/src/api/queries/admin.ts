@@ -410,6 +410,73 @@ export const RETRY_DELIVERY_MUTATION = /* GraphQL */ `
   }
 `;
 
+// --- BE-06: cause grouping, bulk resolve/retry, connection incidents ---
+
+export interface ConflictGroup {
+  groupId: string;
+  category: ConflictCategory;
+  label: string;
+  reason: string;
+  subsidiaryId: string;
+  erpInstanceId: string;
+  orderCount: number;
+  conflictIds: string[];
+  severity: "HIGH" | "MEDIUM" | "LOW";
+  openedAt: string;
+  slaDueAt: string;
+  owner: string | null;
+  waitingForApproval: boolean;
+  conflicts: OrderConflict[];
+}
+
+export interface ConnectionIncident {
+  erpInstanceId: string;
+  erpInstanceLabel: string;
+  health: string;
+  waitingOrders: number;
+}
+
+export interface ConflictActionOutcome {
+  conflictId: string;
+  // RESOLVED | DISMISSED | QUEUED | WAITING_FOR_APPROVAL | NOT_FOUND | ALREADY_CLOSED | FAILED
+  status: string;
+  error: string | null;
+}
+
+const CONFLICT_GROUP_FIELDS = /* GraphQL */ `
+  groupId category label reason subsidiaryId erpInstanceId orderCount conflictIds
+  severity openedAt slaDueAt owner waitingForApproval
+  conflicts { ${CONFLICT_FIELDS} }
+`;
+
+export const CONFLICT_GROUPS_QUERY = /* GraphQL */ `
+  query ConflictGroups($status: String) {
+    conflictGroups(status: $status) { ${CONFLICT_GROUP_FIELDS} }
+  }
+`;
+
+export const CONNECTION_INCIDENTS_QUERY = /* GraphQL */ `
+  query ConnectionIncidents {
+    connectionIncidents { erpInstanceId erpInstanceLabel health waitingOrders }
+  }
+`;
+
+const CONFLICT_ACTION_OUTCOME_FIELDS = /* GraphQL */ `conflictId status error`;
+
+export const BULK_RESOLVE_CONFLICTS_MUTATION = /* GraphQL */ `
+  mutation BulkResolveConflicts($conflictIds: [String!]!, $resolution: String!, $note: String!) {
+    bulkResolveConflicts(conflictIds: $conflictIds, resolution: $resolution, note: $note) {
+      ${CONFLICT_ACTION_OUTCOME_FIELDS}
+    }
+  }
+`;
+
+export const BULK_RETRY_CONFLICTS_MUTATION = /* GraphQL */ `
+  mutation BulkRetryConflicts($conflictIds: [String!]!) {
+    bulkRetryConflicts(conflictIds: $conflictIds) { ${CONFLICT_ACTION_OUTCOME_FIELDS} }
+  }
+`;
+
 // The webhook URLs of one reseller, paused ones included, with the auth type (never the secret).
 export interface WebhookEndpoint {
   endpointId: string;
