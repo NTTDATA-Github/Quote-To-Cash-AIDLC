@@ -72,3 +72,63 @@ again per component.
       `Panel`) is migrated to use the new tokens, as a working example for the tickets that
       follow — this ticket doesn't need to migrate every component in the app.
 - [ ] No existing color token, class name, or component API changes — this is additive.
+
+## Resolution (2026-12-24)
+
+Extended `ui/src/styles/tokens.css` (and only that file, plus the three component CSS
+Modules called out below) — no existing color token, selector, or component API changed.
+
+**Spacing** — 7-step scale in `:root`, theme-independent:
+`--space-1: 4px`, `--space-2: 8px`, `--space-3: 12px`, `--space-4: 16px`,
+`--space-5: 24px`, `--space-6: 32px`, `--space-7: 48px`.
+
+**Radius** — 4 steps in `:root`, theme-independent:
+`--radius-sm: 6px` (compact controls — tags, inline chips),
+`--radius-md: 8px` (inputs/buttons),
+`--radius-lg: 12px` (cards/dialogs/panels),
+`--radius-pill: 999px` (fully-rounded controls — segmented controls, status pills).
+
+**Elevation** — 3 levels, defined separately per theme inside the existing
+`:root, [data-theme="light"]` and `[data-theme="dark"]` blocks (dark values are
+meaningfully more opaque — a light-mode shadow is nearly invisible against a dark page):
+- `--elevation-sm` (subtle lift / hover on a flat surface):
+  light `0 1px 3px rgb(13 16 23 / 8%)`, dark `0 1px 3px rgb(0 0 0 / 28%)`
+- `--elevation-md` (floating surfaces — dropdowns, popovers, menus):
+  light `0 8px 24px rgb(13 16 23 / 12%)`, dark `0 8px 24px rgb(0 0 0 / 40%)`
+- `--elevation-lg` (modal surfaces — dialogs):
+  light `0 16px 48px rgb(13 16 23 / 20%)`, dark `0 16px 48px rgb(0 0 0 / 55%)`
+
+**Motion** — in `:root`, theme-independent:
+`--duration-fast: 120ms` (micro-interactions — hover, focus, color changes),
+`--duration-base: 200ms` (panel/dialog open-close),
+`--ease-standard: cubic-bezier(0.4, 0, 0.2, 1)` (default, for most transitions),
+`--ease-emphasized: cubic-bezier(0.2, 0, 0, 1)` (surfaces entering the screen).
+
+A doc comment block at the top of `tokens.css`, matching the existing color-roles comment
+style, explains what each group is for and when to reach for which step — intentionally
+kept to a short scale (fewer, snappier values) per the ticket's Linear/Stripe note.
+
+**Working examples** (one per the acceptance criteria, in `ui/src/components/`):
+- `Button/Button.module.css`: base `.button` now uses `--space-3` (horizontal padding),
+  `--radius-md`, and a `--duration-fast`/`--ease-standard` transition on
+  background/opacity (previously instant hover/disabled state).
+- `Panel/Panel.module.css`: `.panel`, `.head`, `.flush > .head`, `.actions` now use
+  `--space-2`/`--space-3`/`--space-4` and `--radius-lg` in place of the equivalent literal
+  pixel values.
+- `Dialog/Dialog.module.css`: `.dialog` now uses `--space-5`, `--radius-lg`, and
+  `--elevation-lg` in place of its one-off `box-shadow`/`border-radius`/`padding`
+  literals; added a `dialog-in` keyframe animation (`--duration-base`/`--ease-emphasized`)
+  on the native `<dialog>`'s always-set `open` attribute, as the first real use of the new
+  motion tokens.
+
+Values were chosen to match what the app already does informally — e.g. the new
+`--elevation-md`/`--elevation-lg` exactly reproduce `ProfileMenu`'s and `Dialog`'s prior
+hand-written shadow values, and `--radius-lg` matches `Dialog`/`Panel`'s existing `12px` —
+so this lands as a naming/consolidation step, not a visual change, for every value that had
+a prior literal equivalent.
+
+Verified clean: `npm run check` (typecheck, eslint --max-warnings 0, stylelint, prettier
+--check, vitest run) — 97/97 tests pass, 0 lint/stylelint errors, no formatting diffs.
+
+Files changed: `ui/src/styles/tokens.css`, `ui/src/components/Button/Button.module.css`,
+`ui/src/components/Dialog/Dialog.module.css`, `ui/src/components/Panel/Panel.module.css`.

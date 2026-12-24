@@ -2,13 +2,52 @@
  * Design tokens, copied from the Admin console export (design/admin-console).
  * Components use these variables only; no hex values elsewhere.
  *
+ * Color (theme-dependent, see the light/dark blocks below):
  * surface/raised/sunken: page, card and inset backgrounds
  * line/lines: hairline and control borders
  * ink/muted: text
  * brand/brandh/soft/onb: brand colour, hover, tint, text on brand
  * acc/accs: assistant accent and its tint
  * badge roles (foreground/background): n neutral, p progress, s success, w warning, d danger
+ *
+ * Spacing (--space-1..7): a 7-step scale, 4px to 48px. Use it for padding,
+ * gap and margin instead of hand-picked pixel literals.
+ *
+ * Radius (--radius-sm/md/lg/pill): sm for compact controls (tags, inline
+ * chips), md for inputs/buttons, lg for cards/dialogs/panels, pill for
+ * fully-rounded controls (segmented controls, status pills).
+ *
+ * Elevation (--elevation-sm/md/lg, theme-dependent, see the light/dark
+ * blocks below): sm for a subtle lift (hover state on a flat surface), md
+ * for floating surfaces (dropdowns, popovers, menus), lg for modal surfaces
+ * (dialogs). Dark-theme shadows are deliberately more opaque than light's —
+ * a light-mode shadow value is nearly invisible against a dark page.
+ *
+ * Motion (--duration-fast/base, --ease-standard/emphasized): fast (120ms)
+ * for micro-interactions (hover, focus, color changes), base (200ms) for
+ * panel/dialog open-close. ease-standard for most transitions; emphasized
+ * for surfaces entering the screen (dialog/panel open). Keep transitions
+ * short and few — this is a dense, operator-facing product, not a
+ * marketing site.
  */
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+}
+
 :root,
 [data-theme="light"] {
   --surface: #f7f9fc;
@@ -35,6 +74,9 @@
   --df: #c0291c;
   --db: #fde3df;
   --logo: linear-gradient(135deg, #0d6e63 0%, #0ea5a0 55%, #22b8cf 100%);
+  --elevation-sm: 0 1px 3px rgb(13 16 23 / 8%);
+  --elevation-md: 0 8px 24px rgb(13 16 23 / 12%);
+  --elevation-lg: 0 16px 48px rgb(13 16 23 / 20%);
 
   color-scheme: light;
 }
@@ -63,6 +105,9 @@
   --wb: #352709;
   --df: #f09a90;
   --db: #38100c;
+  --elevation-sm: 0 1px 3px rgb(0 0 0 / 28%);
+  --elevation-md: 0 8px 24px rgb(0 0 0 / 40%);
+  --elevation-lg: 0 16px 48px rgb(0 0 0 / 55%);
 
   color-scheme: dark;
 }

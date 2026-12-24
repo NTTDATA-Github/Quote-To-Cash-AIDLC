@@ -1,13 +1,29 @@
 .dialog {
   width: min(720px, calc(100vw - 32px));
   max-height: calc(100vh - 64px);
-  padding: 20px;
+  padding: var(--space-5);
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--raised);
   color: var(--ink);
-  box-shadow: 0 16px 48px rgb(0 0 0 / 20%);
+  box-shadow: var(--elevation-lg);
+}
+
+.dialog[open] {
+  animation: dialog-in var(--duration-base) var(--ease-emphasized);
+}
+
+@keyframes dialog-in {
+  from {
+    transform: translateY(8px) scale(0.98);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
 }
 
 .dialog::backdrop {
