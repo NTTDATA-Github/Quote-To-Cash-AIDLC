@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import json
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from http.server import ThreadingHTTPServer
 from unittest.mock import patch
 
 from scripts.mock_netsuite import MockNetSuiteState, make_handler, seed_default
-from src.composition import _matched_lines, _native_erp_probe_for
+from src.composition import _any_llm_provider_configured, _matched_lines, _native_erp_probe_for
 from src.modules.sales.ordering.domain.models import OrderLine
 from src.shared.config import get_settings
 
@@ -170,3 +170,24 @@ def test_native_erp_probe_uses_odoos_real_authentication() -> None:
         failed = probe(*target_args)
     assert failed is not None and failed.error is not None
     assert "authentication failed" in failed.error
+
+
+def test_any_llm_provider_configured_false_with_nothing_set(monkeypatch) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    settings = replace(
+        get_settings(), mapping_llm_provider=None, llm_provider=None, foundry_endpoint=None
+    )
+    assert _any_llm_provider_configured(settings) is False
+
+
+def test_any_llm_provider_configured_true_with_foundry_endpoint() -> None:
+    settings = replace(get_settings(), foundry_endpoint="https://example.api.foundry.azure.com")
+    assert _any_llm_provider_configured(settings) is True
+
+
+def test_any_llm_provider_configured_true_with_anthropic_key_env(monkeypatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    settings = replace(
+        get_settings(), mapping_llm_provider=None, llm_provider=None, foundry_endpoint=None
+    )
+    assert _any_llm_provider_configured(settings) is True

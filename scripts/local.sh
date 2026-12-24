@@ -8,6 +8,16 @@ cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 
 export APP_PROFILE=memory
+
+# Root .env (gitignored) - local-only overrides, e.g. FOUNDRY_ENDPOINT/FOUNDRY_API_KEY
+# for BE-24. `set -a` exports every var the file defines without listing them here.
+if [[ -f .env ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source <(grep -v '^#' .env | tr -d '\r')
+  set +a
+fi
+
 export ERP_ADAPTER_MODE="${ERP_ADAPTER_MODE:-real}"
 export CORS_ALLOWED_ORIGINS="${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}"
 export ODOO_WEBHOOK_SECRET="${ODOO_WEBHOOK_SECRET:-odoo-webhook-demo}"

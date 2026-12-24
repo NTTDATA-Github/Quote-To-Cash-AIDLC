@@ -558,6 +558,7 @@ class ErpInstancesResolver:
             credentials=dict(erp_instance.credentials),
             secret=self._secrets.get_secret(erp_instance.secret_ref),
             erp_instance_id=str(erp_instance_id),
+            timeout_seconds=erp_instance.timeout_seconds,
         )
 
 
@@ -1015,7 +1016,11 @@ def _build_memory_container(settings: Settings) -> Container:
         secret_ref_lookup=_secret_refs_for_erp_type(erp_instances),
     )
     adapter_for = _memory_erp_adapter(settings, type_document_service)
-    mapping_chat_proposer: FieldMappingChatProposer = StubFieldMappingChatProposer()
+    mapping_chat_proposer: FieldMappingChatProposer = (
+        LlmFieldMappingChatProposer(_llm_client(settings, secrets))
+        if _any_llm_provider_configured(settings)
+        else StubFieldMappingChatProposer()
+    )
     connection_override_proposer: ConnectionOverrideProposer = StubConnectionOverrideProposer()
     conflicts = ConflictService(
         InMemoryConflictRepository(),
@@ -1340,6 +1345,21 @@ def _resolve_secret_store(settings: Settings) -> SecretStore:
     return KeyVaultSecretStore(
         settings.azure_key_vault_uri,
         managed_identity_client_id=settings.azure_managed_identity_client_id,
+    )
+
+
+def _any_llm_provider_configured(settings: Settings) -> bool:
+    """Memory profile's own graceful-degradation check (same shape as `_email_sender`'s
+    SMTP_HOST check): whether `_llm_client` has anything to work with, so the mapping
+    chat can use the real LLM-backed proposer when a provider is configured even in the
+    memory profile, instead of being hardcoded to the stub regardless of credentials."""
+    import os
+
+    return bool(
+        settings.mapping_llm_provider
+        or settings.llm_provider
+        or settings.foundry_endpoint
+        or os.environ.get("ANTHROPIC_API_KEY")
     )
 
 
