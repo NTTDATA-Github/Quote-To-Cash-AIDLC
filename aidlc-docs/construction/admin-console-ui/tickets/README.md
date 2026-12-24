@@ -128,7 +128,7 @@ build it first, the rest draw from it.
 | [BE-05](backend/BE-05-wizard-draft-persistence.md) | Persist wizard drafts server-side | Medium |
 | [BE-06](backend/BE-06-conflict-grouping-bulk-resolve.md) | CLOSED — cause-grouping, bulk resolve/retry, connection incidents, approval-gated resolution | High |
 | [BE-07](backend/BE-07-order-timeline-projection.md) | CLOSED — orderPage filtering/pagination, timeline projection, resend mutation | High |
-| [BE-08](backend/BE-08-field-mapping-configuration-model.md) | Field Mapping's data model doesn't exist yet — but a POC engine covers most of it | High |
+| [BE-08](backend/BE-08-field-mapping-configuration-model.md) | CLOSED — versioned/diffed/approvable Field Mapping + Status Rules + Error Handling document, real Postgres persistence | High |
 | [BE-09](backend/BE-09-subsidiary-pending-move-approval.md) | CLOSED — subsidiaries wired to real backend; BE-01's approval UI now functional there too | Medium |
 | [BE-10](backend/BE-10-reseller-order-channels.md) | CLOSED — status/contactEmail/webhook health/event_types; no reseller Order API (decided) | Medium |
 | [BE-11](backend/BE-11-product-catalog.md) | DECIDED: no product catalog — see [FE-20](frontend/FE-20-remove-product-matching-ui.md) | Medium |
@@ -139,8 +139,8 @@ build it first, the rest draw from it.
 | [BE-22](backend/BE-22-resolved-conflicts-history.md) | No resolved-conflicts history view — Resolved tab empty against real backend | Low |
 | [BE-23](backend/BE-23-reseller-pause-not-enforced.md) | Reseller "paused" status is cosmetic — not enforced in dispatch or order submission | Medium |
 | [BE-24](backend/BE-24-mapping-assistant-falls-back-to-clarification.md) | Field Mapping / Overview assistant boxes answer every request with the same generic clarification, even their own placeholder example | High |
-| [BE-13](backend/BE-13-mapping-chat-real-extraction.md) | Field Mapping's chat panel has no understanding at all — it echoes, it doesn't extract | High |
+| [BE-13](backend/BE-13-mapping-chat-real-extraction.md) | CLOSED — real LLM extraction for the Field Mapping chat panel (copy/fixed transforms only, by design) | High |
 | [BE-14](backend/BE-14-reseller-email-communication-loop.md) | CLOSED — reseller-facing email: quote-out, PO-in extraction, status-out fallback | High |
 | [BE-15](backend/BE-15-finish-adapter-retirement.md) | DECIDED: SAP stays read-only/MCP-only — remaining scope is poc/ deletion, MCP parity | Medium |
 | [BE-16](backend/BE-16-master-data-sync-layer.md) | DECIDED (products): no sync layer — customer/price-list/UOM-tax sub-questions still open | Medium |
-| [BE-17](backend/BE-17-mapping-document-not-wired-to-delivery.md) | Field-mapping/status-rule documents (BE-08) don't drive live delivery yet — request-building still reads the static builtin profiles | High |
+| [BE-17](backend/BE-17-mapping-document-not-wired-to-delivery.md) | CLOSED — Field Mapping/Status Rules documents now drive live delivery and reconcile status | High |

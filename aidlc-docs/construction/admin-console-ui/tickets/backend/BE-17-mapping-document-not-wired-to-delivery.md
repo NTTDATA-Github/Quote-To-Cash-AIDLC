@@ -4,6 +4,7 @@ title: Field-mapping and status-rule documents (BE-08) don't drive live delivery
 category: backend
 severity: High
 source: BE-08 session's own closing report — flagged, not attempted
+status: Closed (commit a5892ba) — see "Resolution order (as built)" below
 ---
 
 # Field-mapping and status-rule documents don't drive live delivery yet

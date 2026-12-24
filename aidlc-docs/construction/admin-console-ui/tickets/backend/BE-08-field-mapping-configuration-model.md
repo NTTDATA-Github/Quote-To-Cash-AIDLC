@@ -4,6 +4,7 @@ title: "Field Mapping's data model doesn't exist behind the real schema yet — 
 category: backend
 severity: High
 source: schema-gap-analysis (ui/src/data/mapping/types.ts, typeDocument/types.ts, types.ts vs src/api/graphql/operator/schema.py and poc/)
+status: Closed (commit 82407a8) — see "Resolution (closed)" below
 ---
 
 ## Area

@@ -4,6 +4,7 @@ title: Field Mapping's chat panel has no understanding at all — it echoes, it 
 category: backend
 severity: High
 source: conversation follow-up on BE-08 (MappingChatPanel.tsx / ui/src/data/mapping/api.ts)
+status: Closed (commit 885b1cc)
 ---
 
 # Field Mapping's chat panel has no understanding at all
@@ -74,3 +75,28 @@ language editing everywhere and currently delivers it nowhere.
       source field) gets an honest "couldn't tell" response, not a fabricated draft.
 - [ ] The panel no longer tells the user to go check a JSON tab for a change that was
       never made.
+
+## Closed
+
+Commit `885b1cc`. `propose_field_mapping_change` resolves a plain-language message to a
+structured, reviewable `FieldMappingChange` via a new, framework-free domain module
+(`chat_proposal.py`) paired with an LLM-backed proposer wired through the same
+`_llm_client` factory every other AI feature in this app uses (ADR-0023) — never a
+bespoke integration. Deliberately narrow by design: only `copy`/`fixed` transforms can be
+proposed, and only source fields the document already references are considered known;
+anything else, or an ambiguous field, returns an honest clarifying question, never a
+fabricated change. Proposing never writes — `apply_field_mapping_chat_change` is the only
+write path, gated on an explicit accept.
+
+**Note added 2026-12-24**: live-tested against this environment's actual deployment and
+found it answering every request with a generic clarification, including its own UI
+placeholder example — traced to this environment having no LLM credentials configured at
+all (`ANTHROPIC_API_KEY`/`FOUNDRY_ENDPOINT`/`AWS_BEARER_TOKEN_BEDROCK` all unset), which
+falls back to a separate, much narrower dev-only stub
+(`StubFieldMappingChatProposer`), not this ticket's real logic. See
+[BE-24](BE-24-mapping-assistant-falls-back-to-clarification.md) — this ticket's own
+real extraction code is not shown to be broken by that finding, but BE-24 also found a
+second, smaller gap in this ticket's own frontend call site: `ui/src/data/mapping/api.ts`'s
+`chat()` never sends `field_id`/`connection_id` to the mutation, relying only on a
+`Regarding "<fieldLabel>": ` text-prefix instead of the `open_field_id` scoping parameter
+the resolver already accepts.
