@@ -4,7 +4,23 @@ title: Operator schema has no conflict grouping, bulk resolution, or connection-
 category: backend
 severity: High
 source: schema-gap-analysis (ui/src/data/conflicts/types.ts vs src/api/graphql/operator/schema.py)
+status: Closed (commit 56e069c)
 ---
+
+## Closed
+
+All four acceptance criteria pass, each verified by both automated tests and a live
+in-browser check against the real backend (real Odoo, real Keycloak tokens): the
+`conflictGroups` cause-grouping query, `bulkResolveConflicts`/`bulkRetryConflicts` with
+explicit ids and per-id outcomes, `connectionIncidents` built on BE-12's
+`ErpInstance.health`, and approval-gated resolution as a fourth `conflict_resolution`
+kind on BE-01's `ApprovalRequest` primitive. The Conflicts page is wired to real GraphQL.
+
+One known gap flagged, not fixed here: the Resolved tab is empty against the real
+backend, since `conflictGroups` only aggregates *open* conflicts (matching every AC,
+which is scoped to open-conflict grouping/bulk actions) — once a group's conflicts are
+all closed it simply stops appearing, with no "resolved groups" history view. Tracked as
+[BE-22](BE-22-resolved-conflicts-history.md).
 
 ## Area
 
