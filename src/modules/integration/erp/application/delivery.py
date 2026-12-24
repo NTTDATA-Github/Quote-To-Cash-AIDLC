@@ -109,7 +109,12 @@ class DeliveryHandler:
                 log.exception("check_recorder failed for erp_instance %s", erp_instance_id)
         if result.success:
             assert result.erp_order_id is not None
-            self._orders_cmd.send_to_erp(order_id, result.erp_order_id)
+            self._orders_cmd.send_to_erp(
+                order_id,
+                result.erp_order_id,
+                request_body=result.request_body or "",
+                line_item_codes=result.line_item_codes or {},
+            )
             if self._failures is not None:
                 self._failures.cleared(order_id)
         elif result.terminal:

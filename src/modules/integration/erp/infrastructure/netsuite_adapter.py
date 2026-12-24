@@ -135,6 +135,7 @@ def build_salesorder_lines(order_payload: dict[str, Any]) -> list[dict[str, Any]
             currency = unit_price["currency"]
         lines.append(
             {
+                "line_id": raw.get("line_id"),
                 "product_key": product_key,
                 "quantity": max(qty, 0.0) or 1.0,
                 "unit_of_measure": str(raw.get("unit_of_measure") or ""),
@@ -185,8 +186,11 @@ class NetSuiteAdapter:
                     return SubmissionResult(success=True, erp_order_id=str(body["id"]))
             customer_id = self._customer_id(order_payload)
             items: list[dict[str, Any]] = []
+            line_item_codes: dict[str, str] = {}
             for line in build_salesorder_lines(order_payload):
                 item_id = self._resolve_item(target, line["product_key"])
+                if line.get("line_id"):
+                    line_item_codes[str(line["line_id"])] = str(item_id)
                 entry: dict[str, Any] = {
                     "item": {"id": item_id},
                     "quantity": line["quantity"],
@@ -226,6 +230,7 @@ class NetSuiteAdapter:
                 # check (see the mock) catch two different platform orders submitted
                 # against the same reseller PO for the same customer.
                 vals["otherRefNum"] = str(client_reference)
+            request_body = json.dumps(vals)
             _, headers, body = self._request(
                 target, "POST", f"{_RECORD_PATH}/salesOrder", body=vals
             )
@@ -236,7 +241,12 @@ class NetSuiteAdapter:
                 raise _NetSuiteError(
                     "salesOrder created but NetSuite returned no record id", terminal=True
                 )
-            return SubmissionResult(success=True, erp_order_id=internal_id)
+            return SubmissionResult(
+                success=True,
+                erp_order_id=internal_id,
+                request_body=request_body,
+                line_item_codes=line_item_codes,
+            )
         except _NetSuiteError as exc:
             return SubmissionResult(success=False, error=str(exc), terminal=exc.terminal)
 

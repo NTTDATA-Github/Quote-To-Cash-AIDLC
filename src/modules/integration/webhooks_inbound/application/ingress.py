@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Any
@@ -115,7 +116,8 @@ class InboundWebhookService:
             webhook.erp_type, str(webhook.erp_instance_id), webhook.native_fields
         )
         if status is not None:
-            result = self._order_status.apply_status(order_id, status)
+            native_value = json.dumps(webhook.native_fields, sort_keys=True)
+            result = self._order_status.apply_status(order_id, status, native_value)
             if result is StatusApplyResult.REJECTED and self._divergences is not None:
                 self._divergences.status_rejected(order_id, status.value)
         if self._refresh is not None:

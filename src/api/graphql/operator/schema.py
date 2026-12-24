@@ -71,6 +71,7 @@ from src.modules.integration.mapping.domain.errors import (
     ProbeFailed,
 )
 from src.modules.integration.webhooks_outbound.application.service import WebhookEndpointService
+from src.modules.integration.webhooks_outbound.domain.models import DeliveryStatus
 from src.modules.reference.approvals.domain.errors import (
     ApprovalNotFound,
     ApprovalNotPending,
@@ -139,7 +140,9 @@ from .types import (
     OperatorTimelineEntryType,
     OrderConflictType,
     OrderEventType,
+    OrderFilterInput,
     OrderLineRequestInput,
+    OrderPageType,
     OverrideExampleCheckType,
     OwnChangeType,
     ProbeSampleType,
@@ -150,6 +153,7 @@ from .types import (
     QuoteType,
     ResellerType,
     ResellerUsageEntryType,
+    ResendOrderUpdateResultType,
     ResendPurgeRecordType,
     RetryPolicyType,
     SampleFileInput,
@@ -214,7 +218,75 @@ def _money_to_gql(money: Money | None) -> MoneyType | None:
     return None if money is None else MoneyType(amount=str(money.amount), currency=money.currency)
 
 
-def _order_to_gql(view: OperatorOrderView) -> OperatorOrder:
+_ORDER_RANGE_DAYS = {"7d": 7, "30d": 30, "90d": 90}
+_ORDER_PAGE_SIZE = 25  # matches ui/src/data/orders/api.ts's own PAGE_SIZE
+
+
+def _display_status(status: str, has_open_conflict: bool) -> str:
+    """BE-07: the admin UI's five-value status, computed from the four raw enums (really
+    just `status` here — `fulfillment_status`/`delivery_status`/`invoice_status` describe
+    shipping/billing progress on a CONFIRMED/CLOSED order, not which of the five buckets
+    it's in) plus whether an open conflict is blocking it. Order of checks matters:
+    REJECTED/CLOSED/CANCELLED are decided outcomes, shown as such even if a conflict is
+    still open on them; RETRYING is checked before the open-conflict test, since a retrying
+    order always has one (the failed delivery that's retrying) and "waiting on redelivery"
+    is more specific than generic "held"; an open conflict otherwise wins over CONFIRMED
+    (e.g. a post-confirmation value-divergence conflict). CANCELLED -> "closed" is a judgment
+    call: the UI's five values have no "cancelled", and both are terminal/done, un-fulfilled
+    states from an operator's point of view."""
+    if status == "REJECTED":
+        return "rejected"
+    if status in ("CLOSED", "CANCELLED"):
+        return "closed"
+    if status == "RETRYING":
+        return "waiting"
+    if has_open_conflict:
+        return "held"
+    if status == "CONFIRMED":
+        return "confirmed"
+    return "waiting"  # SUBMITTED | VALIDATED | ACCEPTED | SENT_TO_ERP
+
+
+def _has_problem(display_status: str, has_failed_delivery: bool) -> bool:
+    """Broader than "has an open conflict" per `OrderSummary.hasProblem`'s own comment
+    (ui/src/data/orders/types.ts): rejected, held or waiting, OR an update that could not
+    be delivered — which can be true even on a CONFIRMED order."""
+    return display_status in ("rejected", "held", "waiting") or has_failed_delivery
+
+
+def _open_conflict_order_ids(ctx: GraphQLContext) -> set[str]:
+    """One pass over every conflict, reused across every row of one `orderPage`/`order`
+    call rather than redone per order — same shape as `_held_order_counts`/`_owning_info`
+    above. ponytail: scans every conflict; add a by-order-id index if volume ever makes
+    that matter."""
+    return {
+        c.order_id for c in ctx.container.conflicts.list() if ctx.container.conflicts.is_open(c)
+    }
+
+
+def _failed_delivery_order_ids(ctx: GraphQLContext) -> set[str]:
+    """Same shape as `_open_conflict_order_ids`, for webhook deliveries that exhausted
+    their retries."""
+    return {
+        d.order_id
+        for d in ctx.container.webhook_deliveries.list_all()
+        if d.status is DeliveryStatus.FAILED
+    }
+
+
+def _order_to_gql(
+    ctx: GraphQLContext,
+    view: OperatorOrderView,
+    *,
+    open_conflict_order_ids: set[str],
+    failed_delivery_order_ids: set[str],
+) -> OperatorOrder:
+    display_status = _display_status(view.status, view.order_id in open_conflict_order_ids)
+    erp_instance = (
+        ctx.container.erp_instances.get(ErpInstanceId(view.owning_erp_instance_id))
+        if view.owning_erp_instance_id
+        else None
+    )
     return OperatorOrder(
         order_id=view.order_id,
         tenant_id=view.tenant_id,
@@ -235,6 +307,7 @@ def _order_to_gql(view: OperatorOrderView) -> OperatorOrder:
                 delivered_quantity=line.delivered_quantity,
                 invoiced_quantity=line.invoiced_quantity,
                 scheduled_date=line.scheduled_date,
+                order_id=view.order_id,
             )
             for line in view.lines
         ],
@@ -252,7 +325,46 @@ def _order_to_gql(view: OperatorOrderView) -> OperatorOrder:
             subsidiary_id=view.parties.subsidiary_id,
             quote_id=view.parties.quote_id,
         ),
+        display_status=display_status,
+        has_problem=_has_problem(display_status, view.order_id in failed_delivery_order_ids),
+        connection_label=erp_instance.label if erp_instance is not None else None,
     )
+
+
+def _order_matches_filter(
+    view: OperatorOrderView,
+    display_status: str,
+    has_problem: bool,
+    reseller_name: str,
+    f: OrderFilterInput,
+) -> bool:
+    if f.range:
+        days = _ORDER_RANGE_DAYS.get(f.range)
+        received_at = view.timeline[0].occurred_at if view.timeline else None
+        if days is not None and received_at:
+            try:
+                received = datetime.fromisoformat(received_at)
+            except ValueError:
+                received = None
+            if received is not None:
+                if received.tzinfo is None:
+                    received = received.replace(tzinfo=UTC)
+                if received < datetime.now(UTC) - timedelta(days=days):
+                    return False
+    if f.has_problem and not has_problem:
+        return False
+    if f.status and display_status != f.status:
+        return False
+    if f.subsidiary_id and view.parties.subsidiary_id != f.subsidiary_id:
+        return False
+    if f.q:
+        q = f.q.lower()
+        haystack = " ".join(
+            [view.order_id, view.client_reference, view.erp_order_id or "", reseller_name]
+        ).lower()
+        if q not in haystack:
+            return False
+    return True
 
 
 def _own_changes_to_gql(ctx: GraphQLContext, erp_instance: ErpInstance) -> list[OwnChangeType]:
@@ -888,15 +1000,78 @@ class Query:
         ctx = info.context
         ctx.require_role(*BACK_OFFICE_ROLES)
         view = ctx.container.projections.get_operator_view(order_id)
-        return _order_to_gql(view) if view else None
+        if view is None:
+            return None
+        return _order_to_gql(
+            ctx,
+            view,
+            open_conflict_order_ids=_open_conflict_order_ids(ctx),
+            failed_delivery_order_ids=_failed_delivery_order_ids(ctx),
+        )
 
     @strawberry.field
     def orders(self, info: Info[GraphQLContext, None]) -> list[OperatorOrder]:
         """Every order, across every tenant — operator debugging/visibility, never
-        reseller-reachable (the reseller schema's `orders` stays tenant-scoped)."""
+        reseller-reachable (the reseller schema's `orders` stays tenant-scoped). Unfiltered
+        and unpaginated on purpose: other callers (e.g. Conflicts' order lookup) rely on
+        the full list. See `orderPage` (BE-07) for the admin Orders list's own filtered,
+        paginated read."""
         ctx = info.context
         ctx.require_role(*BACK_OFFICE_ROLES)
-        return [_order_to_gql(v) for v in ctx.container.projections.list_operator_views()]
+        open_conflicts = _open_conflict_order_ids(ctx)
+        failed_deliveries = _failed_delivery_order_ids(ctx)
+        return [
+            _order_to_gql(
+                ctx,
+                v,
+                open_conflict_order_ids=open_conflicts,
+                failed_delivery_order_ids=failed_deliveries,
+            )
+            for v in ctx.container.projections.list_operator_views()
+        ]
+
+    @strawberry.field
+    def order_page(
+        self, info: Info[GraphQLContext, None], filter: OrderFilterInput | None = None
+    ) -> OrderPageType:
+        """BE-07: the admin Orders list's own query — server-side filter + pagination,
+        matching `ui/src/data/orders/types.ts`'s `OrderFilter`/`OrderPage`. Filters views
+        down to the page before building any `OperatorOrder` (lines/parties/etc.), so a
+        tenant with real order volume never pays to convert a row it won't return."""
+        ctx = info.context
+        ctx.require_role(*BACK_OFFICE_ROLES)
+        f = filter or OrderFilterInput()
+        open_conflicts = _open_conflict_order_ids(ctx)
+        failed_deliveries = _failed_delivery_order_ids(ctx)
+        resellers_by_tenant = {str(r.tenant_id): r.name for r in ctx.container.resellers.list_all()}
+        matched: list[OperatorOrderView] = []
+        for view in ctx.container.projections.list_operator_views():
+            display_status = _display_status(view.status, view.order_id in open_conflicts)
+            has_problem = _has_problem(display_status, view.order_id in failed_deliveries)
+            reseller_name = resellers_by_tenant.get(view.tenant_id, view.tenant_id)
+            if _order_matches_filter(view, display_status, has_problem, reseller_name, f):
+                matched.append(view)
+        # Newest first; order_id as a tiebreak so two orders with the same receivedAt (or
+        # neither having a timeline yet) sort the same way on every page, not just the
+        # first — otherwise a page boundary could show the same order twice or skip one.
+        matched.sort(
+            key=lambda v: (v.timeline[0].occurred_at if v.timeline else "", v.order_id),
+            reverse=True,
+        )
+        total = len(matched)
+        pages = max(1, -(-total // _ORDER_PAGE_SIZE))
+        page = min(max(1, f.page), pages)
+        start = (page - 1) * _ORDER_PAGE_SIZE
+        items = [
+            _order_to_gql(
+                ctx,
+                v,
+                open_conflict_order_ids=open_conflicts,
+                failed_delivery_order_ids=failed_deliveries,
+            )
+            for v in matched[start : start + _ORDER_PAGE_SIZE]
+        ]
+        return OrderPageType(items=items, total=total, page=page, page_size=_ORDER_PAGE_SIZE)
 
     @strawberry.field
     def order_events(self, info: Info[GraphQLContext, None], order_id: str) -> list[OrderEventType]:
@@ -1806,6 +1981,29 @@ class Mutation:
         return True
 
     @strawberry.mutation
+    def resend_order_update(
+        self, info: Info[GraphQLContext, None], order_id: str
+    ) -> ResendOrderUpdateResultType:
+        """BE-07: "resend this order's update to the reseller" — re-sends every delivery
+        of this order that isn't already DELIVERED (same signed body, same eventId, so a
+        reseller that dedupes on it sees nothing new), for every endpoint still active.
+        Distinct from `retryDelivery`, which re-drives the ERP push itself; this only
+        re-drives the reseller-facing webhook."""
+        ctx = info.context
+        ctx.require_role("ORDER_OPS")
+        delivered = ctx.container.webhook_dispatcher.resend_order(order_id)
+        view = ctx.container.projections.get_operator_view(order_id)
+        if view is None:
+            raise Exception(f"order not found: {order_id}")
+        order = _order_to_gql(
+            ctx,
+            view,
+            open_conflict_order_ids=_open_conflict_order_ids(ctx),
+            failed_delivery_order_ids=_failed_delivery_order_ids(ctx),
+        )
+        return ResendOrderUpdateResultType(order=order, delivered=delivered)
+
+    @strawberry.mutation
     def bulk_retry_conflicts(
         self, info: Info[GraphQLContext, None], conflict_ids: list[str]
     ) -> list[ConflictActionOutcomeType]:
@@ -2280,7 +2478,12 @@ class Mutation:
             raise Exception(
                 f"Order {order_id} was submitted but is not yet visible; check back shortly."
             )
-        return _order_to_gql(view)
+        return _order_to_gql(
+            ctx,
+            view,
+            open_conflict_order_ids=_open_conflict_order_ids(ctx),
+            failed_delivery_order_ids=_failed_delivery_order_ids(ctx),
+        )
 
     @strawberry.mutation
     def set_vendor_date(

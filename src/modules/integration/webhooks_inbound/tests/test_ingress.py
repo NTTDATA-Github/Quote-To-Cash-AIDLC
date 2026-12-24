@@ -30,7 +30,9 @@ class RecordingStatus:
     def __init__(self) -> None:
         self.applied: list[tuple[str, CanonicalStatus]] = []
 
-    def apply_status(self, order_id: OrderId, status: CanonicalStatus) -> StatusApplyResult:
+    def apply_status(
+        self, order_id: OrderId, status: CanonicalStatus, native_value: str = ""
+    ) -> StatusApplyResult:
         self.applied.append((order_id, status))
         return StatusApplyResult.APPLIED
 
@@ -38,7 +40,9 @@ class RecordingStatus:
 class RejectingStatus:
     """Stands in for an order whose terminal state forbids the incoming ERP status."""
 
-    def apply_status(self, order_id: OrderId, status: CanonicalStatus) -> StatusApplyResult:
+    def apply_status(
+        self, order_id: OrderId, status: CanonicalStatus, native_value: str = ""
+    ) -> StatusApplyResult:
         return StatusApplyResult.REJECTED
 
 

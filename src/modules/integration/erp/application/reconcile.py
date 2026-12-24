@@ -7,6 +7,7 @@ are the fast path; this guarantees eventual correctness.
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -103,7 +104,8 @@ class ReconcileSweeper:
                 continue
             status = self._status_resolver(target.erp_type, str(erp_instance_id), native_fields)
             if status is not None:
-                result = self._order_status.apply_status(order_id, status)
+                native_value = json.dumps(native_fields, sort_keys=True)
+                result = self._order_status.apply_status(order_id, status, native_value)
                 if result is StatusApplyResult.REJECTED and self._divergences is not None:
                     self._divergences.status_rejected(order_id, status.value)
                 applied += 1

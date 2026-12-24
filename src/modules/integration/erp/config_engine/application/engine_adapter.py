@@ -6,6 +6,7 @@ knowledge they hard-coded in Python now lives in a `Profile` (`infrastructure/bu
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -221,7 +222,27 @@ class ConfigEngineAdapter:
                 error="the ERP accepted the order but returned no order id",
                 terminal=True,
             )
-        return SubmissionResult(success=True, erp_order_id=str(erp_order_id))
+        # BE-07: the ERP-native item code per platform line_id, for display next to the
+        # portal's own `product_key` — the first `line_resolutions` entry is always the
+        # item/product lookup (Odoo's `item_id`, NetSuite's `item_id`), by the same
+        # convention every built-in profile follows.
+        item_field = profile.line_resolutions[0].name if profile.line_resolutions else None
+        line_item_codes = (
+            {
+                str(line["line_id"]): str(line[item_field])
+                for line in root["lines"]
+                if item_field and line.get("line_id") and line.get(item_field) not in (None, "")
+            }
+            if item_field
+            else {}
+        )
+        request_body = saved.get("_request")
+        return SubmissionResult(
+            success=True,
+            erp_order_id=str(erp_order_id),
+            request_body=json.dumps(request_body) if request_body is not None else None,
+            line_item_codes=line_item_codes,
+        )
 
     def fetch_status(self, target: ErpTarget, erp_order_id: str) -> dict[str, str] | None:
         fields, _ok = self._fetch_status_result(target, erp_order_id)

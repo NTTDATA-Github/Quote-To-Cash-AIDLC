@@ -57,6 +57,7 @@ def test_build_sale_order_lines_defaults_bad_quantity_to_one() -> None:
     )
     assert lines == [
         {
+            "line_id": None,
             "product_key": "ANVIL",
             "quantity": 1.0,
             "unit_of_measure": "",

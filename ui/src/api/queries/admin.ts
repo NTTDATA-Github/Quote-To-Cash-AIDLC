@@ -233,12 +233,129 @@ const OPERATOR_ORDER_FIELDS = /* GraphQL */ `
   subtotal { amount currency }
 `;
 
-export const OPERATOR_ORDER_QUERY = /* GraphQL */ `
-  query OperatorOrder($orderId: String!) { order(orderId: $orderId) { ${OPERATOR_ORDER_FIELDS} } }
-`;
-
 export const OPERATOR_ORDERS_QUERY = /* GraphQL */ `
   query OperatorOrders { orders { ${OPERATOR_ORDER_FIELDS} } }
+`;
+
+// BE-07: the admin Orders list's own read — server-side filter/pagination, and the three
+// cheap eager fields (displayStatus/hasProblem/connectionLabel) the UI needs, without the
+// event-stream read `events`/`lines.erpItemCode` cost (see `orderPage` in schema.py).
+export interface OrderFilterInput {
+  range?: string;
+  hasProblem?: boolean;
+  q?: string;
+  status?: string;
+  subsidiaryId?: string;
+  page?: number;
+}
+
+export interface OperatorOrderSummary {
+  orderId: string;
+  tenantId: string;
+  clientReference: string;
+  status: string;
+  displayStatus: string;
+  hasProblem: boolean;
+  owningErpInstanceId: string | null;
+  erpOrderId: string | null;
+  parties: { endCustomerName: string; shipTo: string; subsidiaryId: string; quoteId: string };
+  timeline: { status: string; occurredAt: string }[];
+}
+
+export interface OrderPage {
+  items: OperatorOrderSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+const ORDER_SUMMARY_FIELDS = /* GraphQL */ `
+  orderId tenantId clientReference status displayStatus hasProblem
+  owningErpInstanceId erpOrderId
+  parties { endCustomerName shipTo subsidiaryId quoteId }
+  timeline { status occurredAt }
+`;
+
+export const ORDER_PAGE_QUERY = /* GraphQL */ `
+  query OrderPage($filter: OrderFilterInput) {
+    orderPage(filter: $filter) {
+      items { ${ORDER_SUMMARY_FIELDS} }
+      total
+      page
+      pageSize
+    }
+  }
+`;
+
+export interface OperatorOrderDelivery {
+  endpointId: string;
+  endpoint: string;
+  state: string;
+  at: string;
+  attempts: number;
+  httpStatus: number | null;
+  nextAttemptAt: string | null;
+}
+
+export interface OperatorOrderTimelineEvent {
+  id: string;
+  at: string;
+  kind: string;
+  from: string | null;
+  channel: string | null;
+  lines: number | null;
+  units: number | null;
+  summary: string | null;
+  erpName: string | null;
+  erpOrderNumber: string | null;
+  where: string | null;
+  setupUsed: string | null;
+  request: string | null;
+  status: string | null;
+  nativeValue: string | null;
+  reason: string | null;
+  deliveries: OperatorOrderDelivery[] | null;
+}
+
+// The order-detail page's own shape: everything `OperatorOrder` has, plus the fields that
+// need an event-stream read. Kept off `OPERATOR_ORDER_FIELDS`/`orders` on purpose — that
+// field lists every order across every tenant unpaginated (Conflicts' lookup relies on it
+// staying cheap), so this fuller shape is requested only for one order at a time.
+export interface OperatorOrderDetail extends OperatorOrder {
+  displayStatus: string;
+  hasProblem: boolean;
+  connectionLabel: string | null;
+  events: OperatorOrderTimelineEvent[];
+  lines: (OperatorOrderLine & { erpItemCode: string | null })[];
+}
+
+const OPERATOR_ORDER_DETAIL_FIELDS = /* GraphQL */ `
+  ${OPERATOR_ORDER_FIELDS}
+  displayStatus
+  hasProblem
+  connectionLabel
+  lines { erpItemCode }
+  events {
+    id at kind from channel lines units summary
+    erpName erpOrderNumber where setupUsed request
+    status nativeValue reason
+    deliveries { endpointId endpoint state at attempts httpStatus nextAttemptAt }
+  }
+`;
+
+// Only `ui/src/data/orders/api.ts` (the order-detail page) calls this — safe to carry the
+// fuller detail shape; `orders`/`OPERATOR_ORDERS_QUERY` (Conflicts' lookup) stays untouched.
+export const OPERATOR_ORDER_QUERY = /* GraphQL */ `
+  query OperatorOrder($orderId: String!) { order(orderId: $orderId) { ${OPERATOR_ORDER_DETAIL_FIELDS} } }
+`;
+
+export const RESEND_ORDER_UPDATE_MUTATION = /* GraphQL */ `
+  mutation ResendOrderUpdate($orderId: String!) {
+    resendOrderUpdate(orderId: $orderId) {
+      delivered
+      order { ${OPERATOR_ORDER_DETAIL_FIELDS} }
+    }
+  }
 `;
 
 export const REGISTER_ERP_INSTANCE_MUTATION = /* GraphQL */ `

@@ -138,6 +138,27 @@ class WebhookDispatchService:
             DeliveryStatus.FAILED if delivery.attempts >= MAX_ATTEMPTS else DeliveryStatus.RETRYING
         )
 
+    def resend_order(self, order_id: str) -> int:
+        """BE-07: re-send every delivery of this order that is not currently DELIVERED,
+        through the same endpoint, same signed body (`delivery.payload`, re-serialized)
+        and the same `eventId` so a reseller that dedupes on it sees nothing new — the
+        "resend this order's update" operator action, not a new delivery attempt record.
+        Returns how many were delivered just now. Skips a delivery whose endpoint was
+        since removed or paused."""
+        delivered = 0
+        for delivery in self._deliveries.list_all():
+            if delivery.order_id != order_id or delivery.status is DeliveryStatus.DELIVERED:
+                continue
+            endpoint = self._endpoints.get(delivery.endpoint_id)
+            if endpoint is None or not endpoint.is_active:
+                continue
+            raw_body = json.dumps(delivery.payload).encode("utf-8")
+            self._attempt(endpoint, delivery, raw_body)
+            self._deliveries.upsert(delivery)
+            if delivery.status is DeliveryStatus.DELIVERED:
+                delivered += 1
+        return delivered
+
     def _build_body(self, event: StoredEvent, order_id: str) -> dict:
         # order.status is the LATEST known status as of dispatch time, not necessarily
         # the one this specific event set — projections.fifo and webhook-dispatch.fifo

@@ -66,7 +66,13 @@ class _RecordingCommands:
     def __init__(self) -> None:
         self.calls: list[tuple[str, Any]] = []
 
-    def send_to_erp(self, order_id: object, erp_order_id: str) -> None:
+    def send_to_erp(
+        self,
+        order_id: object,
+        erp_order_id: str,
+        request_body: str = "",
+        line_item_codes: dict[str, str] | None = None,
+    ) -> None:
         self.calls.append(("send_to_erp", erp_order_id))
 
     def reject(self, order_id: object, reason_code: str, message: str) -> None:

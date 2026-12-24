@@ -6,14 +6,33 @@ from typing import TYPE_CHECKING, Any
 
 import strawberry
 
+from src.shared.types import ErpInstanceId, TenantId
+
+from .order_timeline import TimelineEvent, build_order_timeline
+
 if TYPE_CHECKING:
     # `strawberry.scalars.JSON` is a `NewType` instance, not a type form, so type
     # checkers reject it in annotation position ("expected a type form, got instance
     # of NewType"). Alias it to `Any` for the checker; at runtime it stays the real
     # Strawberry scalar below, so the generated schema keeps its `JSON` scalar.
     JSON = Any
+    from strawberry.types import Info
+
+    from ..context import GraphQLContext
 else:
     JSON = strawberry.scalars.JSON
+
+
+def _latest_line_item_codes(ctx: GraphQLContext, order_id: str) -> dict[str, str]:
+    """BE-07: the ERP-native item code per platform line_id, from the most recent
+    `OrderSentToErp` event — scans this one order's event stream (small), called once per
+    line that asks for it. ponytail: re-scans per line; memoize per request if an order
+    detail page ever has enough lines for that to matter."""
+    codes: dict[str, str] = {}
+    for e in ctx.container.event_store.load(order_id):
+        if e.event_type == "OrderSentToErp":
+            codes = dict(e.payload.get("line_item_codes") or {})
+    return codes
 
 
 @strawberry.type
@@ -58,6 +77,15 @@ class OperatorOrderLineType:
     delivered_quantity: float
     invoiced_quantity: float
     scheduled_date: str | None
+    order_id: strawberry.Private[str] = ""
+
+    @strawberry.field(
+        description="The ERP's own item identifier for this line (as opposed to "
+        "productKey, the portal's own code) — null if this order was never actually "
+        "submitted to the ERP (observed, not yet sent) or predates this being captured."
+    )
+    def erp_item_code(self, info: Info[GraphQLContext, None]) -> str | None:
+        return _latest_line_item_codes(info.context, self.order_id).get(self.line_id)
 
 
 @strawberry.type
@@ -89,6 +117,82 @@ class OperatorOrder:
     delivery_status: str  # NOT_DELIVERED | PARTIALLY_DELIVERED | DELIVERED (FR-D3)
     invoice_status: str  # NOT_INVOICED | PARTIALLY_INVOICED | INVOICED
     parties: OperatorPartiesType
+    # BE-07: `status` above stays the raw OrderState; the admin UI's own five-value model
+    # (confirmed|waiting|rejected|closed|held) is a server-computed view of it plus whether
+    # an open conflict is blocking this order (see `_display_status` in schema.py) — cheap
+    # (no event-stream read), so eager like every other field here.
+    display_status: str
+    # Broader than "has an open conflict" (rejected/held/waiting, or an undelivered
+    # update — see `_has_problem` in schema.py and ui/src/data/orders/types.ts's own
+    # comment on this field).
+    has_problem: bool
+    # The owning ERP instance's display label, or null if there is none yet — a single
+    # cheap lookup, not the event-stream read `events`/`lines.erpItemCode` need.
+    connection_label: str | None
+
+    @strawberry.field(
+        description="This order's narrative timeline (received/checked/sent/status "
+        "reads/webhook deliveries/refusals), in order. Loads the order's full event "
+        "history plus every webhook delivery for it — ask for it on the detail page, "
+        "never in a list."
+    )
+    def events(self, info: Info[GraphQLContext, None]) -> list[TimelineEvent]:
+        ctx = info.context
+        events = list(ctx.container.event_store.load(self.order_id))
+        # ponytail: one full scan of every delivery, every call — same tradeoff as
+        # `_owning_info`/`_held_order_counts` in schema.py. Fine at this data volume;
+        # add a by-order-id query if delivery volume ever makes it matter.
+        deliveries = [
+            d for d in ctx.container.webhook_deliveries.list_all() if d.order_id == self.order_id
+        ]
+        reseller = ctx.container.resellers.get(TenantId(self.tenant_id))
+        reseller_name = reseller.name if reseller is not None else self.tenant_id
+        erp_instance = (
+            ctx.container.erp_instances.get(ErpInstanceId(self.owning_erp_instance_id))
+            if self.owning_erp_instance_id
+            else None
+        )
+        endpoint_urls = {
+            str(ep.endpoint_id): ep.url
+            for ep in ctx.container.webhook_endpoints.list_by_tenant(TenantId(self.tenant_id))
+        }
+        return build_order_timeline(
+            events,
+            deliveries,
+            reseller_name=reseller_name,
+            erp_name=erp_instance.erp_type if erp_instance is not None else "",
+            connection_label=erp_instance.label if erp_instance is not None else "",
+            setup_used=erp_instance.auth_type if erp_instance is not None else "",
+            endpoint_urls=endpoint_urls,
+        )
+
+
+@strawberry.input
+class OrderFilterInput:
+    """BE-07: mirrors `ui/src/data/orders/types.ts`'s `OrderFilter`. `page` is 1-based;
+    page size is fixed server-side (`ORDER_PAGE_SIZE` in schema.py), matching the UI's own
+    constant, so the client never has to ask for or guess at one."""
+
+    range: str | None = None  # "7d" | "30d" | "90d"
+    has_problem: bool | None = None
+    q: str | None = None
+    status: str | None = None  # one of OperatorOrder.displayStatus's five values
+    subsidiary_id: str | None = None
+    page: int = 1
+
+
+@strawberry.type
+class OrderPageType:
+    items: list[OperatorOrder]
+    total: int
+    page: int
+    page_size: int
+
+
+@strawberry.type
+class ResendOrderUpdateResultType:
+    order: OperatorOrder
+    delivered: int
 
 
 @strawberry.type

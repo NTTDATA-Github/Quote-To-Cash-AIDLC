@@ -41,9 +41,15 @@ class OrderCommandAdapter:
     def __init__(self, repository: EventSourcedRepository[Order]) -> None:
         self._repository = repository
 
-    def send_to_erp(self, order_id: OrderId, erp_order_id: str) -> None:
+    def send_to_erp(
+        self,
+        order_id: OrderId,
+        erp_order_id: str,
+        request_body: str = "",
+        line_item_codes: dict[str, str] | None = None,
+    ) -> None:
         order = self._repository.get(order_id)
-        order.send_to_erp(erp_order_id)
+        order.send_to_erp(erp_order_id, request_body, line_item_codes)
         self._repository.save(order)
 
     def reject(self, order_id: OrderId, reason_code: str, message: str) -> None:
@@ -123,7 +129,9 @@ class StatusApplier:
     def __init__(self, repository: EventSourcedRepository[Order]) -> None:
         self._repository = repository
 
-    def apply_status(self, order_id: OrderId, status: CanonicalStatus) -> StatusApplyResult:
+    def apply_status(
+        self, order_id: OrderId, status: CanonicalStatus, native_value: str = ""
+    ) -> StatusApplyResult:
         order = self._repository.get(order_id)
         agreed = _TERMINAL_CANONICAL.get(order.state) if order.state is not None else None
         if agreed is not None and status is not agreed:
@@ -132,14 +140,14 @@ class StatusApplier:
             # conflict for an operator rather than silently drop the contradiction.
             return StatusApplyResult.REJECTED
         if status is CanonicalStatus.CANCELLED:
-            self._try(order.cancel, "cancelled in ERP")
+            self._try(order.cancel, "cancelled in ERP", native_value)
         else:
             # FULFILLED left the lifecycle (FR-A6) — the ERP's "fully delivered" is tracked
             # as a shipped/delivered fact via Fulfillment records now, not a lifecycle step.
             progression = [CanonicalStatus.CONFIRMED, CanonicalStatus.CLOSED]
             steps = [order.confirm, order.close]
             for step in steps[: progression.index(status) + 1]:
-                self._try(step)
+                self._try(step, native_value)
         self._repository.save(order)
         return StatusApplyResult.APPLIED
 

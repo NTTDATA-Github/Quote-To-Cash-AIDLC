@@ -92,6 +92,11 @@ class SubmissionResult:
     # order (a bad SKU, a missing required field): that's a problem with this order, not
     # with the connection, and must not flip the connection's health to "unreachable".
     connection_problem: bool = False
+    # BE-07: the business body actually submitted (JSON text, secret-free) and the
+    # ERP-native item code resolved per platform line_id — None/empty on the idempotent
+    # "order already exists" path, where nothing was actually submitted.
+    request_body: str | None = None
+    line_item_codes: dict[str, str] | None = None
 
 
 # The vocabulary a capability can name — not enforced (no gating logic reads this yet,
@@ -139,6 +144,12 @@ class OrderReader(Protocol):
 class OrderCommandPort(Protocol):
     """Narrow command surface the delivery handler uses to drive the order aggregate."""
 
-    def send_to_erp(self, order_id: OrderId, erp_order_id: str) -> None: ...
+    def send_to_erp(
+        self,
+        order_id: OrderId,
+        erp_order_id: str,
+        request_body: str = "",
+        line_item_codes: dict[str, str] | None = None,
+    ) -> None: ...
     def reject(self, order_id: OrderId, reason_code: str, message: str) -> None: ...
     def mark_retrying(self, order_id: OrderId, attempt: int, next_retry_at: str) -> None: ...

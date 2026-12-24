@@ -52,6 +52,7 @@ def build_sale_order_lines(order_payload: dict[str, Any]) -> list[dict[str, Any]
             net_unit_price = max(price - discount, 0.0)
         lines.append(
             {
+                "line_id": raw.get("line_id"),
                 "product_key": product_key,
                 "quantity": max(qty, 0.0) or 1.0,
                 "unit_of_measure": str(raw.get("unit_of_measure") or ""),
@@ -109,8 +110,11 @@ class OdooAdapter:
             # sent as the Odoo partner directly, never a name-based auto-create.
             partner_id = self._partner_id(order_payload)
             order_lines = []
+            line_item_codes: dict[str, str] = {}
             for line in build_sale_order_lines(order_payload):
                 product_id = self._resolve_product(target, uid, line["product_key"])
+                if line.get("line_id"):
+                    line_item_codes[str(line["line_id"])] = str(product_id)
                 line_vals: dict[str, Any] = {
                     "product_id": product_id,
                     "product_uom_qty": line["quantity"],
@@ -136,10 +140,16 @@ class OdooAdapter:
             vals: dict[str, Any] = {"partner_id": partner_id, "order_line": order_lines}
             if order_id:
                 vals["client_order_ref"] = str(order_id)
+            request_body = json.dumps(vals)
             order_id = self._execute(target, uid, "sale.order", "create", [vals])
             record = self._execute(target, uid, "sale.order", "read", [[order_id], ["name"]])
             name = record[0]["name"] if record else str(order_id)
-            return SubmissionResult(success=True, erp_order_id=name)
+            return SubmissionResult(
+                success=True,
+                erp_order_id=name,
+                request_body=request_body,
+                line_item_codes=line_item_codes,
+            )
         except _OdooError as exc:
             return SubmissionResult(success=False, error=str(exc), terminal=exc.terminal)
 

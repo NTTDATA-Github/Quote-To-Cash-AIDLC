@@ -186,10 +186,22 @@ class Order(Aggregate):
             )
         )
 
-    def send_to_erp(self, erp_order_id: str) -> None:
+    def send_to_erp(
+        self,
+        erp_order_id: str,
+        request_body: str = "",
+        line_item_codes: dict[str, str] | None = None,
+    ) -> None:
         if self.state not in (OrderState.ACCEPTED, OrderState.RETRYING):
             raise OrderInvalidTransition(f"cannot send_to_erp in state {self.state}")
-        self.emit(OrderSentToErp(order_id=self.id, erp_order_id=erp_order_id))
+        self.emit(
+            OrderSentToErp(
+                order_id=self.id,
+                erp_order_id=erp_order_id,
+                request_body=request_body,
+                line_item_codes=dict(line_item_codes or {}),
+            )
+        )
 
     def mark_retrying(self, attempt: int, next_retry_at: str) -> None:
         if self.state not in (OrderState.ACCEPTED, OrderState.RETRYING, OrderState.SENT_TO_ERP):
@@ -211,22 +223,22 @@ class Order(Aggregate):
             )
         )
 
-    def confirm(self) -> None:
+    def confirm(self, native_value: str = "") -> None:
         if self.state is OrderState.CONFIRMED:
             return  # idempotent
         self._require(OrderState.SENT_TO_ERP, "confirm")
-        self.emit(OrderConfirmed(order_id=self.id))
+        self.emit(OrderConfirmed(order_id=self.id, native_value=native_value))
 
-    def close(self) -> None:
+    def close(self, native_value: str = "") -> None:
         if self.state is OrderState.CLOSED:
             return
         self._require(OrderState.CONFIRMED, "close")
-        self.emit(OrderClosed(order_id=self.id))
+        self.emit(OrderClosed(order_id=self.id, native_value=native_value))
 
-    def cancel(self, reason: str) -> None:
+    def cancel(self, reason: str, native_value: str = "") -> None:
         if self.state in TERMINAL_STATES:
             raise OrderInvalidTransition(f"cannot cancel in state {self.state}")
-        self.emit(OrderCancelled(order_id=self.id, reason=reason))
+        self.emit(OrderCancelled(order_id=self.id, reason=reason, native_value=native_value))
 
     def record_fulfillment(
         self,

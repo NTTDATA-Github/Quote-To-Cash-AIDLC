@@ -7,7 +7,7 @@ in Increment 5 carry defaults so events stored before the increment still deseri
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from src.shared.eventsourcing import DomainEvent, register_event
@@ -90,6 +90,13 @@ class OrderRejected(DomainEvent):
 class OrderSentToErp(DomainEvent):
     order_id: str
     erp_order_id: str
+    # BE-07: the exact business body submitted to the ERP (JSON text; already secret-free —
+    # auth lives in headers the adapter never hands back), and the ERP-native item code the
+    # adapter resolved for each line (by platform line_id). Empty/default for the idempotent
+    # "order already exists" path (nothing was actually submitted) and for history recorded
+    # before this capture existed.
+    request_body: str = ""
+    line_item_codes: dict[str, str] = field(default_factory=dict)
 
 
 @register_event
@@ -104,6 +111,10 @@ class OrderRetrying(DomainEvent):
 @dataclass(frozen=True, kw_only=True)
 class OrderConfirmed(DomainEvent):
     order_id: str
+    # BE-07: the raw native status fields read back from the ERP that caused this
+    # transition (JSON text), for the timeline's "status_read" view. Empty for history
+    # recorded before this capture existed.
+    native_value: str = ""
 
 
 @register_event
@@ -120,6 +131,7 @@ class OrderFulfilled(DomainEvent):
 @dataclass(frozen=True, kw_only=True)
 class OrderClosed(DomainEvent):
     order_id: str
+    native_value: str = ""  # BE-07: see OrderConfirmed.native_value
 
 
 @register_event
@@ -127,6 +139,7 @@ class OrderClosed(DomainEvent):
 class OrderCancelled(DomainEvent):
     order_id: str
     reason: str
+    native_value: str = ""  # BE-07: see OrderConfirmed.native_value
 
 
 @register_event

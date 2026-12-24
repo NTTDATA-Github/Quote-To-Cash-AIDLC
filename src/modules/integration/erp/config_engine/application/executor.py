@@ -76,6 +76,16 @@ def run_steps(
         step_result = _run_step(
             profile, step, scope, sender=sender, jsonrpc=jsonrpc, target=target, timeout=timeout
         )
+        # BE-07: the "create" step's own resolved request body, surfaced for display
+        # ("the exact request, with secrets redacted" — ui/src/data/orders/types.ts's
+        # `OrderEvent`'s "sent" kind). Popped off before `save_as`/scope see it, so a later
+        # step's `{"from": "created.id"}` reads the same shape as before this existed.
+        if (
+            step.name == "create"
+            and isinstance(step_result, dict)
+            and "_raw_request" in step_result
+        ):
+            saved["_request"] = step_result.pop("_raw_request")
         if step.save_as:
             scope = scope.with_value(step.save_as, step_result)
             saved[step.save_as] = step_result
@@ -149,6 +159,8 @@ def _run_step_once(
         if not raw_body and step.not_found_ok:
             return {}
         extracted = run_extract(step.extract, body=raw_body, headers={}, scope=scope)
+        if step.name == "create":
+            extracted["_raw_request"] = args
         return _finish_step(step, extracted, profile, sender, jsonrpc, target, timeout)
 
     path = render(step.path, scope, "url", step.name) if step.path else ""
@@ -180,6 +192,8 @@ def _run_step_once(
     if response.status >= 400:
         raise classify_status(profile.errors, response.status, response.body)
     extracted = run_extract(step.extract, body=response.body, headers=response.headers, scope=scope)
+    if step.name == "create":
+        extracted["_raw_request"] = body
     return _finish_step(step, extracted, profile, sender, jsonrpc, target, timeout)
 
 

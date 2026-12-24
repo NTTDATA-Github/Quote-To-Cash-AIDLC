@@ -8,10 +8,16 @@ import {
   ERP_INSTANCES_QUERY,
   type ErpInstance,
   OPERATOR_ORDER_QUERY,
-  OPERATOR_ORDERS_QUERY,
-  type OperatorOrder,
+  type OperatorOrderDelivery,
+  type OperatorOrderDetail,
+  type OperatorOrderSummary,
+  type OperatorOrderTimelineEvent,
+  ORDER_PAGE_QUERY,
+  type OrderFilterInput as GqlOrderFilterInput,
+  type OrderPage as GqlOrderPage,
   RESELLERS_QUERY,
   type Reseller,
+  RESEND_ORDER_UPDATE_MUTATION,
   RETRY_DELIVERY_MUTATION,
   SUBSIDIARIES_QUERY,
   type Subsidiary,
@@ -22,6 +28,7 @@ import { usesGraphql } from "../dataSource";
 import type { Id } from "../types";
 import { buildOrderFixtures, endpointsFor, FIXTURE_NOW, subsidiaryList } from "./fixtures";
 import type {
+  Delivery,
   Named,
   OrderDetail,
   OrderEvent,
@@ -151,24 +158,6 @@ function request<TData>(query: string, variables: Record<string, unknown> = {}):
   return graphqlRequest<TData>("operator", query, variables, getIdToken());
 }
 
-// The backend's OrderState has no "held" equivalent, and folds CANCELLED in with
-// REJECTED (both are terminal, un-fulfilled) - this console's finer-grained status model
-// predates this wiring. ponytail: lossy mapping, revisit if "held" needs its own signal.
-function mapStatus(s: string): OrderStatus {
-  switch (s) {
-    case "CONFIRMED":
-      return "confirmed";
-    case "CLOSED":
-      return "closed";
-    case "REJECTED":
-    case "CANCELLED":
-      return "rejected";
-    default:
-      // SUBMITTED | VALIDATED | ACCEPTED | SENT_TO_ERP | RETRYING: still in flight.
-      return "waiting";
-  }
-}
-
 interface Lookups {
   resellerName: Map<Id, string>;
   subsidiaryName: Map<Id, string>;
@@ -188,8 +177,10 @@ async function loadLookups(): Promise<Lookups> {
   };
 }
 
-function toSummary(o: OperatorOrder, lookups: Lookups): OrderSummary {
-  const status = mapStatus(o.status);
+// The backend's displayStatus is already one of this console's five UI values
+// (see `_display_status` in schema.py), so no client-side mapping is needed.
+function toSummary(o: OperatorOrderSummary, lookups: Lookups): OrderSummary {
+  const status = o.displayStatus as OrderStatus;
   const resellerName = lookups.resellerName.get(o.tenantId) ?? o.tenantId;
   const subsidiaryId = o.parties.subsidiaryId;
   return {
@@ -199,92 +190,128 @@ function toSummary(o: OperatorOrder, lookups: Lookups): OrderSummary {
     reseller: { id: o.tenantId, name: resellerName, shortName: resellerName },
     subsidiary: { id: subsidiaryId, name: lookups.subsidiaryName.get(subsidiaryId) ?? subsidiaryId },
     receivedAt: o.timeline[0]?.occurredAt ?? FIXTURE_NOW,
-    // The fixture also flags a failed webhook delivery; the real API has no such
-    // per-delivery signal here (see notifications), so this is status alone. ponytail.
-    hasProblem: status === "rejected" || status === "waiting",
+    hasProblem: o.hasProblem,
   };
 }
 
-function matchesOrder(o: OperatorOrder, f: OrderFilter, lookups: Lookups): boolean {
-  const s = toSummary(o, lookups);
-  if (f.range) {
-    const since = new Date(FIXTURE_NOW).getTime() - RANGE_DAYS[f.range] * 86_400_000;
-    if (new Date(s.receivedAt).getTime() < since) return false;
-  }
-  if (f.problem && !s.hasProblem) return false;
-  if (f.status && s.status !== f.status) return false;
-  if (f.subsidiary && o.parties.subsidiaryId !== f.subsidiary) return false;
-  if (f.q) {
-    const q = f.q.toLowerCase();
-    const haystack = [o.clientReference, o.orderId, o.erpOrderId ?? "", s.reseller.name].join(" ").toLowerCase();
-    if (!haystack.includes(q)) return false;
-  }
-  return true;
-}
-
-// Line-level reseller/ERP item codes aren't separate fields on the backend yet - both
-// columns show the same productKey. ponytail: split out once the ERP item code lands.
-function toLine(l: OperatorOrder["lines"][number]): OrderLine {
+function toLine(l: OperatorOrderDetail["lines"][number]): OrderLine {
   return {
     id: l.lineId,
     product: l.productKey,
     resellerCode: l.productKey,
-    erpItem: l.productKey,
+    erpItem: l.erpItemCode ?? l.productKey,
     ordered: l.quantity,
     shipped: l.shippedQuantity,
     invoiced: l.invoicedQuantity,
   };
 }
 
-// The backend's timeline is a flat status history, not the richer per-step event log
-// (received/checked/sent/...) the fixture models - each entry becomes a "status_read".
-// ponytail: revisit if the backend grows a real event log.
-function toEvents(o: OperatorOrder, erpName: string): OrderEvent[] {
-  return o.timeline.map((t, i) => ({
-    id: `${o.orderId}-tl-${String(i)}`,
-    at: t.occurredAt,
-    kind: "status_read",
-    erpName,
-    status: mapStatus(t.status),
-    nativeValue: t.status,
-  }));
+function toDelivery(d: OperatorOrderDelivery): Delivery {
+  return {
+    endpointId: d.endpointId,
+    endpoint: d.endpoint,
+    state: d.state as Delivery["state"],
+    at: d.at,
+    attempts: d.attempts,
+    ...(d.httpStatus != null ? { httpStatus: d.httpStatus } : {}),
+    ...(d.nextAttemptAt != null ? { nextAttemptAt: d.nextAttemptAt } : {}),
+  };
 }
 
-function toDetail(o: OperatorOrder, lookups: Lookups): OrderDetail {
-  const summary = toSummary(o, lookups);
+// One real backend `TimelineEvent` (order_timeline.py) per narrative `OrderEvent` kind -
+// "status_checks" is the one variant the backend deliberately doesn't produce (BE-07: no
+// periodic no-change poll history is recorded), so it never reaches this switch.
+function toEvent(e: OperatorOrderTimelineEvent): OrderEvent {
+  switch (e.kind) {
+    case "received":
+      return { id: e.id, kind: "received", at: e.at, from: e.from ?? "", channel: e.channel ?? "", lines: e.lines ?? 0, units: e.units ?? 0 };
+    case "checked":
+      return { id: e.id, kind: "checked", at: e.at, summary: e.summary ?? "" };
+    case "sent":
+      return {
+        id: e.id,
+        kind: "sent",
+        at: e.at,
+        erpName: e.erpName ?? "",
+        erpOrderNumber: e.erpOrderNumber ?? "",
+        where: e.where ?? "",
+        setupUsed: e.setupUsed ?? "",
+        request: e.request ?? "",
+      };
+    case "status_read":
+      return {
+        id: e.id,
+        kind: "status_read",
+        at: e.at,
+        erpName: e.erpName ?? "",
+        status: (e.status ?? "waiting") as OrderStatus,
+        nativeValue: e.nativeValue ?? "",
+      };
+    case "update_sent":
+      return {
+        id: e.id,
+        kind: "update_sent",
+        at: e.at,
+        status: (e.status ?? "waiting") as OrderStatus,
+        deliveries: (e.deliveries ?? []).map(toDelivery),
+      };
+    case "refused":
+      return { id: e.id, kind: "refused", at: e.at, erpName: e.erpName ?? "", reason: e.reason ?? "" };
+    default:
+      // "waiting", and a fallback for any future kind: both show a reason line.
+      return { id: e.id, kind: "waiting", at: e.at, reason: e.reason ?? "" };
+  }
+}
+
+function toDetail(o: OperatorOrderDetail, lookups: Lookups): OrderDetail {
   const erpInstance = o.owningErpInstanceId ? lookups.erpInstance.get(o.owningErpInstanceId) : undefined;
-  const erpName = erpInstance?.erpType ?? "—";
+  const resellerName = lookups.resellerName.get(o.tenantId) ?? o.tenantId;
+  const subsidiaryId = o.parties.subsidiaryId;
   return {
-    ...summary,
-    resellerName: summary.reseller.name,
-    connection: { id: o.owningErpInstanceId ?? "", name: erpInstance?.label ?? "—" },
-    erpName,
+    id: o.orderId,
+    number: o.clientReference || o.orderId,
+    status: o.displayStatus as OrderStatus,
+    reseller: { id: o.tenantId, name: resellerName, shortName: resellerName },
+    subsidiary: { id: subsidiaryId, name: lookups.subsidiaryName.get(subsidiaryId) ?? subsidiaryId },
+    receivedAt: o.timeline[0]?.occurredAt ?? FIXTURE_NOW,
+    hasProblem: o.hasProblem,
+    resellerName,
+    connection: { id: o.owningErpInstanceId ?? "", name: o.connectionLabel ?? "—" },
+    erpName: erpInstance?.erpType ?? "—",
     erpOrderNumber: o.erpOrderId,
-    events: toEvents(o, erpName),
+    events: o.events.map(toEvent),
     lines: o.lines.map(toLine),
+  };
+}
+
+function toFilterInput(f: OrderFilter): GqlOrderFilterInput {
+  return {
+    range: f.range,
+    hasProblem: f.problem,
+    q: f.q,
+    status: f.status,
+    subsidiaryId: f.subsidiary,
+    page: f.page ?? 1,
   };
 }
 
 export const graphqlOrdersApi: OrdersApi = {
   orders: async (filter) => {
-    const [{ orders }, lookups] = await Promise.all([
-      request<{ orders: OperatorOrder[] }>(OPERATOR_ORDERS_QUERY),
+    const [{ orderPage }, lookups] = await Promise.all([
+      request<{ orderPage: GqlOrderPage }>(ORDER_PAGE_QUERY, { filter: toFilterInput(filter) }),
       loadLookups(),
     ]);
-    const all = orders.filter((o) => matchesOrder(o, filter, lookups));
-    const pages = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
-    const page = Math.min(Math.max(1, filter.page ?? 1), pages);
     return {
-      items: all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((o) => toSummary(o, lookups)),
-      total: all.length,
-      page,
-      pageSize: PAGE_SIZE,
+      items: orderPage.items.map((o) => toSummary(o, lookups)),
+      total: orderPage.total,
+      page: orderPage.page,
+      pageSize: orderPage.pageSize,
     };
   },
 
   order: async (id) => {
     const [{ order }, lookups] = await Promise.all([
-      request<{ order: OperatorOrder | null }>(OPERATOR_ORDER_QUERY, { orderId: id }),
+      request<{ order: OperatorOrderDetail | null }>(OPERATOR_ORDER_QUERY, { orderId: id }),
       loadLookups(),
     ]);
     if (!order) throw new NotFoundError("Order");
@@ -296,27 +323,24 @@ export const graphqlOrdersApi: OrdersApi = {
     return subsidiaries.map((s) => ({ id: s.subsidiaryId, name: s.name }));
   },
 
-  // The backend's retryDelivery retries the ERP push as a whole; it has no per-reseller-
-  // webhook granularity (eventId/endpointId) to resend just one delivery, so both methods
-  // below call the same mutation and report it against every known endpoint. ponytail:
-  // split once a per-endpoint resend mutation exists server-side.
   resendUpdate: async (orderId) => {
-    const [, lookups] = await Promise.all([
-      request<{ retryDelivery: boolean }>(RETRY_DELIVERY_MUTATION, { orderId }),
+    const [{ resendOrderUpdate }, lookups] = await Promise.all([
+      request<{ resendOrderUpdate: { order: OperatorOrderDetail; delivered: number } }>(
+        RESEND_ORDER_UPDATE_MUTATION,
+        { orderId },
+      ),
       loadLookups(),
     ]);
-    const { order } = await request<{ order: OperatorOrder | null }>(OPERATOR_ORDER_QUERY, {
-      orderId,
-    });
-    if (!order) throw new NotFoundError("Order");
-    const delivered = endpointsFor(order.tenantId).length || 1;
-    return { order: toDetail(order, lookups), delivered };
+    return { order: toDetail(resendOrderUpdate.order, lookups), delivered: resendOrderUpdate.delivered };
   },
 
+  // The backend's retryDelivery re-drives the ERP push as a whole; it has no per-endpoint
+  // granularity (eventId/endpointId) to retry just one reseller delivery. ponytail: split
+  // once a per-endpoint retry mutation exists server-side.
   retryDelivery: async ({ orderId }) => {
     await request<{ retryDelivery: boolean }>(RETRY_DELIVERY_MUTATION, { orderId });
     const [{ order }, lookups] = await Promise.all([
-      request<{ order: OperatorOrder | null }>(OPERATOR_ORDER_QUERY, { orderId }),
+      request<{ order: OperatorOrderDetail | null }>(OPERATOR_ORDER_QUERY, { orderId }),
       loadLookups(),
     ]);
     if (!order) throw new NotFoundError("Order");

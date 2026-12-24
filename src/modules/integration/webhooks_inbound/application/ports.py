@@ -32,7 +32,9 @@ class OrderLocator(Protocol):
 
 
 class OrderStatusPort(Protocol):
-    def apply_status(self, order_id: OrderId, status: CanonicalStatus) -> StatusApplyResult: ...
+    def apply_status(
+        self, order_id: OrderId, status: CanonicalStatus, native_value: str = ""
+    ) -> StatusApplyResult: ...
 
 
 class DivergenceSink(Protocol):

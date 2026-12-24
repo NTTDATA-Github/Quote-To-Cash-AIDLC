@@ -81,6 +81,7 @@ def test_build_salesorder_lines_defaults_bad_quantity_to_one() -> None:
     lines = build_salesorder_lines({"lines": [{"product_key": "ANVIL", "quantity": "nope"}]})
     assert lines == [
         {
+            "line_id": None,
             "product_key": "ANVIL",
             "quantity": 1.0,
             "unit_of_measure": "",
