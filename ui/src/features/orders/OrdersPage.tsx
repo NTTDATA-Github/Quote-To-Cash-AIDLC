@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
+import { clsx } from "clsx";
 import { Page, PageHeader, Panel, QueryState } from "@/components";
 import { orderQueries } from "@/data/orders/queries";
 import { OrderDetailView } from "./OrderDetailView";
@@ -33,7 +34,7 @@ function OrdersScreen({ search, orderId, onSearch }: OrdersScreenProps) {
         title="Orders"
         description="Find any order and see everything that happened to it, from the reseller to the ERP and back."
       />
-      <div className={styles.layout}>
+      <div className={clsx(styles.layout, orderId && styles.selected)}>
         <aside className={styles.aside} aria-labelledby="orders-find">
           <h2 id="orders-find" className="visually-hidden">
             Find an order
@@ -53,6 +54,11 @@ function OrdersScreen({ search, orderId, onSearch }: OrdersScreenProps) {
           </QueryState>
         </aside>
         <div className={styles.main}>
+          {orderId && (
+            <Link to="/orders" search={search} className={styles.backLink}>
+              ← Back to orders
+            </Link>
+          )}
           {shownId ? (
             <SelectedOrder orderId={shownId} />
           ) : (

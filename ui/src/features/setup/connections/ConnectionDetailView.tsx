@@ -89,7 +89,13 @@ function Header({ connection }: { connection: ConnectionDetail }) {
   );
 }
 
-function Checks({ connection }: { connection: ConnectionDetail }) {
+function Checks({
+  connection,
+  onUpdateSignIn,
+}: {
+  connection: ConnectionDetail;
+  onUpdateSignIn: () => void;
+}) {
   const now = new Date();
   return (
     <Panel title="Checks we run">
@@ -103,6 +109,11 @@ function Checks({ connection }: { connection: ConnectionDetail }) {
                 <Badge tone={badge.tone}>{badge.label}</Badge>
               </div>
               <Caption>{checkDetail(check, now)}</Caption>
+              {check.kind === "sign_in" && check.outcome === "failed" && (
+                <Button size="small" onClick={onUpdateSignIn}>
+                  Update sign-in
+                </Button>
+              )}
             </li>
           );
         })}
@@ -169,8 +180,17 @@ function Subsidiaries({ connection }: { connection: ConnectionDetail }) {
   );
 }
 
-function Details({ connection }: { connection: ConnectionDetail }) {
-  const [updating, setUpdating] = useState(false);
+function Details({
+  connection,
+  updating,
+  onOpen,
+  onClose,
+}: {
+  connection: ConnectionDetail;
+  updating: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+}) {
   const { signIn } = connection;
   const facts: Fact[] = [
     { term: "Web address", value: <Code>{connection.address}</Code> },
@@ -188,42 +208,39 @@ function Details({ connection }: { connection: ConnectionDetail }) {
   if (connection.sapClient) facts.push({ term: "SAP client", value: <Code>{connection.sapClient}</Code> });
   facts.push({ term: "Timeout", value: `${connection.timeoutSeconds} seconds` });
   return (
-    <Panel
-      title="Connection details"
-      actions={
-        <Button
-          onClick={() => {
-            setUpdating(true);
-          }}
-        >
-          Update sign-in
-        </Button>
-      }
-    >
+    <Panel title="Connection details" actions={<Button onClick={onOpen}>Update sign-in</Button>}>
       <Facts items={facts} />
-      {updating && (
-        <UpdateSignInDialog
-          connection={connection}
-          onClose={() => {
-            setUpdating(false);
-          }}
-        />
-      )}
+      {updating && <UpdateSignInDialog connection={connection} onClose={onClose} />}
     </Panel>
   );
 }
 
 export function ConnectionDetailView({ id }: { id: Id }) {
   const detail = useQuery(connectionQueries.detail(id));
+  const [updating, setUpdating] = useState(false);
   return (
     <QueryState query={detail}>
       {(connection) => (
         <Stack gap="lg">
           <Header connection={connection} />
-          <Checks connection={connection} />
+          <Checks
+            connection={connection}
+            onUpdateSignIn={() => {
+              setUpdating(true);
+            }}
+          />
           <OwnChanges connection={connection} />
           <Subsidiaries connection={connection} />
-          <Details connection={connection} />
+          <Details
+            connection={connection}
+            updating={updating}
+            onOpen={() => {
+              setUpdating(true);
+            }}
+            onClose={() => {
+              setUpdating(false);
+            }}
+          />
           <RequestLimitPanel connection={connection} />
         </Stack>
       )}
