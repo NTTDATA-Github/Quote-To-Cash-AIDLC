@@ -9,6 +9,7 @@ and auth differ.
 
 from __future__ import annotations
 
+import base64
 import json
 import urllib.error
 import urllib.request
@@ -29,6 +30,27 @@ class AzureFoundryLlmClient:
         self._model_id = model_id
 
     def ask(self, system: str, user: str, max_tokens: int = _MAX_TOKENS) -> str:
+        return self._post(system, user, max_tokens)
+
+    def ask_with_document(
+        self, system: str, user: str, pdf_bytes: bytes, max_tokens: int = _MAX_TOKENS
+    ) -> str:
+        """Same `document` content block as `AnthropicLlmClient.ask_with_document` — this
+        client serves the same Anthropic Messages API, just through Foundry's endpoint."""
+        content = [
+            {
+                "type": "document",
+                "source": {
+                    "type": "base64",
+                    "media_type": "application/pdf",
+                    "data": base64.b64encode(pdf_bytes).decode("ascii"),
+                },
+            },
+            {"type": "text", "text": user},
+        ]
+        return self._post(system, content, max_tokens)
+
+    def _post(self, system: str, content: str | list[dict], max_tokens: int) -> str:
         if not self._api_key:
             raise RuntimeError(
                 "no Azure Foundry API key configured — set FOUNDRY_API_KEY "
@@ -39,7 +61,7 @@ class AzureFoundryLlmClient:
                 "model": self._model_id,
                 "max_tokens": max_tokens,
                 "system": system,
-                "messages": [{"role": "user", "content": user}],
+                "messages": [{"role": "user", "content": content}],
                 "temperature": 0,
             }
         ).encode()

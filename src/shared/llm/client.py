@@ -23,6 +23,17 @@ class LlmClient(Protocol):
     def ask(self, system: str, user: str) -> str: ...
 
 
+class DocumentLlmClient(Protocol):
+    """An `LlmClient` that can also read a PDF directly (BE-14's PO-in). Claude's native
+    document understanding reads both digital text and scanned/image pages in one call —
+    no separate OCR library needed for a provider that implements this. Only the clients
+    that speak the Anthropic Messages API (`AnthropicLlmClient`, `AzureFoundryLlmClient`)
+    implement it today; Bedrock's Converse API and OpenAI's chat-completions API would
+    need their own document-block shape, left as a gap (see each client's own module)."""
+
+    def ask_with_document(self, system: str, user: str, pdf_bytes: bytes) -> str: ...
+
+
 def retry_with_backoff(call: Callable[[], _T], *, max_attempts: int = _MAX_ATTEMPTS) -> _T:
     """Retries `call` on any exception, with exponential backoff (2s, 4s, ...) between
     attempts. Shared by every LlmClient caller (mapping proposals, sample-request

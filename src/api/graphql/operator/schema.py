@@ -8,6 +8,7 @@ schema holds no new business logic.
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import time
@@ -87,6 +88,10 @@ from src.modules.reference.erp_instances.domain.errors import (
 )
 from src.modules.reference.tenancy.application.service import BindingService
 from src.modules.sales.ordering.domain.errors import OrderInvalidTransition
+from src.modules.sales.quoting.application.po_extraction_service import (
+    PurchaseOrderDraft,
+    UnsupportedPdf,
+)
 from src.modules.sales.quoting.domain.errors import (
     NoErpRouteConfigured,
     PriceNotQuoted,
@@ -150,6 +155,8 @@ from .types import (
     ProbeSampleType,
     ProposedFieldChangeType,
     ProposedFieldOverrideType,
+    PurchaseOrderDraftType,
+    PurchaseOrderLineType,
     QuoteLineInput,
     QuoteLineType,
     QuoteType,
@@ -480,6 +487,24 @@ def _quote_to_gql(quote: Quote) -> QuoteType:
             )
             for line in quote.lines
         ],
+    )
+
+
+def _po_draft_to_gql(draft: PurchaseOrderDraft) -> PurchaseOrderDraftType:
+    return PurchaseOrderDraftType(
+        quote_id=draft.quote_id,
+        po_number=draft.po_number,
+        lines=[
+            PurchaseOrderLineType(
+                product_key=line.product_key,
+                description=line.description,
+                quantity=line.quantity,
+                confidence=line.confidence,
+                matched=line.matched,
+            )
+            for line in draft.lines
+        ],
+        warnings=draft.warnings,
     )
 
 
@@ -2566,6 +2591,52 @@ class Mutation:
             open_conflict_order_ids=_open_conflict_order_ids(ctx),
             failed_delivery_order_ids=_failed_delivery_order_ids(ctx),
         )
+
+    @strawberry.mutation
+    def send_quote_email(self, info: Info[GraphQLContext, None], quote_id: str) -> bool:
+        """BE-14's quote-out: emails an issued quote's summary to the reseller's contact
+        address — the step that lets a reseller who only exchanges email learn a quote
+        was issued at all, without an operator bridging it by hand outside the app."""
+        ctx = info.context
+        ctx.require_role("ORDER_OPS")
+        quote = ctx.container.quote_service.get_quote(quote_id)
+        if quote is None:
+            raise Exception(f"unknown quote '{quote_id}'")
+        reseller = ctx.container.resellers.get(quote.tenant_id)
+        if reseller is None or not reseller.contact_email:
+            raise Exception(f"reseller '{quote.tenant_id}' has no contact email on file")
+        subject, body = ctx.container.quote_service.render_quote_email(quote)
+        ctx.container.email_sender.send(reseller.contact_email, subject, body)
+        return True
+
+    @strawberry.mutation
+    def extract_purchase_order(
+        self,
+        info: Info[GraphQLContext, None],
+        tenant_id: str,
+        filename: str,
+        pdf_base64: str,
+    ) -> PurchaseOrderDraftType:
+        """BE-14's PO-in: an operator uploads the PDF a reseller emailed back; this reads
+        it (LLM extraction, OCR for scanned pages included — see `DocumentLlmClient`) and
+        returns a draft — product/quantity per line, the reseller's own PO number, and
+        which of their quotes it matches — for the operator to review. Never prices a
+        line (`submitOrder`, called separately once the operator confirms, always prices
+        from the quote on file) and never writes anything: nothing here is `submitOrder`
+        itself, only the proposal in front of it."""
+        ctx = info.context
+        ctx.require_role("ORDER_OPS")
+        try:
+            pdf_bytes = base64.b64decode(pdf_base64, validate=True)
+        except Exception as e:
+            raise Exception(f"'{filename}' is not valid base64: {e}") from e
+        try:
+            draft = ctx.container.po_extraction.extract(
+                tenant_id=TenantId(tenant_id), pdf_bytes=pdf_bytes
+            )
+        except UnsupportedPdf as e:
+            raise Exception(str(e)) from e
+        return _po_draft_to_gql(draft)
 
     @strawberry.mutation
     def set_vendor_date(

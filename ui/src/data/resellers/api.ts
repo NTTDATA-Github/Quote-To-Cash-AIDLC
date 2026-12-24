@@ -7,8 +7,10 @@ import {
   BINDINGS_QUERY,
   type Binding as AdminBinding,
   CREATE_BINDING_MUTATION,
+  EXTRACT_PURCHASE_ORDER_MUTATION,
   PAUSE_RESELLER_MUTATION,
   PAUSE_WEBHOOK_ENDPOINT_MUTATION,
+  type PurchaseOrderDraft as AdminPurchaseOrderDraft,
   type Quote as AdminQuote,
   QUOTES_QUERY,
   REGISTER_RESELLER_WEBHOOK_MUTATION,
@@ -18,7 +20,9 @@ import {
   type Reseller as AdminReseller,
   RESUME_RESELLER_MUTATION,
   RESUME_WEBHOOK_ENDPOINT_MUTATION,
+  SEND_QUOTE_EMAIL_MUTATION,
   SET_RESELLER_CONTACT_EMAIL_MUTATION,
+  SUBMIT_ORDER_MUTATION,
   TEST_WEBHOOK_ENDPOINT_MUTATION,
   WEBHOOK_ENDPOINTS_QUERY,
   type WebhookEndpoint as AdminWebhookEndpoint,
@@ -80,6 +84,22 @@ export interface ResellersApi {
   issueQuote: (input: QuoteInput) => Promise<ResellerDetail>;
   setUpdateTypes: (input: { resellerId: Id; updateTypes: UpdateType[] }) => Promise<ResellerDetail>;
   register: (input: RegisterResellerInput) => Promise<RegisteredReseller>;
+  /** BE-14's quote-out: emails the quote's summary to the reseller's contact address. */
+  sendQuoteEmail: (quoteId: Id) => Promise<boolean>;
+  /** BE-14's PO-in: a reviewable draft extracted from an uploaded PO PDF — never a
+   * submitted order. `pdfBase64` has no `data:` prefix. */
+  extractPurchaseOrder: (input: {
+    resellerId: Id;
+    filename: string;
+    pdfBase64: string;
+  }) => Promise<AdminPurchaseOrderDraft>;
+  /** Confirming a reviewed PO draft: the same `submitOrder` the rest of the app uses,
+   * still priced only from the quote, never from the PO. */
+  submitOrder: (input: {
+    quoteId: Id;
+    clientReference: string;
+    lines: { productKey: string; quantity: number }[];
+  }) => Promise<{ orderId: string; status: string }>;
 }
 
 // ---------- Fixture implementation ----------
@@ -319,6 +339,37 @@ export const fixtureApi: ResellersApi = {
       apiKey,
       signingSecrets: added.endpoints.map((e) => ({ url: e.url, secret: signingSecret })),
     });
+  },
+
+  sendQuoteEmail: async (quoteId) => {
+    const r = store.resellers.find((x) => x.quotes.some((q) => q.id === quoteId));
+    if (!r) throw new NotFoundError("Quote");
+    if (!r.contactEmail) throw new RejectedError(`${r.name} has no contact email on file.`);
+    return respond(true);
+  },
+
+  extractPurchaseOrder: async ({ resellerId }) => {
+    const r = record(resellerId);
+    const quote = r.quotes.find((q) => q.status === "issued");
+    if (!quote) {
+      throw new RejectedError(`${r.name} has no currently valid quote to match a PO against.`);
+    }
+    return respond({
+      quoteId: quote.id,
+      poNumber: `PO-${randomHex(4).toUpperCase()}`,
+      lines: [
+        { productKey: quote.product, description: quote.product, quantity: "1", confidence: 90, matched: true },
+      ],
+      warnings: [],
+    });
+  },
+
+  submitOrder: async ({ quoteId }) => {
+    const r = store.resellers.find((x) => x.quotes.some((q) => q.id === quoteId));
+    const quote = r?.quotes.find((q) => q.id === quoteId);
+    if (!quote) throw new NotFoundError("Quote");
+    quote.status = "accepted";
+    return respond({ orderId: `ord_${randomHex(6)}`, status: "SENT_TO_ERP" });
   },
 };
 
@@ -645,6 +696,30 @@ export const graphqlApi: ResellersApi = {
       }),
     );
     return { reseller: await graphqlApi.reseller(input.id), apiKey: null, signingSecrets };
+  },
+
+  sendQuoteEmail: async (quoteId) => {
+    const { sendQuoteEmail: ok } = await request<{ sendQuoteEmail: boolean }>(
+      SEND_QUOTE_EMAIL_MUTATION,
+      { quoteId },
+    );
+    return ok;
+  },
+
+  extractPurchaseOrder: async ({ resellerId, filename, pdfBase64 }) => {
+    const { extractPurchaseOrder } = await request<{ extractPurchaseOrder: AdminPurchaseOrderDraft }>(
+      EXTRACT_PURCHASE_ORDER_MUTATION,
+      { tenantId: resellerId, filename, pdfBase64 },
+    );
+    return extractPurchaseOrder;
+  },
+
+  submitOrder: async ({ quoteId, clientReference, lines }) => {
+    const { submitOrder } = await request<{ submitOrder: { orderId: string; status: string } }>(
+      SUBMIT_ORDER_MUTATION,
+      { quoteId, clientReference, lines },
+    );
+    return submitOrder;
   },
 };
 

@@ -185,3 +185,27 @@ class QuoteService:
             return
         quote.status = QuoteStatus.ACCEPTED
         self._quotes.update(quote)
+
+    def render_quote_email(self, quote: Quote) -> tuple[str, str]:
+        """BE-14's quote-out: a plain-text summary, not a generated PDF (the ticket
+        allows either; a summary needs no new PDF-rendering dependency). Puts the quote
+        id in both the subject and the body, prominently, because PO-in matches an
+        incoming PO back to a quote partly by asking the reseller to reference it."""
+        subsidiary = self._companies.get(quote.subsidiary_id)
+        issuer = subsidiary.name if subsidiary is not None else quote.subsidiary_id
+        lines = "\n".join(
+            f"- {line.name or line.product_key} ({line.product_key}): "
+            f"{line.unit_price.amount} {line.unit_price.currency} / "
+            f"{line.unit_of_measure or 'unit'}"
+            for line in quote.lines
+        )
+        subject = f"Quote {quote.quote_id} from {issuer}"
+        body = (
+            f"Quote {quote.quote_id}, valid {quote.valid_from.isoformat()} to "
+            f"{quote.valid_until.isoformat()}.\n\n"
+            f"For: {quote.end_customer.name} ({quote.end_customer.ship_to})\n\n"
+            f"{lines}\n\n"
+            f"Please reference quote {quote.quote_id} on your purchase order when you "
+            "place your order."
+        )
+        return subject, body

@@ -9,6 +9,7 @@ HTTP call.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import urllib.error
@@ -25,6 +26,28 @@ class AnthropicLlmClient:
         self._api_key = api_key or os.environ.get("ANTHROPIC_API_KEY", "")
 
     def ask(self, system: str, user: str, max_tokens: int = _MAX_TOKENS) -> str:
+        return self._post(system, user, max_tokens)
+
+    def ask_with_document(
+        self, system: str, user: str, pdf_bytes: bytes, max_tokens: int = _MAX_TOKENS
+    ) -> str:
+        """BE-14's PO-in: the whole PDF goes to the model as a `document` content block —
+        Claude reads both machine text and scanned/image pages this way, so a caller never
+        needs to tell the two apart or run OCR itself."""
+        content = [
+            {
+                "type": "document",
+                "source": {
+                    "type": "base64",
+                    "media_type": "application/pdf",
+                    "data": base64.b64encode(pdf_bytes).decode("ascii"),
+                },
+            },
+            {"type": "text", "text": user},
+        ]
+        return self._post(system, content, max_tokens)
+
+    def _post(self, system: str, content: str | list[dict], max_tokens: int) -> str:
         if not self._api_key:
             raise RuntimeError(
                 "no Anthropic API key configured — set ANTHROPIC_API_KEY "
@@ -35,7 +58,7 @@ class AnthropicLlmClient:
                 "model": self._model_id,
                 "max_tokens": max_tokens,
                 "system": system,
-                "messages": [{"role": "user", "content": user}],
+                "messages": [{"role": "user", "content": content}],
                 "temperature": 0,
             }
         ).encode()

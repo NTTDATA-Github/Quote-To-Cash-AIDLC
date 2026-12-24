@@ -35,8 +35,29 @@ class _FakeSender:
 
 
 class _FakeOrders:
+    def __init__(self, quote_id: str = "") -> None:
+        self.quote_id = quote_id
+
     def get_operator_view(self, order_id: str):
-        return SimpleNamespace(client_reference="PO-88213", status="SENT_TO_ERP")
+        return SimpleNamespace(
+            client_reference="PO-88213", status="SENT_TO_ERP", quote_id=self.quote_id
+        )
+
+
+class _FakeResellers:
+    def __init__(self, contact_email: str | None = "reseller@example.com") -> None:
+        self.contact_email = contact_email
+
+    def get(self, tenant_id):
+        return SimpleNamespace(tenant_id=tenant_id, contact_email=self.contact_email)
+
+
+class _FakeEmailSender:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str, str]] = []
+
+    def send(self, to: str, subject: str, body: str) -> None:
+        self.sent.append((to, subject, body))
 
 
 def _event(event_type: str = "OrderSentToErp", tenant_id: str = "tnt_demo") -> StoredEvent:
@@ -271,3 +292,165 @@ def test_no_auth_sends_no_credential_header() -> None:
     headers = _dispatch_with_auth("NONE", {}, None)
     assert "Authorization" not in headers
     assert headers["X-Signature"].startswith("t=")
+
+
+# --- BE-14: status-out email fallback ---
+
+
+def test_status_email_sent_when_reseller_has_no_endpoint_at_all() -> None:
+    emails = _FakeEmailSender()
+    service = WebhookDispatchService(
+        endpoints=InMemoryWebhookEndpointRepository(),
+        deliveries=InMemoryWebhookDeliveryRepository(),
+        secrets=EnvSecretStore(),
+        sender=_FakeSender(success=True),
+        orders=_FakeOrders(quote_id="qot_1"),
+        resellers=_FakeResellers(),
+        email_sender=emails,
+    )
+    service.handle(_event(event_type="OrderConfirmed"))
+    assert len(emails.sent) == 1
+    to, subject, body = emails.sent[0]
+    assert to == "reseller@example.com"
+    assert "PO-88213" in subject
+    assert "confirmed" in body
+
+
+def test_status_email_not_sent_for_an_adopted_order_with_no_quote_id() -> None:
+    """ADR-0028 scope: an order this product only discovered in the ERP (`quote_id ==
+    ""`) was never pushed through this reseller's PO flow — a mass first-sync reconcile
+    sweep must not spam resellers who never expected an email from this product."""
+    emails = _FakeEmailSender()
+    service = WebhookDispatchService(
+        endpoints=InMemoryWebhookEndpointRepository(),
+        deliveries=InMemoryWebhookDeliveryRepository(),
+        secrets=EnvSecretStore(),
+        sender=_FakeSender(success=True),
+        orders=_FakeOrders(quote_id=""),
+        resellers=_FakeResellers(),
+        email_sender=emails,
+    )
+    service.handle(_event(event_type="OrderConfirmed"))
+    assert emails.sent == []
+
+
+def test_status_email_not_sent_when_event_type_is_not_news() -> None:
+    emails = _FakeEmailSender()
+    service = WebhookDispatchService(
+        endpoints=InMemoryWebhookEndpointRepository(),
+        deliveries=InMemoryWebhookDeliveryRepository(),
+        secrets=EnvSecretStore(),
+        sender=_FakeSender(success=True),
+        orders=_FakeOrders(quote_id="qot_1"),
+        resellers=_FakeResellers(),
+        email_sender=emails,
+    )
+    service.handle(_event(event_type="OrderSentToErp"))
+    assert emails.sent == []
+
+
+def test_status_email_not_sent_when_endpoints_exist_but_opted_out_of_this_event() -> None:
+    """Endpoints registered but none subscribed to this event type is the reseller's own
+    choice, not a gap — only "no endpoint at all" falls back to email."""
+    endpoints = InMemoryWebhookEndpointRepository()
+    secrets = EnvSecretStore()
+    _register_endpoint(endpoints, secrets, event_types=frozenset({"OrderClosed"}))
+    emails = _FakeEmailSender()
+    service = WebhookDispatchService(
+        endpoints=endpoints,
+        deliveries=InMemoryWebhookDeliveryRepository(),
+        secrets=secrets,
+        sender=_FakeSender(success=True),
+        orders=_FakeOrders(quote_id="qot_1"),
+        resellers=_FakeResellers(),
+        email_sender=emails,
+    )
+    service.handle(_event(event_type="OrderConfirmed"))
+    assert emails.sent == []
+
+
+def test_status_email_not_sent_on_successful_webhook_delivery() -> None:
+    endpoints = InMemoryWebhookEndpointRepository()
+    secrets = EnvSecretStore()
+    _register_endpoint(endpoints, secrets)
+    emails = _FakeEmailSender()
+    service = WebhookDispatchService(
+        endpoints=endpoints,
+        deliveries=InMemoryWebhookDeliveryRepository(),
+        secrets=secrets,
+        sender=_FakeSender(success=True),
+        orders=_FakeOrders(quote_id="qot_1"),
+        resellers=_FakeResellers(),
+        email_sender=emails,
+    )
+    service.handle(_event(event_type="OrderConfirmed"))
+    assert emails.sent == []
+
+
+def test_status_email_sent_exactly_once_after_webhook_retries_are_exhausted() -> None:
+    endpoints = InMemoryWebhookEndpointRepository()
+    secrets = EnvSecretStore()
+    _register_endpoint(endpoints, secrets)
+    emails = _FakeEmailSender()
+    service = WebhookDispatchService(
+        endpoints=endpoints,
+        deliveries=InMemoryWebhookDeliveryRepository(),
+        secrets=secrets,
+        sender=_FakeSender(success=False),
+        orders=_FakeOrders(quote_id="qot_1"),
+        resellers=_FakeResellers(),
+        email_sender=emails,
+    )
+    event = _event(event_type="OrderConfirmed")
+    for _ in range(MAX_ATTEMPTS - 1):
+        with pytest.raises(WebhookDeliveryRetry):
+            service.handle(event)
+        assert emails.sent == []  # not mid-retry
+
+    service.handle(event)  # the MAX_ATTEMPTS-th attempt: exhausted, must not raise
+    assert len(emails.sent) == 1
+
+
+def test_status_email_includes_rejection_reason() -> None:
+    emails = _FakeEmailSender()
+    service = WebhookDispatchService(
+        endpoints=InMemoryWebhookEndpointRepository(),
+        deliveries=InMemoryWebhookDeliveryRepository(),
+        secrets=EnvSecretStore(),
+        sender=_FakeSender(success=True),
+        orders=_FakeOrders(quote_id="qot_1"),
+        resellers=_FakeResellers(),
+        email_sender=emails,
+    )
+    event = _event(event_type="OrderRejected")
+    event.payload["reseller_message"] = "Unknown SKU NW-LAP-99"
+    service.handle(event)
+    assert len(emails.sent) == 1
+    assert "Unknown SKU NW-LAP-99" in emails.sent[0][2]
+
+
+def test_status_email_not_sent_without_a_reseller_contact_email() -> None:
+    emails = _FakeEmailSender()
+    service = WebhookDispatchService(
+        endpoints=InMemoryWebhookEndpointRepository(),
+        deliveries=InMemoryWebhookDeliveryRepository(),
+        secrets=EnvSecretStore(),
+        sender=_FakeSender(success=True),
+        orders=_FakeOrders(quote_id="qot_1"),
+        resellers=_FakeResellers(contact_email=None),
+        email_sender=emails,
+    )
+    service.handle(_event(event_type="OrderConfirmed"))
+    assert emails.sent == []
+
+
+def test_status_email_fallback_not_wired_is_a_noop() -> None:
+    """Neither `resellers` nor `email_sender` passed — same behavior as before BE-14."""
+    service = WebhookDispatchService(
+        endpoints=InMemoryWebhookEndpointRepository(),
+        deliveries=InMemoryWebhookDeliveryRepository(),
+        secrets=EnvSecretStore(),
+        sender=_FakeSender(success=True),
+        orders=_FakeOrders(quote_id="qot_1"),
+    )
+    service.handle(_event(event_type="OrderConfirmed"))  # must not raise

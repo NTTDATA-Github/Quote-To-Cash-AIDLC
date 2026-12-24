@@ -756,6 +756,42 @@ export const SUBMIT_ORDER_MUTATION = /* GraphQL */ `
   }
 `;
 
+// BE-14's quote-out: emails the issued quote's summary to the reseller's contact address.
+export const SEND_QUOTE_EMAIL_MUTATION = /* GraphQL */ `
+  mutation SendQuoteEmail($quoteId: String!) {
+    sendQuoteEmail(quoteId: $quoteId)
+  }
+`;
+
+// BE-14's PO-in: a reviewable draft extracted from an uploaded PO PDF — never a submitted
+// order. `productKey: null` / `matched: false` means the operator must pick the product by
+// hand before this line can go into a `submitOrder` call.
+export interface PurchaseOrderLine {
+  productKey: string | null;
+  description: string;
+  quantity: string;
+  confidence: number;
+  matched: boolean;
+}
+
+export interface PurchaseOrderDraft {
+  quoteId: string | null;
+  poNumber: string;
+  lines: PurchaseOrderLine[];
+  warnings: string[];
+}
+
+export const EXTRACT_PURCHASE_ORDER_MUTATION = /* GraphQL */ `
+  mutation ExtractPurchaseOrder($tenantId: String!, $filename: String!, $pdfBase64: String!) {
+    extractPurchaseOrder(tenantId: $tenantId, filename: $filename, pdfBase64: $pdfBase64) {
+      quoteId
+      poNumber
+      warnings
+      lines { productKey description quantity confidence matched }
+    }
+  }
+`;
+
 export const PAUSE_ERP_INSTANCE_MUTATION = /* GraphQL */ `
   mutation PauseErpInstance($erpInstanceId: String!) {
     pauseErpInstance(erpInstanceId: $erpInstanceId) { erpInstanceId status }

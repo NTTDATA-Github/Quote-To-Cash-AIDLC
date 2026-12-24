@@ -166,6 +166,7 @@ from src.modules.sales.ordering.domain.models import OrderLine
 from src.modules.sales.ordering.projections.postgres_store import PostgresOrderProjectionStore
 from src.modules.sales.ordering.projections.projector import OrderProjector
 from src.modules.sales.ordering.projections.store import OrderProjectionStore
+from src.modules.sales.quoting.application.po_extraction_service import POExtractionService
 from src.modules.sales.quoting.application.service import QuoteService
 from src.modules.sales.quoting.domain.errors import PriceNotQuoted
 from src.modules.sales.quoting.infrastructure.memory import (
@@ -181,6 +182,7 @@ from src.modules.sales.quoting.infrastructure.postgres import (
 from src.modules.sales.shipment.application.service import ShipmentService
 from src.modules.sales.shipment.domain.aggregate import Shipment
 from src.shared.config import Settings, get_settings
+from src.shared.email.client import EmailSender, NullEmailSender, SmtpEmailSender
 from src.shared.erp_probe import ErpProbe, GenericErpProbe, ProbeSample, StubErpProbe
 from src.shared.eventsourcing import EventSourcedRepository, EventStore, InMemoryEventStore
 from src.shared.identity import (
@@ -194,6 +196,7 @@ from src.shared.llm import (
     AnthropicLlmClient,
     AzureFoundryLlmClient,
     BedrockLlmClient,
+    DocumentLlmClient,
     OpenAiLlmClient,
 )
 from src.shared.messaging import InMemoryMessageBus
@@ -683,6 +686,12 @@ class Container:
     quote_service: QuoteService
     quote_order_intake: QuoteOrderIntake
     quotes: QuoteRepository
+    # BE-14: reseller-facing email (quote-out, status-out) and the PO-in extraction
+    # draft. An unconfigured document LLM provider surfaces as a clear error on the one
+    # `extractPurchaseOrder` call that needs it (lazy client construction), not a
+    # startup crash — same shape as this codebase's other LLM-backed services.
+    email_sender: EmailSender
+    po_extraction: POExtractionService
     subsidiaries: SubsidiaryRepository
     subsidiary_routes: SubsidiaryRouteRepository
     # ERP field-mapping proposer (operator AdminOps "ERP mapping" tab). `mapping_jobs` and
@@ -985,6 +994,10 @@ def _build_memory_container(settings: Settings) -> Container:
     subsidiary_routes = InMemorySubsidiaryRouteRepository()
     quote_service = QuoteService(quotes, subsidiaries, subsidiary_routes)
     secrets: SecretStore = EnvSecretStore()
+    email_sender = _email_sender(settings)
+    po_extraction = POExtractionService(
+        quote_service, lambda: _document_llm_client(settings, secrets)
+    )
     # BE-12: lets `delivery`/`reconcile_sweeper` (below) push a real `sending`/`reading`
     # check outcome after every real submit/status read. `StubErpProbe` is fine here even
     # in "real" mode — `record_check` never calls the probe, only `run_checks` does, and
@@ -1048,6 +1061,8 @@ def _build_memory_container(settings: Settings) -> Container:
         secrets=secrets,
         sender=HttpWebhookSender(),
         orders=projections,
+        resellers=resellers,
+        email_sender=email_sender,
     )
 
     bus.subscribe("projections", projector.handle)
@@ -1175,6 +1190,8 @@ def _build_memory_container(settings: Settings) -> Container:
         quote_service=quote_service,
         quote_order_intake=quote_order_intake,
         quotes=quotes,
+        email_sender=email_sender,
+        po_extraction=po_extraction,
         subsidiaries=subsidiaries,
         subsidiary_routes=subsidiary_routes,
         mapping_service=mapping_service,
@@ -1380,6 +1397,48 @@ def _llm_client(settings: Settings, secrets: SecretStore) -> LlmClient:
         )
 
 
+def _document_llm_client(settings: Settings, secrets: SecretStore) -> DocumentLlmClient:
+    """BE-14's PO-in needs a client that can read a PDF directly (`DocumentLlmClient`),
+    which only the two Anthropic-Messages-shaped clients implement (see
+    `shared/llm/client.py`'s docstring) — so this doesn't reuse `_llm_client`'s generic
+    default (which can resolve to "openai" whenever a Foundry endpoint is configured,
+    and that client has no document support). Defaults to "anthropic" instead."""
+    import os
+
+    provider = settings.po_extraction_llm_provider or "anthropic"
+    if provider == "anthropic":
+        api_key = os.environ.get("ANTHROPIC_API_KEY") or secrets.get_secret("anthropic-api-key")
+        return AnthropicLlmClient(settings.mapping_anthropic_model, api_key=api_key)
+    elif provider == "foundry":
+        if not settings.foundry_endpoint:
+            raise RuntimeError("FOUNDRY_ENDPOINT required for po_extraction_llm_provider=foundry")
+        api_key = settings.foundry_api_key or secrets.get_secret("foundry-api-key")
+        return AzureFoundryLlmClient(
+            settings.foundry_endpoint, api_key=api_key, model_id=settings.mapping_anthropic_model
+        )
+    else:
+        raise ValueError(
+            f"unsupported PO_EXTRACTION_LLM_PROVIDER '{provider}' — PO-in's PDF extraction "
+            "needs a document-capable client: valid values are anthropic, foundry"
+        )
+
+
+def _email_sender(settings: Settings) -> EmailSender:
+    """BE-14's reseller-facing email. No `SMTP_HOST` (the memory profile's default) logs
+    the email instead of sending it — same graceful-degradation shape as the LLM clients
+    when their own credentials are unset."""
+    if not settings.smtp_host:
+        return NullEmailSender()
+    return SmtpEmailSender(
+        host=settings.smtp_host,
+        port=settings.smtp_port,
+        from_address=settings.smtp_from_address,
+        username=settings.smtp_username,
+        password=settings.smtp_password,
+        use_tls=settings.smtp_use_tls,
+    )
+
+
 def _build_postgres_container(settings: Settings) -> Container:
     session_factory = get_session_factory(settings.database_url)
     event_store = PostgresEventStore(session_factory)
@@ -1403,6 +1462,10 @@ def _build_postgres_container(settings: Settings) -> Container:
     subsidiary_routes = PostgresSubsidiaryRouteRepository(session_factory)
     quote_service = QuoteService(quotes, subsidiaries, subsidiary_routes)
     secrets: SecretStore = _resolve_secret_store(settings)
+    email_sender = _email_sender(settings)
+    po_extraction = POExtractionService(
+        quote_service, lambda: _document_llm_client(settings, secrets)
+    )
     identity = _resolve_identity_provider(settings)
     # BE-12: see the memory profile's own `erp_instances_checks` for why `StubErpProbe` is
     # fine here — this instance only ever calls `record_check`, never the probe.
@@ -1510,6 +1573,8 @@ def _build_postgres_container(settings: Settings) -> Container:
         secrets=secrets,
         sender=HttpWebhookSender(),
         orders=projections,
+        resellers=resellers,
+        email_sender=email_sender,
     )
 
     erp_probe: ErpProbe = GenericErpProbe(
@@ -1568,6 +1633,8 @@ def _build_postgres_container(settings: Settings) -> Container:
         quote_service=quote_service,
         quote_order_intake=quote_order_intake,
         quotes=quotes,
+        email_sender=email_sender,
+        po_extraction=po_extraction,
         subsidiaries=subsidiaries,
         subsidiary_routes=subsidiary_routes,
         mapping_service=mapping_service,

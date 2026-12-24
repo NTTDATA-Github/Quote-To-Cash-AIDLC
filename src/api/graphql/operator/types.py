@@ -557,6 +557,30 @@ class QuoteType:
     lines: list[QuoteLineType]
 
 
+@strawberry.type
+class PurchaseOrderLineType:
+    """One PO line as extracted (BE-14's PO-in). `product_key` is null and `matched` is
+    false whenever the model couldn't tie this line to one of the reseller's own quoted
+    products — the operator picks by hand instead of the draft guessing."""
+
+    product_key: str | None
+    description: str
+    quantity: str
+    confidence: int
+    matched: bool
+
+
+@strawberry.type
+class PurchaseOrderDraftType:
+    """Never persisted — the operator's review screen is the only place this lives until
+    they submit (via the existing `submitOrder`) or discard it."""
+
+    quote_id: str | None  # null = couldn't tell which quote; the operator picks one
+    po_number: str
+    lines: list[PurchaseOrderLineType]
+    warnings: list[str]
+
+
 @strawberry.input
 class QuoteLineInput:
     product_key: str

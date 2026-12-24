@@ -117,6 +117,21 @@ class Settings:
     # against) - None means no real workspace configured, so the memory profile derives
     # a demo signal instead and the postgres profile reports no signal at all.
     azure_log_analytics_workspace_id: str | None
+    # BE-14's reseller-facing email. None = no SMTP configured, so quote-out/status-out
+    # fall back to logging the email instead of sending (same graceful-degradation
+    # pattern as the LLM clients above) — real in staging/production, where a relay
+    # exists.
+    smtp_host: str | None
+    smtp_port: int
+    smtp_from_address: str
+    smtp_username: str | None
+    smtp_password: str | None
+    smtp_use_tls: bool
+    # Which LLM backend PO-in's extraction calls — needs a document-capable client
+    # (Anthropic Messages API, directly or via Foundry; see `DocumentLlmClient`), so it
+    # is not simply `llm_provider`/`mapping_llm_provider` (whose default can resolve to
+    # "openai", which doesn't implement it). Defaults to "anthropic".
+    po_extraction_llm_provider: str | None
 
 
 def _parse_worker_roles(raw: str) -> frozenset[str]:
@@ -189,4 +204,11 @@ def get_settings() -> Settings:
         ).lower()
         == "true",
         azure_log_analytics_workspace_id=os.environ.get("AZURE_LOG_ANALYTICS_WORKSPACE_ID"),
+        smtp_host=os.environ.get("SMTP_HOST"),
+        smtp_port=int(os.environ.get("SMTP_PORT", "587")),
+        smtp_from_address=os.environ.get("SMTP_FROM_ADDRESS", "orders@o2c-portal.local"),
+        smtp_username=os.environ.get("SMTP_USERNAME"),
+        smtp_password=os.environ.get("SMTP_PASSWORD"),
+        smtp_use_tls=os.environ.get("SMTP_USE_TLS", "true").lower() == "true",
+        po_extraction_llm_provider=os.environ.get("PO_EXTRACTION_LLM_PROVIDER"),
     )

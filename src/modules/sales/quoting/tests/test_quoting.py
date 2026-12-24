@@ -179,3 +179,19 @@ def test_require_valid_quote_rejects_missing_or_unusable_quotes() -> None:
     svc.mark_accepted(quote.quote_id)
     with pytest.raises(QuoteNotValid):
         svc.require_valid_quote(quote.quote_id, on=date(2026, 6, 1))  # already used
+
+
+def test_render_quote_email_includes_quote_id_lines_and_window() -> None:
+    """BE-14's quote-out: the quote id must appear prominently (PO-in asks resellers to
+    reference it), and every line's product/price/uom shows up."""
+    svc = _service()
+    quote = _issue(svc, valid_from=date(2026, 1, 1), valid_until=date(2026, 12, 31))
+
+    subject, body = svc.render_quote_email(quote)
+
+    assert quote.quote_id in subject
+    assert quote.quote_id in body
+    assert "ANVIL" in body
+    assert "10.00 USD" in body
+    assert "2026-01-01" in body and "2026-12-31" in body
+    assert "Downstream" in body
