@@ -4,7 +4,23 @@ title: "DECIDED: stay file/email-only (no reseller Order API) — remaining scop
 category: backend
 severity: Medium
 source: schema-gap-analysis (ui/src/data/resellers/types.ts vs src/api/graphql/operator/schema.py); decided 2026-12-24
+status: Closed (commit e7fde76)
 ---
+
+## Closed
+
+Both remaining acceptance criteria pass: `ResellerType` exposes `status`/`contactEmail`
+(the latter now unblocking BE-14), `WebhookEndpointType` exposes real health
+(`failing`/`queued`/`lastResponse`) plus a `testWebhookEndpoint` connection test, and
+`registerResellerWebhook` accepts and validates `event_types`, verified end-to-end against
+a real dispatched order with a genuine control (a filtered endpoint received nothing, an
+unfiltered one did). `ui/src/data/resellers/` — found still fixture-only — is now wired to
+real GraphQL, same pattern as BE-09.
+
+One real gap flagged, not fixed here: `Reseller.status` is a stored label only — nothing in
+dispatch or order submission reads or enforces it (unlike `ErpInstance` pausing, which
+really blocks delivery) — yet the UI's own copy ("Orders paused" badge, "Pause orders"
+button) implies real enforcement. Tracked as [BE-23](BE-23-reseller-pause-not-enforced.md).
 
 ## Decision (2026-12-24)
 
@@ -101,9 +117,9 @@ extension of it.
 ## Acceptance criteria
 
 - [x] Order API / file-upload channel / auto-create: decided — not building these.
-- [ ] `ResellerType` exposes status and contact email; webhook endpoints expose health
+- [x] `ResellerType` exposes status and contact email; webhook endpoints expose health
       detail beyond `is_active`.
-- [ ] `registerResellerWebhook` accepts an `event_types` argument, and a reseller's chosen
+- [x] `registerResellerWebhook` accepts an `event_types` argument, and a reseller's chosen
       update types are passed to it instead of always defaulting to every event.
 - [x] Binding/customer-ID keying: decided — moot under the one-connection-per-subsidiary
       model, no change needed.
