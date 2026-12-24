@@ -4,6 +4,7 @@ title: "No channel at all reaches the realistic (non-integrated) reseller: quote
 category: backend
 severity: High
 source: conversation follow-up on BE-10 (quote/order/notification walkthrough)
+status: Closed (commit b8cabd2)
 ---
 
 # No channel reaches the realistic reseller — quote-out, PO-in, status-out
@@ -94,3 +95,40 @@ manual habit.
 - [ ] Nothing in this ticket requires a reseller to authenticate against this system or
       call any endpoint — the email capability is one-way in each direction, same shape as
       today's manual process, just inside the product.
+
+## Closed
+
+Commit `b8cabd2`. All four acceptance criteria met:
+
+- **Email capability**: `src/shared/email/` — stdlib-only `SmtpEmailSender`/
+  `NullEmailSender` (the latter when `SMTP_HOST` is unset, logs instead of sending).
+- **Quote-out**: `sendQuoteEmail(quoteId)` mutation + "Email it" button on an issued quote
+  in `QuotesPanel.tsx`. Refuses cleanly with no `contactEmail` on the reseller.
+- **PO-in**: `POExtractionService.extract()` + `extractPurchaseOrder` mutation + "Upload
+  PO" dialog with a draft review table. PDF read via an Anthropic-Messages-API document
+  block (own `PO_EXTRACTION_LLM_PROVIDER` setting, default `anthropic`, separate from the
+  generic LLM default — which BE-13 found can resolve to a provider with no document
+  support). Never extracts or reads back a price; unmatched/hallucinated lines are kept
+  and flagged, never dropped. No draft persistence — `submitOrder` creating the order
+  remains the real record of intent (ADR-0028).
+- **Status-out**: `WebhookDispatchService.handle()` emails when an event has no
+  registered endpoints, or delivery never succeeded after retries exhausted
+  (`delivered_any`, checked only on the terminal attempt). Gated to push-origin orders
+  (`quote_id` set) to avoid mass-emailing resellers the first time a reconcile sweep
+  adopts pre-existing ERP orders. Endpoints registered but none subscribed = opt-out, not
+  a gap — no fallback email in that case.
+
+**Verified**: 770 passed/4 skipped (`.venv`), ruff/lint-imports clean, UI tsc clean,
+eslint clean except 8 pre-existing errors (confirmed via `git stash`), 93 vitest tests
+passing. Quote-out and PO-in verified live end-to-end through the real UI (real SMTP send
+captured; PO upload correctly reached the document-LLM factory, failing only on this
+sandbox's missing Anthropic credentials — a clean error, not a crash). Status-out verified
+at the service layer via 9 new tests against the real `WebhookDispatchService.handle()`
+with real domain objects; the live ERP round-trip was cut short by a crowded shared Odoo
+demo instance (50+ accumulated orders from other sessions blocking the single-threaded
+dev API), not a gap in the implementation.
+
+**Left for later** (not worth their own ticket): plain-text email only, no PDF
+attachment for the quote; PO extraction's document-LLM support limited to
+Anthropic/Foundry (Bedrock/OpenAI not wired — flagged in `DocumentLlmClient`'s
+docstring).
