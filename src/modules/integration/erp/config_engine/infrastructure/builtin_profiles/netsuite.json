@@ -294,6 +294,36 @@
         "path": "/services/rest/record/v1/salesOrder/eid:__connection_check__",
         "not_found_ok": true
       }
+    ],
+    "list_items": [
+      {
+        "name": "list_items",
+        "method": "POST",
+        "path": "/services/rest/query/v1/suiteql",
+        "headers": {"Prefer": "transient"},
+        "body": {"q": {"template": "SELECT id, itemid FROM item"}},
+        "extract": {
+          "records": {
+            "list_path": "items",
+            "fields": {"item_id": "id", "sku": "itemid"}
+          }
+        }
+      }
+    ],
+    "list_customers": [
+      {
+        "name": "list_customers",
+        "method": "POST",
+        "path": "/services/rest/query/v1/suiteql",
+        "headers": {"Prefer": "transient"},
+        "body": {"q": {"template": "SELECT id FROM customer"}},
+        "extract": {
+          "records": {
+            "list_path": "items",
+            "fields": {"customer_id": "id"}
+          }
+        }
+      }
     ]
   },
   "errors": {

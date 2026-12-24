@@ -112,7 +112,7 @@ def test_netsuite_accepts_signature_signed_as_https(netsuite_url: str) -> None:
     with no other clue (regression: this silently broke every NetSuite MCP tool in staging)."""
     import urllib.request
 
-    from src.modules.integration.erp.infrastructure.netsuite_adapter import (
+    from src.modules.integration.erp.config_engine.infrastructure.oauth1 import (
         oauth1_authorization_header,
     )
 

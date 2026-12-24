@@ -6,6 +6,12 @@ exposes the adapter's operations as MCP tools. Because it calls the *same* `ErpA
 platform's delivery path uses, pointing it at a mock vs a real account is config-only — the
 adapter cannot tell the difference (ADR-0026).
 
+NetSuite is driven through `ConfigEngineAdapter` (BE-15: the same engine `registry.py`
+uses for delivery, instantiated separately here — this tooling never goes through
+`build_adapter_registry`, so it can never change platform routing). SAP stays on the real
+`SapAdapter` directly: it is deliberately never registered for delivery (ADR-0021/0022/0026),
+so there is no config-engine `Profile` for it to run.
+
 Tools (the real port operations, not a demo simulation):
   * list_customer_orders(customer_id)   -> ErpAdapter.fetch_partner_orders
   * get_order_status(erp_order_id)      -> ErpAdapter.fetch_status
@@ -43,7 +49,16 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
 from src.modules.integration.erp.application.ports import ErpTarget
-from src.modules.integration.erp.infrastructure.netsuite_adapter import NetSuiteAdapter
+from src.modules.integration.erp.config_engine.application.engine_adapter import (
+    ConfigEngineAdapter,
+)
+from src.modules.integration.erp.config_engine.infrastructure.builtin_profiles import (
+    BuiltinProfileRepository,
+)
+from src.modules.integration.erp.config_engine.infrastructure.http_executor import (
+    OdooJsonRpcSender,
+    RestHttpSender,
+)
 from src.modules.integration.erp.infrastructure.sap_adapter import SapAdapter
 
 if TYPE_CHECKING:
@@ -55,7 +70,13 @@ _DEFAULT_PORT = 8077
 # The MCP server's OWN adapter selection — deliberately not the platform's
 # build_adapter_registry, so this tooling never changes platform routing (ADR-0026).
 _ADAPTERS: dict[str, Any] = {
-    "NETSUITE": lambda timeout: NetSuiteAdapter(timeout_seconds=timeout),
+    "NETSUITE": lambda timeout: ConfigEngineAdapter(
+        "NETSUITE",
+        profiles=BuiltinProfileRepository(),
+        sender=RestHttpSender(),
+        jsonrpc=OdooJsonRpcSender(),  # unused by NetSuite's REST_JSON profile
+        timeout_seconds=timeout,
+    ),
     "SAP": lambda timeout: SapAdapter(timeout_seconds=timeout),
 }
 # Which ERP types get the write tools (submit/cancel). SAP is read-only (ADR-0026).

@@ -64,9 +64,10 @@ class Settings:
     keycloak_admin_client_secret: str | None
     # "real" (dispatch via the adapter registry) | "stub" (force StubErpAdapter for every ERP type)
     erp_adapter_mode: str
-    # OdooAdapter-specific; a new ERP adapter gets its own timeout setting if it needs one
+    # The ODOO ConfigEngineAdapter's own; a new ERP adapter gets its own timeout setting if
+    # it needs one
     erp_odoo_timeout_seconds: float
-    # NetSuiteAdapter-specific — its own timeout, deliberately not shared with Odoo's
+    # The NETSUITE ConfigEngineAdapter's own — deliberately not shared with Odoo's
     erp_netsuite_timeout_seconds: float
     log_level: str
     reconcile_interval_seconds: int

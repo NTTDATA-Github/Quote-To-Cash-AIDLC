@@ -2,9 +2,12 @@
 ErpAdapter port.
 
 Stdlib-only client with explicit timeouts and transient/terminal error classification, the
-same shape as `netsuite_adapter.py`/`odoo_adapter.py`. Talks SAP's published OData v2 Sales
-Order API (`/sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder` + `A_SalesOrderItem`) with
-HTTP Basic auth, and reads back the `{"d": {"results": [...]}}` envelope SAP returns.
+same shape the hand-written NetSuite/Odoo adapters had before BE-15 retired them in favor of
+the config engine (`config_engine/`) — `SapAdapter` itself is kept: read-only, MCP-only, and
+deliberately never registered for delivery (ADR-0021/0022/0026). Talks SAP's published
+OData v2 Sales Order API (`/sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder` +
+`A_SalesOrderItem`) with HTTP Basic auth, and reads back the `{"d": {"results": [...]}}`
+envelope SAP returns.
 
 Scope (ADR-0026): this is a **read-only** adapter. SAP order *creation* is a CSRF-token +
 deep-insert affair the dev mock does not model and a real SAP sandbox with write access does

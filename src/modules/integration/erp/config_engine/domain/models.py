@@ -37,6 +37,12 @@ OperationName = Literal[
     # a profile that omits either one simply doesn't offer it, no `unsupported` entry needed.
     "test_connection",
     "fetch_order",
+    # MCP-only (BE-15): self-serve SKU/customer lookups so `scripts/mcp_erp.py`'s tools can
+    # find a valid id instead of being handed one, same capability-gated pattern as above —
+    # never on the `ErpAdapter` Protocol, since no production delivery/reconcile code calls
+    # them.
+    "list_items",
+    "list_customers",
 ]
 # The only operations that create or change a real order — used to gate the Request
 # Tester's live-write refusal (BE-18) and its "Fields sent" vs "Fields read" display.

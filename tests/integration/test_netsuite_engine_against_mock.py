@@ -1,8 +1,9 @@
 """End-to-end parity proof: the config-driven `ConfigEngineAdapter`, running the built-in
 NetSuite `Profile`, against the SAME faithful in-process mock NetSuite used to prove the
-hand-written `NetSuiteAdapter` (`tests/integration/test_netsuite_adapter_against_mock.py`).
+hand-written `NetSuiteAdapter` during the migration (that adapter and its own test against
+this mock are since deleted, BE-15, adapter retirement finished).
 
-Deliberately mirrors that file's scenarios one for one — real OAuth1 signing, the mock's own
+Deliberately mirrors that adapter's scenarios one for one — real OAuth1 signing, the mock's own
 independent signature re-verification, the real `204 + Location` create contract, external-id
 idempotency, SuiteQL reads, cancel — so a green run here is direct evidence the engine (profile
 + executor + `RestHttpSender`) reproduces the adapter's wire behavior, not just its Python API.

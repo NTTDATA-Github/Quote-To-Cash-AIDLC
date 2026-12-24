@@ -1,12 +1,13 @@
 """Dev-only mock NetSuite — a faithful SuiteTalk REST Web Services stand-in. NOT shipped.
 
-Stands in for a real NetSuite account so the `NetSuiteAdapter`
-(`src/modules/integration/erp/infrastructure/netsuite_adapter.py`) can be run and tested
-end-to-end — the real OAuth 1.0a signing, the real HTTP shaping, SuiteQL reads and record
-transforms — without a live account. Switching the platform to a real NetSuite is then a
-config-only change (`ErpInstance.base_url` + the secret), because the adapter never knows
-it was talking to this mock. Nothing in `src/` imports this; it's a manual/testing aid, same
-convention as `scripts/dev_webhook_receiver.py`. Stdlib only, on purpose.
+Stands in for a real NetSuite account so the NETSUITE `ConfigEngineAdapter`
+(`src/modules/integration/erp/config_engine/application/engine_adapter.py`, running the
+built-in `netsuite.json` profile) can be run and tested end-to-end — the real OAuth 1.0a
+signing, the real HTTP shaping, SuiteQL reads and record transforms — without a live
+account. Switching the platform to a real NetSuite is then a config-only change
+(`ErpInstance.base_url` + the secret), because the adapter never knows it was talking to
+this mock. Nothing in `src/` imports this; it's a manual/testing aid, same convention as
+`scripts/dev_webhook_receiver.py`. Stdlib only, on purpose.
 
 Fidelity: implements exactly the SuiteTalk REST surface the adapter calls —
   * `GET  /services/rest/record/v1/salesOrder/{id}`           (read a sales order)

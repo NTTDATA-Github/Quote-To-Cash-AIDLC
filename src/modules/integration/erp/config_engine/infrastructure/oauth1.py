@@ -1,7 +1,8 @@
 """OAuth 1.0a (HMAC-SHA256) request signing — NetSuite's Token-Based Authentication.
 
-Ported unchanged from `netsuite_adapter.py`'s `oauth1_authorization_header`/`_pct`: pure,
-deterministic given `nonce`/`timestamp`, so unit-testable without a server.
+Ported unchanged from the hand-written NetSuite adapter's own `oauth1_authorization_header`/
+`_pct` (since deleted, BE-15): pure, deterministic given `nonce`/`timestamp`, so
+unit-testable without a server.
 """
 
 from __future__ import annotations
