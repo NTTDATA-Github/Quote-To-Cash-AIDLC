@@ -4,6 +4,7 @@ title: Design-system foundations — spacing, radius, elevation, and motion toke
 category: Polish
 severity: High
 source: UI/UX polish-pass audit (2026-12-24), live walkthrough of /login, /conflicts, /orders, /setup/subsidiaries, /setup/erp-types, /setup/erp-types/sap-s4/mapping
+status: Closed (commit 0301150)
 ---
 
 # Design-system foundations — spacing, radius, elevation, and motion tokens
