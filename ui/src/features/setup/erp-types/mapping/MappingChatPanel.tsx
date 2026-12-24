@@ -57,7 +57,9 @@ export function MappingChatPanel({
   const accept = useMutation({
     mutationFn: (change: ProposedFieldChange) => mappingApi.applyChatChange({ typeId, change }),
     onSuccess: (_result, change) => {
-      setAppliedNote(`Saved "${change.target}" to the draft. It waits for approval before connections use it.`);
+      setAppliedNote(
+        `Saved "${change.target}" to the draft. It waits for approval before connections use it.`,
+      );
       setProposal(null);
     },
   });

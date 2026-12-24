@@ -68,7 +68,9 @@ describe("Connections' assistant box (BE-02)", () => {
     const proposal = await screen.findByRole("region", { name: "Proposed change" }, { timeout: 3000 });
     expect(within(proposal).getByText("ShippingCondition")).toBeInTheDocument();
     expect(within(proposal).getByText('always "01"')).toBeInTheDocument();
-    expect(within(proposal).getByText(/Saved example ex1 still gives the expected result/)).toBeInTheDocument();
+    expect(
+      within(proposal).getByText(/Saved example ex1 still gives the expected result/),
+    ).toBeInTheDocument();
 
     await user.click(within(proposal).getByRole("button", { name: "Add as a change for this connection" }));
 

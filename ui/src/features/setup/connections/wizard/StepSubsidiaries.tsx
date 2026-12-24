@@ -69,6 +69,8 @@ export function StepSubsidiaries({ draft, type }: StepProps) {
         ]}
       >
         {rows.fields.map((row, i) => {
+          // A blank (not just unset) name should still fall back to the placeholder label.
+          // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
           const name = names[i]?.name.trim() || `row ${i + 1}`;
           const rowErrors = errors.rows?.[i];
           return (
@@ -122,7 +124,8 @@ export function StepSubsidiaries({ draft, type }: StepProps) {
           + Add a subsidiary
         </Button>
         <span className={styles.hint}>
-          We check each {isSap ? "sales area" : "subsidiary ID"} exists in {type.shortName} before you continue.
+          We check each {isSap ? "sales area" : "subsidiary ID"} exists in {type.shortName} before you
+          continue.
         </span>
       </div>
       <WizardFooter step={4} draftId={draft.id} pending={save.isPending} error={save.error?.message} />

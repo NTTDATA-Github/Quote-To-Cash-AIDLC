@@ -24,7 +24,9 @@ describe("Conflicts", () => {
   it("shows the incident banner, the summary and the causes by due time", async () => {
     await openConflicts();
     expect(
-      screen.getByText("Orders the ERP refused or that need a decision. Repeated problems are grouped, so you fix each cause once."),
+      screen.getByText(
+        "Orders the ERP refused or that need a decision. Repeated problems are grouped, so you fix each cause once.",
+      ),
     ).toBeInTheDocument();
 
     const banner = screen.getByRole("alert");
@@ -76,11 +78,10 @@ describe("Conflicts", () => {
     expect(orderLinks).toHaveLength(5);
     expect(orderLinks[0]).toHaveAttribute("href", `/orders/${fixtureOrderId("PO-demo-unknown-sku")}`);
     expect(
-      within(panel).getByRole("link", { name: "Show every problem order for NetSuite Distribution in Orders" }),
-    ).toHaveAttribute(
-      "href",
-      "/orders?problem=true&subsidiary=sub-netsuite-distribution",
-    );
+      within(panel).getByRole("link", {
+        name: "Show every problem order for NetSuite Distribution in Orders",
+      }),
+    ).toHaveAttribute("href", "/orders?problem=true&subsidiary=sub-netsuite-distribution");
 
     const choices = within(panel).getByRole("group", { name: "What do you want to do?" });
     expect(within(choices).getAllByRole("radio")).toHaveLength(3);

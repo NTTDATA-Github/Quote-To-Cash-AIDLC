@@ -54,8 +54,8 @@ export function StepProducts({ draft, type }: StepProps) {
       <div>
         <h1 className={styles.stepTitle}>Match portal products to your codes</h1>
         <p className={styles.stepIntro}>
-          Resellers order using portal product names. Tell us the code for each one in your {erp}. Orders with an
-          unmatched product are held, never guessed.
+          Resellers order using portal product names. Tell us the code for each one in your {erp}. Orders with
+          an unmatched product are held, never guessed.
         </p>
       </div>
       <div className={styles.row}>

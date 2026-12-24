@@ -21,7 +21,7 @@ const sapV2 = [
   '    "find_existing": {',
   '      "method": "GET",',
   '      "path": "/sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder",',
-  "      \"query\": { \"$filter\": \"PurchaseOrderByCustomer eq '{client_reference}' and SoldToParty eq '{erp_customer_id}'\" },",
+  '      "query": { "$filter": "PurchaseOrderByCustomer eq \'{client_reference}\' and SoldToParty eq \'{erp_customer_id}\'" },',
   '      "extract": { "erp_order_id": "$.SalesOrder" }',
   "    },",
   '    "submit": {',

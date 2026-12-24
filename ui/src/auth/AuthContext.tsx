@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import * as keycloak from "./keycloakAuth";
 
@@ -64,8 +73,7 @@ const keycloakConfig: keycloak.KeycloakConfig = {
 };
 
 const auth = {
-  signIn: (username: string, password: string) =>
-    keycloak.signIn(keycloakConfig, username, password),
+  signIn: (username: string, password: string) => keycloak.signIn(keycloakConfig, username, password),
   refreshSession: (refreshToken: string) => keycloak.refreshSession(keycloakConfig, refreshToken),
   decodeIdTokenClaims: keycloak.decodeIdTokenClaims,
 };
@@ -125,7 +133,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [tokens, applyTokens, signOut]);
 
   const claims = useMemo(
-    () => (tokens ? auth.decodeIdTokenClaims(tokens.idToken) : { tenantId: null, roles: [], email: null, username: null }),
+    () =>
+      tokens
+        ? auth.decodeIdTokenClaims(tokens.idToken)
+        : { tenantId: null, roles: [], email: null, username: null },
     [tokens],
   );
 

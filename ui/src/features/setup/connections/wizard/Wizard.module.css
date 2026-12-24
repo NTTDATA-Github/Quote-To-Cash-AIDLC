@@ -301,14 +301,14 @@
   font-weight: 600;
 }
 
-.choiceOn .choiceTitle,
-.choiceOn .choiceText {
-  color: var(--brand);
-}
-
 .choiceText {
   color: var(--muted);
   font-size: 14px;
+}
+
+.choiceOn .choiceTitle,
+.choiceOn .choiceText {
+  color: var(--brand);
 }
 
 .choiceLink {

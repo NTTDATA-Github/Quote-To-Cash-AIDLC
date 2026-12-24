@@ -15,7 +15,14 @@ describe("validateOrdersSearch", () => {
         subsidiary: "sub-meridian",
         page: 2,
       }),
-    ).toEqual({ range: "7d", problem: true, q: "CDW-PO", status: "held", subsidiary: "sub-meridian", page: 2 });
+    ).toEqual({
+      range: "7d",
+      problem: true,
+      q: "CDW-PO",
+      status: "held",
+      subsidiary: "sub-meridian",
+      page: 2,
+    });
   });
 
   it("accepts string forms of booleans and numbers", () => {
@@ -48,7 +55,9 @@ describe("validateOrdersSearch", () => {
 
 describe("toCsv", () => {
   it("quotes values with commas, quotes and line breaks", () => {
-    expect(toCsv([["a", 'say "hi"', "x,y", 3], ["line\nbreak"]])).toBe('a,"say ""hi""","x,y",3\r\n"line\nbreak"\r\n');
+    expect(toCsv([["a", 'say "hi"', "x,y", 3], ["line\nbreak"]])).toBe(
+      'a,"say ""hi""","x,y",3\r\n"line\nbreak"\r\n',
+    );
   });
 
   it("writes one row per order line", () => {

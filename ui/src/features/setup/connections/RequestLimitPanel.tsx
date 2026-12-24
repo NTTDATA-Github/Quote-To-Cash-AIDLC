@@ -74,8 +74,8 @@ export function RequestLimitPanel({ connection }: { connection: ConnectionDetail
       }
     >
       <p className={styles.text}>
-        At most <strong>{plural(requestLimit.maxConcurrent, "request")} at once</strong> to this {connection.typeShortName}{" "}
-        system (your setting). Now: {describeLimit(requestLimit)}.
+        At most <strong>{plural(requestLimit.maxConcurrent, "request")} at once</strong> to this{" "}
+        {connection.typeShortName} system (your setting). Now: {describeLimit(requestLimit)}.
       </p>
       {editing && (
         <LimitForm

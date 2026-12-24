@@ -42,13 +42,18 @@ export function runChecks({ connection, secretRejected, now }: RunInput): Connec
   const reachable: ConnectionCheck = { kind: "reachable", outcome: "passed", at: now, answerMs: 290 };
   const blocked = (kind: "sending" | "reading"): ConnectionCheck | null => {
     if (!connection.live) return { kind, outcome: "not_run", at: null, note: "Starts when it goes live" };
-    if (connection.paused) return { kind, outcome: "not_run", at: previous(kind)?.at ?? null, note: "Paused" };
+    if (connection.paused)
+      return { kind, outcome: "not_run", at: previous(kind)?.at ?? null, note: "Paused" };
     if (signIn.outcome !== "passed") {
       return { kind, outcome: "not_run", at: previous(kind)?.at ?? null, note: "Waiting for sign-in" };
     }
     return null;
   };
-  const sending = blocked("sending") ?? { kind: "sending", outcome: "passed", at: previous("sending")?.at ?? null };
+  const sending = blocked("sending") ?? {
+    kind: "sending",
+    outcome: "passed",
+    at: previous("sending")?.at ?? null,
+  };
   const reading = blocked("reading") ?? { kind: "reading", outcome: "passed", at: now };
   return [signIn, reachable, sending, reading];
 }

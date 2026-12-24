@@ -79,7 +79,9 @@ export function StepSignIn({ draft, type }: StepProps) {
       onSubmit={(e) => {
         void handleSubmit((values) => {
           if (signInChanged(values, draft)) {
-            setError("secretSaved", { message: "You changed the sign-in details. Save and test sign-in again." });
+            setError("secretSaved", {
+              message: "You changed the sign-in details. Save and test sign-in again.",
+            });
             return;
           }
           save.mutate({ draftId: draft.id, patch: toSignInPatch(values) });
@@ -106,7 +108,9 @@ export function StepSignIn({ draft, type }: StepProps) {
               className={styles.big}
               type="password"
               autoComplete="new-password"
-              placeholder={draft.signIn.secret ? `Saved, ending in ••${draft.signIn.secret.last4}` : undefined}
+              placeholder={
+                draft.signIn.secret ? `Saved, ending in ••${draft.signIn.secret.last4}` : undefined
+              }
               aria-invalid={Boolean(errors.secret)}
               {...register("secret")}
             />
@@ -138,7 +142,9 @@ export function StepSignIn({ draft, type }: StepProps) {
       </div>
       <Field
         label="When does this secret expire?"
-        hint={errors.secretExpiresOn?.message ?? "Optional. We remind you 14 days before, so orders never stop."}
+        hint={
+          errors.secretExpiresOn?.message ?? "Optional. We remind you 14 days before, so orders never stop."
+        }
       >
         <TextInput
           type="date"
@@ -165,8 +171,8 @@ export function StepSignIn({ draft, type }: StepProps) {
         <div className={styles.inviteText}>
           <h2 className={styles.inviteTitle}>Someone in IT has the secret?</h2>
           <p className={styles.hint}>
-            Invite them. They get a one-time link that opens only this sign-in step, and it expires after 72 hours.
-            Nobody else sees what they type.
+            Invite them. They get a one-time link that opens only this sign-in step, and it expires after 72
+            hours. Nobody else sees what they type.
           </p>
           <InviteBox draftId={draft.id} />
         </div>

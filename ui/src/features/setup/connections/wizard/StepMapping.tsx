@@ -30,8 +30,8 @@ export function StepMapping({ draft, type }: StepProps) {
       <div>
         <h1 className={styles.stepTitle}>Field mapping for this connection</h1>
         <p className={styles.stepIntro}>
-          Mapping belongs to this connection. Start from the {erp} standard, or change it for this system only. Other
-          connections are never affected.
+          Mapping belongs to this connection. Start from the {erp} standard, or change it for this system
+          only. Other connections are never affected.
         </p>
       </div>
       <Controller
@@ -50,8 +50,8 @@ export function StepMapping({ draft, type }: StepProps) {
                 </>
               }
             >
-              {plural(type.standardFieldCount, "field")}. When the {erp} standard is updated, this connection gets
-              the update.
+              {plural(type.standardFieldCount, "field")}. When the {erp} standard is updated, this connection
+              gets the update.
             </ChoiceCard>
             <ChoiceCard
               selected={field.value === "custom"}
@@ -70,7 +70,10 @@ export function StepMapping({ draft, type }: StepProps) {
       </Link>
       {mapping === "custom" && (
         <>
-          <Table label="Customised field mapping" headers={[`Field in ${erp} order`, "We fill it with", "Source"]}>
+          <Table
+            label="Customised field mapping"
+            headers={[`Field in ${erp} order`, "We fill it with", "Source"]}
+          >
             {type.mappingPreview.map((row) => (
               <tr key={row.erpField}>
                 <td>{row.erpField}</td>

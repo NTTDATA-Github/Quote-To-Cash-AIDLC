@@ -81,7 +81,14 @@ describe("validateConflictsSearch", () => {
       view: "every",
     });
     expect(
-      validateConflictsSearch({ group: "<x>", type: "late", owner: "anyone", state: "open", view: "grouped", q: 3 }),
+      validateConflictsSearch({
+        group: "<x>",
+        type: "late",
+        owner: "anyone",
+        state: "open",
+        view: "grouped",
+        q: 3,
+      }),
     ).toEqual({});
   });
 });

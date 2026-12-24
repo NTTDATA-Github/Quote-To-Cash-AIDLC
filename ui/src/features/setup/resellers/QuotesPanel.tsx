@@ -142,7 +142,9 @@ function UploadPoDialog({ reseller, onClose }: { reseller: ResellerDetail; onClo
           <Table label="Extracted lines" headers={["Product", "Description", "Quantity", "Confidence"]}>
             {draft.lines.map((l, i) => (
               <tr key={`${l.description}-${i}`}>
-                <td>{l.productKey ? <Code>{l.productKey}</Code> : <Badge tone="warning">Unmatched</Badge>}</td>
+                <td>
+                  {l.productKey ? <Code>{l.productKey}</Code> : <Badge tone="warning">Unmatched</Badge>}
+                </td>
                 <td>{l.description}</td>
                 <td>{l.quantity}</td>
                 <td>{l.confidence}%</td>

@@ -61,14 +61,20 @@ export interface ConnectionsApi {
   setPaused: (input: { connectionId: Id; paused: boolean }) => Promise<ConnectionDetail>;
   /** Replaces the secret. The answer carries only its last 4 characters. */
   updateSignIn: (input: { connectionId: Id; secret: string }) => Promise<ConnectionDetail>;
-  updateOwnChange: (input: { connectionId: Id; changeId: Id; description: string }) => Promise<ConnectionDetail>;
+  updateOwnChange: (input: {
+    connectionId: Id;
+    changeId: Id;
+    description: string;
+  }) => Promise<ConnectionDetail>;
   removeOwnChange: (input: { connectionId: Id; changeId: Id }) => Promise<ConnectionDetail>;
   /** Sends the conversation so far plus a new message to the real connection-override chat
    * extraction (BE-02); returns a proposed override to review, or (when it couldn't
    * confidently produce one) a clarifying question — never both, never a free-text echo. */
-  proposeConnectionChange: (
-    input: { connectionId: Id; request: string; history: ChatTurn[] },
-  ) => Promise<ConnectionChatReply>;
+  proposeConnectionChange: (input: {
+    connectionId: Id;
+    request: string;
+    history: ChatTurn[];
+  }) => Promise<ConnectionChatReply>;
   /** Accepts a chat-proposed override: merges it into this connection's own draft, keeping
    * every other override as it was. Still waits for approval before orders use it. */
   addProposedChange: (input: { connectionId: Id; change: ConnectionChangeProposal }) => Promise<void>;
@@ -80,7 +86,10 @@ export interface ConnectionsApi {
   saveDraft: (input: { id: Id; patch: DraftPatch; reachedStep: number }) => Promise<ConnectionDraft>;
   deleteDraft: (id: Id) => Promise<null>;
   testDraftSignIn: (
-    input: { draftId: Id; secret: string } & Pick<DraftSignIn, "method" | "loginUrl" | "appId" | "secretExpiresOn">,
+    input: { draftId: Id; secret: string } & Pick<
+      DraftSignIn,
+      "method" | "loginUrl" | "appId" | "secretExpiresOn"
+    >,
   ) => Promise<ConnectionDraft>;
   sendSignInInvite: (input: { draftId: Id; email: string }) => Promise<SignInInvite>;
   uploadProductMatches: (input: { draftId: Id; file: File }) => Promise<ProductMatchResult>;
@@ -235,7 +244,10 @@ function applyPatch(draft: ConnectionDraft, patch: DraftPatch) {
   if (patch.subsidiaries) {
     if (draft.typeId === "sap-s4") {
       for (const s of patch.subsidiaries) {
-        if (s.erpCompany.kind === "sap_sales_area" && !knownSalesOrgFixtures.includes(s.erpCompany.salesOrg)) {
+        if (
+          s.erpCompany.kind === "sap_sales_area" &&
+          !knownSalesOrgFixtures.includes(s.erpCompany.salesOrg)
+        ) {
           throw new RejectedError(`Sales organization ${s.erpCompany.salesOrg} doesn't exist in SAP.`);
         }
       }

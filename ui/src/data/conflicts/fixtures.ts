@@ -17,7 +17,10 @@ function conflictIds(groupId: string, orderCount: number): string[] {
   return Array.from({ length: orderCount }, (_, i) => `${groupId}-cnf-${String(i + 1)}`);
 }
 
-function choices(groupId: string, list: [string, string, string, ConflictChoice["kind"]][]): ConflictChoice[] {
+function choices(
+  groupId: string,
+  list: [string, string, string, ConflictChoice["kind"]][],
+): ConflictChoice[] {
   return list.map(([label, effect, action, kind], i) => ({
     id: `${groupId}-choice-${String(i + 1)}`,
     label,
@@ -133,7 +136,12 @@ export function buildConflictFixtures(): ConflictGroup[] {
           "Ask for approval",
           "approval",
         ],
-        ["Reject the orders", "The reseller is told the quoted price is no longer valid.", "Reject 2 orders", "resolve"],
+        [
+          "Reject the orders",
+          "The reseller is told the quoted price is no longer valid.",
+          "Reject 2 orders",
+          "resolve",
+        ],
       ]),
       state: "open",
       outcome: null,
@@ -178,7 +186,12 @@ export function buildConflictFixtures(): ConflictGroup[] {
           "Match product",
           "wait",
         ],
-        ["Reject the orders", "Each reseller is told an item is not available.", "Reject 128 orders", "resolve"],
+        [
+          "Reject the orders",
+          "Each reseller is told an item is not available.",
+          "Reject 128 orders",
+          "resolve",
+        ],
       ]),
       state: "open",
       outcome: null,

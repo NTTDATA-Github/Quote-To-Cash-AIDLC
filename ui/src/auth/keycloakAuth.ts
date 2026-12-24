@@ -82,7 +82,11 @@ function toTokens(result: TokenResponse, fallbackRefreshToken?: string): AuthTok
   };
 }
 
-export async function signIn(config: KeycloakConfig, username: string, password: string): Promise<AuthTokens> {
+export async function signIn(
+  config: KeycloakConfig,
+  username: string,
+  password: string,
+): Promise<AuthTokens> {
   const result = await callToken(config, { grant_type: "password", username, password });
   return toTokens(result);
 }
@@ -106,9 +110,9 @@ export function decodeIdTokenClaims(idToken: string): {
   const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
   const claims = JSON.parse(json) as Record<string, unknown>;
   return {
-    tenantId: typeof claims.tenant_id === "string" ? (claims.tenant_id) : null,
+    tenantId: typeof claims.tenant_id === "string" ? claims.tenant_id : null,
     roles: Array.isArray(claims.roles) ? (claims.roles as string[]) : [],
-    email: typeof claims.email === "string" ? (claims.email) : null,
-    username: typeof claims.preferred_username === "string" ? (claims.preferred_username) : null,
+    email: typeof claims.email === "string" ? claims.email : null,
+    username: typeof claims.preferred_username === "string" ? claims.preferred_username : null,
   };
 }

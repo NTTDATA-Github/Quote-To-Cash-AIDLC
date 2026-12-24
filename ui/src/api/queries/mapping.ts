@@ -71,7 +71,10 @@ export interface SuggestedRequest {
 
 export const CANONICAL_SCHEMAS_QUERY = /* GraphQL */ `
   query CanonicalSchemas {
-    canonicalSchemas { name fieldCount }
+    canonicalSchemas {
+      name
+      fieldCount
+    }
   }
 `;
 
@@ -92,7 +95,12 @@ export const MAPPING_JOBS_QUERY = /* GraphQL */ `
       createdAt
       schemaName
       sampleFiles
-      mapping { erpField canonicalField sampleData confidence }
+      mapping {
+        erpField
+        canonicalField
+        sampleData
+        confidence
+      }
       error
       adapterRunId
     }
@@ -108,7 +116,12 @@ export const MAPPING_JOB_QUERY = /* GraphQL */ `
       createdAt
       schemaName
       sampleFiles
-      mapping { erpField canonicalField sampleData confidence }
+      mapping {
+        erpField
+        canonicalField
+        sampleData
+        confidence
+      }
       error
       adapterRunId
     }
@@ -117,7 +130,12 @@ export const MAPPING_JOB_QUERY = /* GraphQL */ `
 
 export const ADAPTER_RUN_QUERY = /* GraphQL */ `
   query AdapterRun($jobId: String!) {
-    adapterRun(jobId: $jobId) { status branch prUrl error }
+    adapterRun(jobId: $jobId) {
+      status
+      branch
+      prUrl
+      error
+    }
   }
 `;
 
@@ -125,13 +143,20 @@ export const ADAPTER_RUN_QUERY = /* GraphQL */ `
 // already in flight or approved for it — the only ones the Mapping page may pick.
 export const MAPPABLE_ERP_INSTANCES_QUERY = /* GraphQL */ `
   query MappableErpInstances {
-    mappableErpInstances { erpInstanceId erpType label }
+    mappableErpInstances {
+      erpInstanceId
+      erpType
+      label
+    }
   }
 `;
 
 export const REGISTER_CANONICAL_SCHEMA_MUTATION = /* GraphQL */ `
   mutation RegisterCanonicalSchema($name: String!, $csvText: String!) {
-    registerCanonicalSchema(name: $name, csvText: $csvText) { name fieldCount }
+    registerCanonicalSchema(name: $name, csvText: $csvText) {
+      name
+      fieldCount
+    }
   }
 `;
 
@@ -156,22 +181,25 @@ export const SUBMIT_MAPPING_MUTATION = /* GraphQL */ `
 
 export const APPROVE_MAPPING_MUTATION = /* GraphQL */ `
   mutation ApproveMapping($jobId: String!) {
-    approveMapping(jobId: $jobId) { jobId adapterRunId }
+    approveMapping(jobId: $jobId) {
+      jobId
+      adapterRunId
+    }
   }
 `;
 
 export const PROBE_ERP_SAMPLES_MUTATION = /* GraphQL */ `
   mutation ProbeErpSamples($erpInstanceId: String!, $requests: [SampleRequestInput!]!) {
-    probeErpSamples(erpInstanceId: $erpInstanceId, requests: $requests) { label text error }
+    probeErpSamples(erpInstanceId: $erpInstanceId, requests: $requests) {
+      label
+      text
+      error
+    }
   }
 `;
 
 export const SUGGEST_SAMPLE_REQUESTS_MUTATION = /* GraphQL */ `
-  mutation SuggestSampleRequests(
-    $erpInstanceId: String!
-    $schemaName: String
-    $canonicalFieldsCsv: String
-  ) {
+  mutation SuggestSampleRequests($erpInstanceId: String!, $schemaName: String, $canonicalFieldsCsv: String) {
     suggestSampleRequests(
       erpInstanceId: $erpInstanceId
       schemaName: $schemaName

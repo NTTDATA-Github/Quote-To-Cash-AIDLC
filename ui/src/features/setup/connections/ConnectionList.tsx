@@ -15,9 +15,7 @@ export function ConnectionList({ items, markedId }: { items: ConnectionSummary[]
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const term = search.trim().toLowerCase();
-  const matching = term
-    ? items.filter((c) => `${c.name} ${c.typeName}`.toLowerCase().includes(term))
-    : items;
+  const matching = term ? items.filter((c) => `${c.name} ${c.typeName}`.toLowerCase().includes(term)) : items;
   const pages = Math.max(1, Math.ceil(matching.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
   const shown = matching.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);

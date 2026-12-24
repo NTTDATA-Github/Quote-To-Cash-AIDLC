@@ -264,7 +264,7 @@ function designOrder(): OrderDetail {
         setupUsed: "NetSuite v3",
         request: [
           "POST https://1234567.suitetalk.api.netsuite.com/services/rest/record/v1/salesOrder",
-          "Authorization: OAuth realm=\"1234567\", oauth_token=\"••••\" (redacted)",
+          'Authorization: OAuth realm="1234567", oauth_token="••••" (redacted)',
           "Content-Type: application/json",
           "",
           "{",
@@ -296,7 +296,13 @@ function designOrder(): OrderDetail {
         status: "confirmed",
         nativeValue: "Pending Fulfillment",
       },
-      { id: "ev-10422-6", kind: "update_sent", at: ist("2025-12-07", "14:59"), status: "confirmed", deliveries },
+      {
+        id: "ev-10422-6",
+        kind: "update_sent",
+        at: ist("2025-12-07", "14:59"),
+        status: "confirmed",
+        deliveries,
+      },
     ],
     lines: [
       {
@@ -360,26 +366,22 @@ const NAMED: Seed[] = [
     receivedAt: ist("2025-12-07", "13:30"),
     reason: CREDIT_HOLD,
   },
-  ...["PO-48202-145537", "PO-48202-145723"].map(
-    (number, i): Seed => ({
-      number,
-      status: "held",
-      reseller: "tnt_demo",
-      subsidiary: "sub-netsuite-distribution",
-      receivedAt: ist("2025-12-06", `11:${String(10 + i * 2)}`),
-      reason: CREDIT_HOLD,
-    }),
-  ),
-  ...["PO-48203-145537", "PO-48203-145723"].map(
-    (number, i): Seed => ({
-      number,
-      status: "held",
-      reseller: "tnt_demo",
-      subsidiary: "sub-netsuite-distribution",
-      receivedAt: ist("2025-12-06", `10:${String(20 + i * 2)}`),
-      reason: PRICE,
-    }),
-  ),
+  ...["PO-48202-145537", "PO-48202-145723"].map((number, i): Seed => ({
+    number,
+    status: "held",
+    reseller: "tnt_demo",
+    subsidiary: "sub-netsuite-distribution",
+    receivedAt: ist("2025-12-06", `11:${String(10 + i * 2)}`),
+    reason: CREDIT_HOLD,
+  })),
+  ...["PO-48203-145537", "PO-48203-145723"].map((number, i): Seed => ({
+    number,
+    status: "held",
+    reseller: "tnt_demo",
+    subsidiary: "sub-netsuite-distribution",
+    receivedAt: ist("2025-12-06", `10:${String(20 + i * 2)}`),
+    reason: PRICE,
+  })),
   ...[
     "PO-demo-unknown-sku",
     "PO-48201-145537",
@@ -387,26 +389,22 @@ const NAMED: Seed[] = [
     "PO-48207-145801",
     "PO-48209-145822",
     "PO-48211-145840",
-  ].map(
-    (number, i): Seed => ({
-      number,
-      status: "rejected",
-      reseller: "tnt_demo",
-      subsidiary: "sub-netsuite-distribution",
-      receivedAt: ist("2025-12-06", `09:${String(10 + i * 3)}`),
-      reason: NO_ITEM,
-    }),
-  ),
-  ...["PO-48204-145537", "PO-48204-145723"].map(
-    (number, i): Seed => ({
-      number,
-      status: "rejected",
-      reseller: "tnt_demo",
-      subsidiary: "sub-netsuite-distribution",
-      receivedAt: ist("2025-12-05", `16:${String(30 + i * 2)}`),
-      reason: NO_POSTCODE,
-    }),
-  ),
+  ].map((number, i): Seed => ({
+    number,
+    status: "rejected",
+    reseller: "tnt_demo",
+    subsidiary: "sub-netsuite-distribution",
+    receivedAt: ist("2025-12-06", `09:${String(10 + i * 3)}`),
+    reason: NO_ITEM,
+  })),
+  ...["PO-48204-145537", "PO-48204-145723"].map((number, i): Seed => ({
+    number,
+    status: "rejected",
+    reseller: "tnt_demo",
+    subsidiary: "sub-netsuite-distribution",
+    receivedAt: ist("2025-12-05", `16:${String(30 + i * 2)}`),
+    reason: NO_POSTCODE,
+  })),
   {
     number: "PO-ui-demo-odoo-001",
     status: "waiting",

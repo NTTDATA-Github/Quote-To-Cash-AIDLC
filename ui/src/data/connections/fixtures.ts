@@ -1,11 +1,5 @@
 /* FICTIONAL SAMPLE DATA from the Admin console design. Not seed data. */
-import type {
-  ConnectionCheck,
-  ConnectionDetail,
-  DraftProduct,
-  StatusPolling,
-  WizardErpType,
-} from "./types";
+import type { ConnectionCheck, ConnectionDetail, DraftProduct, StatusPolling, WizardErpType } from "./types";
 
 const loadedAt = Date.now();
 const minutesAgo = (m: number) => new Date(loadedAt - m * 60_000).toISOString();

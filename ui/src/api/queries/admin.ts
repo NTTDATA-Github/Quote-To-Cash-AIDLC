@@ -121,25 +121,63 @@ export interface ErpType {
 
 export const ERP_TYPES_QUERY = /* GraphQL */ `
   query ErpTypes {
-    erpTypes { code name authType fields { key label hint target secret } }
+    erpTypes {
+      code
+      name
+      authType
+      fields {
+        key
+        label
+        hint
+        target
+        secret
+      }
+    }
   }
 `;
 
 export const ERP_INSTANCES_QUERY = /* GraphQL */ `
   query ErpInstances {
-    erpInstances { erpInstanceId erpType label baseUrl credentials authType status secretRef hasWebhookSecret hasAdapter mappingStatus health environment typeVersion owningSubsidiaryId }
+    erpInstances {
+      erpInstanceId
+      erpType
+      label
+      baseUrl
+      credentials
+      authType
+      status
+      secretRef
+      hasWebhookSecret
+      hasAdapter
+      mappingStatus
+      health
+      environment
+      typeVersion
+      owningSubsidiaryId
+    }
   }
 `;
 
 export const BINDINGS_QUERY = /* GraphQL */ `
   query Bindings {
-    bindings { bindingId tenantId erpInstanceId erpCustomerId status }
+    bindings {
+      bindingId
+      tenantId
+      erpInstanceId
+      erpCustomerId
+      status
+    }
   }
 `;
 
 export const SUBSIDIARIES_QUERY = /* GraphQL */ `
   query Subsidiaries {
-    subsidiaries { subsidiaryId name country language }
+    subsidiaries {
+      subsidiaryId
+      name
+      country
+      language
+    }
   }
 `;
 
@@ -200,7 +238,13 @@ export interface ErpCompany {
 
 export const ERP_INSTANCE_COMPANIES_QUERY = /* GraphQL */ `
   query ErpInstanceCompanies($erpInstanceId: String!) {
-    erpInstanceCompanies(erpInstanceId: $erpInstanceId) { id channel division usedBySubsidiaryId usedBySubsidiaryName }
+    erpInstanceCompanies(erpInstanceId: $erpInstanceId) {
+      id
+      channel
+      division
+      usedBySubsidiaryId
+      usedBySubsidiaryName
+    }
   }
 `;
 
@@ -215,38 +259,61 @@ export const SUBSIDIARY_RESELLER_USAGE_QUERY = /* GraphQL */ `
   query SubsidiaryResellerUsage($subsidiaryId: String!, $top: Int) {
     subsidiaryResellerUsage(subsidiaryId: $subsidiaryId, top: $top) {
       total
-      top { tenantId resellerName erpCustomerId orders30Days }
+      top {
+        tenantId
+        resellerName
+        erpCustomerId
+        orders30Days
+      }
     }
   }
 `;
 
 export const RESELLERS_QUERY = /* GraphQL */ `
   query Resellers {
-    resellers { tenantId name webhookUrls status contactEmail }
+    resellers {
+      tenantId
+      name
+      webhookUrls
+      status
+      contactEmail
+    }
   }
 `;
 
 export const SET_RESELLER_CONTACT_EMAIL_MUTATION = /* GraphQL */ `
   mutation SetResellerContactEmail($tenantId: String!, $contactEmail: String!) {
-    setResellerContactEmail(tenantId: $tenantId, contactEmail: $contactEmail) { tenantId contactEmail }
+    setResellerContactEmail(tenantId: $tenantId, contactEmail: $contactEmail) {
+      tenantId
+      contactEmail
+    }
   }
 `;
 
 export const PAUSE_RESELLER_MUTATION = /* GraphQL */ `
   mutation PauseReseller($tenantId: String!) {
-    pauseReseller(tenantId: $tenantId) { tenantId status }
+    pauseReseller(tenantId: $tenantId) {
+      tenantId
+      status
+    }
   }
 `;
 
 export const RESUME_RESELLER_MUTATION = /* GraphQL */ `
   mutation ResumeReseller($tenantId: String!) {
-    resumeReseller(tenantId: $tenantId) { tenantId status }
+    resumeReseller(tenantId: $tenantId) {
+      tenantId
+      status
+    }
   }
 `;
 
 export const ERP_ROUTE_QUERY = /* GraphQL */ `
   query ErpRoute($subsidiaryId: String!) {
-    erpRoute(subsidiaryId: $subsidiaryId) { erpInstanceId erpCompanyId }
+    erpRoute(subsidiaryId: $subsidiaryId) {
+      erpInstanceId
+      erpCompanyId
+    }
   }
 `;
 
@@ -433,7 +500,12 @@ export const UPDATE_ERP_INSTANCE_MUTATION = /* GraphQL */ `
       baseUrl: $baseUrl
       credentials: $credentials
       secret: $secret
-    ) { erpInstanceId label baseUrl status }
+    ) {
+      erpInstanceId
+      label
+      baseUrl
+      status
+    }
   }
 `;
 
@@ -517,21 +589,32 @@ export interface SeverityRule {
 
 export const SEVERITY_RULES_QUERY = /* GraphQL */ `
   query SeverityRules {
-    conflictSeverityRules { category label whenRejected whenRetrying }
+    conflictSeverityRules {
+      category
+      label
+      whenRejected
+      whenRetrying
+    }
   }
 `;
 
 export const SET_SEVERITY_RULE_MUTATION = /* GraphQL */ `
   mutation SetSeverityRule($category: String!, $whenRejected: String!, $whenRetrying: String!) {
     setConflictSeverityRule(category: $category, whenRejected: $whenRejected, whenRetrying: $whenRetrying) {
-      category label whenRejected whenRetrying
+      category
+      label
+      whenRejected
+      whenRetrying
     }
   }
 `;
 
 export const CONFLICT_EXPLANATION_QUERY = /* GraphQL */ `
   query ConflictExplanation($conflictId: String!) {
-    conflictExplanation(conflictId: $conflictId) { text unavailable }
+    conflictExplanation(conflictId: $conflictId) {
+      text
+      unavailable
+    }
   }
 `;
 
@@ -613,7 +696,12 @@ export const CONFLICT_GROUPS_QUERY = /* GraphQL */ `
 
 export const CONNECTION_INCIDENTS_QUERY = /* GraphQL */ `
   query ConnectionIncidents {
-    connectionIncidents { erpInstanceId erpInstanceLabel health waitingOrders }
+    connectionIncidents {
+      erpInstanceId
+      erpInstanceLabel
+      health
+      waitingOrders
+    }
   }
 `;
 
@@ -641,19 +729,30 @@ export const WEBHOOK_ENDPOINTS_QUERY = /* GraphQL */ `
 
 export const TEST_WEBHOOK_ENDPOINT_MUTATION = /* GraphQL */ `
   mutation TestWebhookEndpoint($tenantId: String!, $endpointId: String!) {
-    testWebhookEndpoint(tenantId: $tenantId, endpointId: $endpointId) { ok statusCode error millis }
+    testWebhookEndpoint(tenantId: $tenantId, endpointId: $endpointId) {
+      ok
+      statusCode
+      error
+      millis
+    }
   }
 `;
 
 export const PAUSE_WEBHOOK_ENDPOINT_MUTATION = /* GraphQL */ `
   mutation PauseWebhookEndpoint($tenantId: String!, $endpointId: String!) {
-    pauseWebhookEndpoint(tenantId: $tenantId, endpointId: $endpointId) { endpointId isActive }
+    pauseWebhookEndpoint(tenantId: $tenantId, endpointId: $endpointId) {
+      endpointId
+      isActive
+    }
   }
 `;
 
 export const RESUME_WEBHOOK_ENDPOINT_MUTATION = /* GraphQL */ `
   mutation ResumeWebhookEndpoint($tenantId: String!, $endpointId: String!) {
-    resumeWebhookEndpoint(tenantId: $tenantId, endpointId: $endpointId) { endpointId isActive }
+    resumeWebhookEndpoint(tenantId: $tenantId, endpointId: $endpointId) {
+      endpointId
+      isActive
+    }
   }
 `;
 
@@ -664,8 +763,18 @@ export const CANCEL_ORDER_MUTATION = /* GraphQL */ `
 `;
 
 export const CREATE_BINDING_MUTATION = /* GraphQL */ `
-  mutation CreateBinding($tenantId: String!, $erpInstanceId: String!, $erpCustomerId: String!, $name: String!) {
-    createBinding(tenantId: $tenantId, erpInstanceId: $erpInstanceId, erpCustomerId: $erpCustomerId, name: $name) {
+  mutation CreateBinding(
+    $tenantId: String!
+    $erpInstanceId: String!
+    $erpCustomerId: String!
+    $name: String!
+  ) {
+    createBinding(
+      tenantId: $tenantId
+      erpInstanceId: $erpInstanceId
+      erpCustomerId: $erpCustomerId
+      name: $name
+    ) {
       bindingId
     }
   }
@@ -673,13 +782,19 @@ export const CREATE_BINDING_MUTATION = /* GraphQL */ `
 
 export const VERIFY_BINDING_MUTATION = /* GraphQL */ `
   mutation VerifyBinding($bindingId: String!) {
-    verifyBinding(bindingId: $bindingId) { bindingId status }
+    verifyBinding(bindingId: $bindingId) {
+      bindingId
+      status
+    }
   }
 `;
 
 export const RENAME_RESELLER_MUTATION = /* GraphQL */ `
   mutation RenameReseller($tenantId: String!, $name: String!) {
-    renameReseller(tenantId: $tenantId, name: $name) { tenantId name }
+    renameReseller(tenantId: $tenantId, name: $name) {
+      tenantId
+      name
+    }
   }
 `;
 
@@ -751,7 +866,8 @@ export const ISSUE_QUOTE_MUTATION = /* GraphQL */ `
 export const SUBMIT_ORDER_MUTATION = /* GraphQL */ `
   mutation SubmitOrder($quoteId: String!, $clientReference: String!, $lines: [OrderLineRequestInput!]!) {
     submitOrder(quoteId: $quoteId, clientReference: $clientReference, lines: $lines) {
-      orderId status
+      orderId
+      status
     }
   }
 `;
@@ -787,20 +903,32 @@ export const EXTRACT_PURCHASE_ORDER_MUTATION = /* GraphQL */ `
       quoteId
       poNumber
       warnings
-      lines { productKey description quantity confidence matched }
+      lines {
+        productKey
+        description
+        quantity
+        confidence
+        matched
+      }
     }
   }
 `;
 
 export const PAUSE_ERP_INSTANCE_MUTATION = /* GraphQL */ `
   mutation PauseErpInstance($erpInstanceId: String!) {
-    pauseErpInstance(erpInstanceId: $erpInstanceId) { erpInstanceId status }
+    pauseErpInstance(erpInstanceId: $erpInstanceId) {
+      erpInstanceId
+      status
+    }
   }
 `;
 
 export const RESUME_ERP_INSTANCE_MUTATION = /* GraphQL */ `
   mutation ResumeErpInstance($erpInstanceId: String!) {
-    resumeErpInstance(erpInstanceId: $erpInstanceId) { erpInstanceId status }
+    resumeErpInstance(erpInstanceId: $erpInstanceId) {
+      erpInstanceId
+      status
+    }
   }
 `;
 
@@ -817,19 +945,38 @@ export const DISCOVER_ORDERS_MUTATION = /* GraphQL */ `
 // plain "can we reach it", not part of the mapping-onboarding flow.
 export const TEST_ERP_ENDPOINT_MUTATION = /* GraphQL */ `
   mutation TestErpEndpoint($erpInstanceId: String!, $path: String!) {
-    testErpEndpoint(erpInstanceId: $erpInstanceId, path: $path) { label text error }
+    testErpEndpoint(erpInstanceId: $erpInstanceId, path: $path) {
+      label
+      text
+      error
+    }
   }
 `;
 
 export const REMOVE_BINDING_MUTATION = /* GraphQL */ `
   mutation RemoveBinding($bindingId: String!) {
-    removeBinding(bindingId: $bindingId) { bindingId status }
+    removeBinding(bindingId: $bindingId) {
+      bindingId
+      status
+    }
   }
 `;
 
 export const CREATE_SUBSIDIARY_MUTATION = /* GraphQL */ `
-  mutation CreateSubsidiary($name: String!, $country: String!, $language: String!, $timeZone: String, $currency: String) {
-    createSubsidiary(name: $name, country: $country, language: $language, timeZone: $timeZone, currency: $currency) {
+  mutation CreateSubsidiary(
+    $name: String!
+    $country: String!
+    $language: String!
+    $timeZone: String
+    $currency: String
+  ) {
+    createSubsidiary(
+      name: $name
+      country: $country
+      language: $language
+      timeZone: $timeZone
+      currency: $currency
+    ) {
       subsidiaryId
     }
   }
@@ -850,7 +997,15 @@ export interface NotificationDelivery {
 export const NOTIFICATIONS_QUERY = /* GraphQL */ `
   query Notifications {
     notifications {
-      deliveryId tenantId endpointId orderId eventType occurredAt status attempts lastResponse
+      deliveryId
+      tenantId
+      endpointId
+      orderId
+      eventType
+      occurredAt
+      status
+      attempts
+      lastResponse
     }
   }
 `;
@@ -940,14 +1095,26 @@ export const DEAD_LETTER_AI_CLUSTERS_QUERY = /* GraphQL */ `
 export const DEAD_LETTER_HISTORY_QUERY = /* GraphQL */ `
   query DeadLetterHistory {
     deadLetterHistory {
-      recordId deadLetterId source eventType action performedBy performedAt verdictAtTime bulk
+      recordId
+      deadLetterId
+      source
+      eventType
+      action
+      performedBy
+      performedAt
+      verdictAtTime
+      bulk
     }
   }
 `;
 
 export const INTEGRATION_HEALTH_QUERY = /* GraphQL */ `
   query IntegrationHealth {
-    integrationHealth { timestamp errorCount totalCount }
+    integrationHealth {
+      timestamp
+      errorCount
+      totalCount
+    }
   }
 `;
 
@@ -962,7 +1129,8 @@ export const INTEGRATION_HEALTH_SOURCE_QUERY = /* GraphQL */ `
 export const INVESTIGATE_DEAD_LETTER_CLUSTER_QUERY = /* GraphQL */ `
   query InvestigateDeadLetterCluster($ids: [String!]!, $label: String!, $verdict: String!) {
     investigateDeadLetterCluster(ids: $ids, label: $label, verdict: $verdict) {
-      available explanation
+      available
+      explanation
     }
   }
 `;
@@ -970,7 +1138,9 @@ export const INVESTIGATE_DEAD_LETTER_CLUSTER_QUERY = /* GraphQL */ `
 export const RESEND_DEAD_LETTERS_MUTATION = /* GraphQL */ `
   mutation ResendDeadLetters($ids: [String!]!, $verdictAtTime: String, $bulk: Boolean) {
     resendDeadLetters(ids: $ids, verdictAtTime: $verdictAtTime, bulk: $bulk) {
-      deadLetterId status error
+      deadLetterId
+      status
+      error
     }
   }
 `;
@@ -978,7 +1148,9 @@ export const RESEND_DEAD_LETTERS_MUTATION = /* GraphQL */ `
 export const PURGE_DEAD_LETTERS_MUTATION = /* GraphQL */ `
   mutation PurgeDeadLetters($ids: [String!]!, $verdictAtTime: String, $bulk: Boolean) {
     purgeDeadLetters(ids: $ids, verdictAtTime: $verdictAtTime, bulk: $bulk) {
-      deadLetterId status error
+      deadLetterId
+      status
+      error
     }
   }
 `;
@@ -998,7 +1170,14 @@ export interface AdminUser {
 
 export const USERS_QUERY = /* GraphQL */ `
   query Users {
-    users { userId username email firstName lastName role }
+    users {
+      userId
+      username
+      email
+      firstName
+      lastName
+      role
+    }
   }
 `;
 
@@ -1019,7 +1198,12 @@ export const CREATE_USER_MUTATION = /* GraphQL */ `
       password: $password
       role: $role
     ) {
-      userId username email firstName lastName role
+      userId
+      username
+      email
+      firstName
+      lastName
+      role
     }
   }
 `;
@@ -1315,12 +1499,7 @@ export const RUN_TESTER_REQUEST_MUTATION = /* GraphQL */ `
     $operationId: String!
     $mode: String!
   ) {
-    runTesterRequest(
-      connectionId: $connectionId
-      orderId: $orderId
-      operationId: $operationId
-      mode: $mode
-    ) {
+    runTesterRequest(connectionId: $connectionId, orderId: $orderId, operationId: $operationId, mode: $mode) {
       mode
       httpStatus
       durationMs

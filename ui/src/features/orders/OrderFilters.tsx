@@ -34,7 +34,8 @@ export function OrderFilters({ search, onChange }: OrderFiltersProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
   const subsidiaries = useQuery(orderQueries.subsidiaries());
-  const subsidiaryName = subsidiaries.data?.find((s) => s.id === search.subsidiary)?.name ?? search.subsidiary;
+  const subsidiaryName =
+    subsidiaries.data?.find((s) => s.id === search.subsidiary)?.name ?? search.subsidiary;
 
   const apply = (patch: Partial<OrdersSearch>) => {
     onChange({ ...search, ...patch, page: undefined });
@@ -101,7 +102,13 @@ export function OrderFilters({ search, onChange }: OrderFiltersProps) {
           + Filter
         </button>
       </div>
-      <div id={menuId} hidden={!menuOpen} className={styles.filterMenu} role="group" aria-label="Add a filter">
+      <div
+        id={menuId}
+        hidden={!menuOpen}
+        className={styles.filterMenu}
+        role="group"
+        aria-label="Add a filter"
+      >
         <Field label="Received">
           <Select
             value={search.range ?? ANY}

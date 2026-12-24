@@ -61,7 +61,9 @@ export function StepChooseErp({ draft, types }: { draft?: ConnectionDraft; types
       />
       {errors.typeId && <ErrorText>{errors.typeId.message}</ErrorText>}
       {draft && draft.subsidiaries.length > 0 && (
-        <p className={styles.hint}>Choosing another ERP clears the subsidiaries and product codes you entered.</p>
+        <p className={styles.hint}>
+          Choosing another ERP clears the subsidiaries and product codes you entered.
+        </p>
       )}
       <WizardFooter step={1} draftId={draft?.id} pending={save.isPending} error={save.error?.message} />
     </form>

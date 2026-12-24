@@ -53,7 +53,9 @@ export function StepTestGoLive({ draft, type }: StepProps) {
     >
       <div>
         <h1 className={styles.stepTitle}>Try it with a test order</h1>
-        <p className={styles.stepIntro}>We walk a sample order through every step. Nothing reaches your {erp}.</p>
+        <p className={styles.stepIntro}>
+          We walk a sample order through every step. Nothing reaches your {erp}.
+        </p>
       </div>
       {dryRun.isPending && (
         <Caption as="p">

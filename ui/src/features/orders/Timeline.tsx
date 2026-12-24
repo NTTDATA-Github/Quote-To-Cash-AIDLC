@@ -88,7 +88,13 @@ function SentBody({ event }: { event: Extract<OrderEvent, { kind: "sent" }> }) {
   );
 }
 
-function ChecksBody({ event, erpName }: { event: Extract<OrderEvent, { kind: "status_checks" }>; erpName: string }) {
+function ChecksBody({
+  event,
+  erpName,
+}: {
+  event: Extract<OrderEvent, { kind: "status_checks" }>;
+  erpName: string;
+}) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
@@ -126,10 +132,17 @@ function DeliveryBadge({ d }: { d: Delivery }) {
   );
 }
 
-function UpdateBody({ event, order }: { event: Extract<OrderEvent, { kind: "update_sent" }>; order: OrderDetail }) {
+function UpdateBody({
+  event,
+  order,
+}: {
+  event: Extract<OrderEvent, { kind: "update_sent" }>;
+  order: OrderDetail;
+}) {
   const queryClient = useQueryClient();
   const retry = useMutation({
-    mutationFn: (endpointId: string) => ordersApi.retryDelivery({ orderId: order.id, eventId: event.id, endpointId }),
+    mutationFn: (endpointId: string) =>
+      ordersApi.retryDelivery({ orderId: order.id, eventId: event.id, endpointId }),
     onSuccess: (updated) => {
       queryClient.setQueryData(orderKeys.detail(order.id), updated);
       void queryClient.invalidateQueries({ queryKey: [...orderKeys.all, "list"] });
@@ -163,7 +176,8 @@ function UpdateBody({ event, order }: { event: Extract<OrderEvent, { kind: "upda
       ))}
       {retry.isSuccess && (
         <p role="status">
-          Delivered to <Code>{event.deliveries.find((d) => d.endpointId === retry.variables)?.endpoint}</Code>.
+          Delivered to <Code>{event.deliveries.find((d) => d.endpointId === retry.variables)?.endpoint}</Code>
+          .
         </p>
       )}
       {retry.isError && (
@@ -194,7 +208,11 @@ function eventContent({ event, order }: { event: OrderEvent; order: OrderDetail 
     case "checked":
       return { title: "Checked", when: formatTime(event.at), body: <p>{event.summary}</p> };
     case "sent":
-      return { title: `Sent to ${event.erpName}`, when: formatTime(event.at), body: <SentBody event={event} /> };
+      return {
+        title: `Sent to ${event.erpName}`,
+        when: formatTime(event.at),
+        body: <SentBody event={event} />,
+      };
     case "status_checks":
       return {
         title: `${plural(event.checks.length, "earlier status check")}, no change`,

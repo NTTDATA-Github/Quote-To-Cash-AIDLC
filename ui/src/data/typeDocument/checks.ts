@@ -96,12 +96,7 @@ export interface CheckContext {
   needsApproval: boolean;
 }
 
-function check(
-  id: DocumentCheck["id"],
-  label: string,
-  problems: string[],
-  skipped = false,
-): DocumentCheck {
+function check(id: DocumentCheck["id"], label: string, problems: string[], skipped = false): DocumentCheck {
   if (skipped) return { id, label, state: "fail", detail: "Not checked until the file matches the schema." };
   return problems.length === 0
     ? { id, label, state: "pass" }
@@ -123,7 +118,12 @@ export function checkDocument(doc: unknown, ctx: CheckContext): DocumentCheck[] 
       [],
       invalid,
     ),
-    check("connections", `${ctx.connectionsLabel} still valid`, connectionProblems(doc, ctx.connections), invalid),
+    check(
+      "connections",
+      `${ctx.connectionsLabel} still valid`,
+      connectionProblems(doc, ctx.connections),
+      invalid,
+    ),
     check("secrets", "No passwords or secrets in the file", secrets),
   ];
   if (ctx.needsApproval) {

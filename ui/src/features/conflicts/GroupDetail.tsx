@@ -74,7 +74,7 @@ function ResolveForm({ group, onDecided }: { group: ConflictGroup; onDecided: ()
           <Label>What do you want to do?</Label>
         </legend>
         {group.choices.map((c) => (
-          <label key={c.id} className={styles.choice}>
+          <label key={c.id} className={styles.choice} aria-label={c.label}>
             <input
               type="radio"
               name={name}
@@ -124,7 +124,15 @@ function ResolveForm({ group, onDecided }: { group: ConflictGroup; onDecided: ()
   );
 }
 
-export function GroupDetail({ group, me, onDecided }: { group: ConflictGroup; me: string; onDecided: () => void }) {
+export function GroupDetail({
+  group,
+  me,
+  onDecided,
+}: {
+  group: ConflictGroup;
+  me: string;
+  onDecided: () => void;
+}) {
   const titleId = useId();
   const updateGroup = useUpdateGroup();
   const assign = useMutation({
@@ -205,8 +213,8 @@ export function GroupDetail({ group, me, onDecided }: { group: ConflictGroup; me
           </Link>
         )}
         <Caption as="p">
-          Your decision applies to every order in this group. New orders with the same cause join it until you close
-          it.
+          Your decision applies to every order in this group. New orders with the same cause join it until you
+          close it.
         </Caption>
       </div>
       <Outcome group={group} />

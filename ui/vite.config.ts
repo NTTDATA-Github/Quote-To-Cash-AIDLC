@@ -16,6 +16,13 @@ export default defineConfig({
     css: false,
     // Pinned regardless of `.env` (which a dev session may point at `graphql` to work
     // against the real backend) — tests exercise the fixture stores, not a live API.
-    env: { VITE_DATA_SOURCE: "fixtures" },
+    // VITE_GRAPHQL_URL is pinned too: a few domains (approvals, Orders per FE-19) always
+    // call the real GraphQL client regardless of VITE_DATA_SOURCE, and their tests stub
+    // `fetch` directly — but `graphqlRequest` reads this at call time regardless, so it
+    // must be a defined string even though the stub never actually dials it. Without this,
+    // those tests silently render empty (`graphqlRequest` throws before `fetch` is called,
+    // and react-query swallows the rejection into `error` state with nothing on the
+    // console) whenever no local, gitignored `ui/.env` happens to define it.
+    env: { VITE_DATA_SOURCE: "fixtures", VITE_GRAPHQL_URL: "http://127.0.0.1:8000/graphql" },
   },
 });

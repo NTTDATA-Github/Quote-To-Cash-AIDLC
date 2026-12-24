@@ -7,7 +7,12 @@ import { buildRouter } from "@/router";
 /** A fake, unsigned id token - good enough for `decodeIdTokenClaims` to read, never sent
  * anywhere real. Lets page tests render as a signed-in user without a Keycloak server. */
 function fakeIdToken(roles: BackOfficeRole[]): string {
-  const claims = { tenant_id: "test-tenant", roles, email: "test@example.com", preferred_username: "test-user" };
+  const claims = {
+    tenant_id: "test-tenant",
+    roles,
+    email: "test@example.com",
+    preferred_username: "test-user",
+  };
   return `header.${btoa(JSON.stringify(claims))}.signature`;
 }
 
@@ -17,7 +22,12 @@ export function renderApp(url: string, roles: BackOfficeRole[] = ["ADMIN"]) {
   const idToken = fakeIdToken(roles);
   sessionStorage.setItem(
     STORAGE_KEY,
-    JSON.stringify({ idToken, accessToken: idToken, refreshToken: "test-refresh", expiresAt: Date.now() + 3_600_000 }),
+    JSON.stringify({
+      idToken,
+      accessToken: idToken,
+      refreshToken: "test-refresh",
+      expiresAt: Date.now() + 3_600_000,
+    }),
   );
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = buildRouter(queryClient, createMemoryHistory({ initialEntries: [url] }));

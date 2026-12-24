@@ -1,5 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, ButtonLink, Caption, Cluster, Code, CopyId, ErrorText, Facts, Panel, Table } from "@/components";
+import {
+  Badge,
+  Button,
+  ButtonLink,
+  Caption,
+  Cluster,
+  Code,
+  CopyId,
+  ErrorText,
+  Facts,
+  Panel,
+  Table,
+} from "@/components";
 import { conflictQueries } from "@/data/conflicts/queries";
 import { ordersApi } from "@/data/orders/api";
 import { orderKeys } from "@/data/orders/queries";

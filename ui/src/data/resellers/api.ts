@@ -34,7 +34,7 @@ import { usesGraphql } from "@/data/dataSource";
 import { subsidiariesApi } from "@/data/subsidiaries/api";
 import type { SubsidiarySummary } from "@/data/subsidiaries/types";
 import type { Id } from "@/data/types";
-import { newId } from "@/lib/ids";
+import { blankToNull, newId } from "@/lib/ids";
 import { resellerFixtures, type ResellerRecord } from "./fixtures";
 import {
   MAX_ENDPOINTS,
@@ -220,7 +220,7 @@ export const fixtureApi: ResellersApi = {
 
   setCustomerId: async ({ resellerId, subsidiaryId, erpCustomerId }) => {
     const r = record(resellerId);
-    buysFromOf(r, subsidiaryId).erpCustomerId = erpCustomerId?.trim() || null;
+    buysFromOf(r, subsidiaryId).erpCustomerId = blankToNull(erpCustomerId?.trim());
     return respond(toDetail(r));
   },
 
@@ -230,7 +230,7 @@ export const fixtureApi: ResellersApi = {
       throw new RejectedError("They already buy from this subsidiary.");
     }
     const ref = await subsidiaryRef(subsidiaryId);
-    r.buysFrom.push({ ...ref, erpCustomerId: erpCustomerId?.trim() || null });
+    r.buysFrom.push({ ...ref, erpCustomerId: blankToNull(erpCustomerId?.trim()) });
     return respond(toDetail(r));
   },
 
@@ -312,7 +312,7 @@ export const fixtureApi: ResellersApi = {
     const buysFrom = await Promise.all(
       input.buysFrom.map(async (b) => ({
         ...(await subsidiaryRef(b.subsidiaryId)),
-        erpCustomerId: b.erpCustomerId?.trim() || null,
+        erpCustomerId: blankToNull(b.erpCustomerId?.trim()),
       })),
     );
     const apiKey = input.orderApi ? `o2c_key_${randomHex(20)}` : null;
@@ -358,7 +358,13 @@ export const fixtureApi: ResellersApi = {
       quoteId: quote.id,
       poNumber: `PO-${randomHex(4).toUpperCase()}`,
       lines: [
-        { productKey: quote.product, description: quote.product, quantity: "1", confidence: 90, matched: true },
+        {
+          productKey: quote.product,
+          description: quote.product,
+          quantity: "1",
+          confidence: 90,
+          matched: true,
+        },
       ],
       warnings: [],
     });
@@ -418,7 +424,11 @@ function toUpdateTypesGql(endpoints: AdminWebhookEndpoint[]): UpdateType[] {
 
 // ADR-0008: no reseller Order API, file-upload channel or auto-create — resellers are
 // reached only through outbound webhooks. This is the decided, permanent state, not a gap.
-const DECIDED_CHANNELS: OrderChannels = { api: null, files: null, autoCreate: { on: false, afterCleanOrders: 0 } };
+const DECIDED_CHANNELS: OrderChannels = {
+  api: null,
+  files: null,
+  autoCreate: { on: false, afterCleanOrders: 0 },
+};
 
 function activeBindings(bindings: AdminBinding[], tenantId: Id): AdminBinding[] {
   return bindings.filter((b) => b.tenantId === tenantId && b.status !== "REMOVED");
@@ -613,12 +623,16 @@ export const graphqlApi: ResellersApi = {
   // No mutation tests a URL before it's saved as an endpoint — only a saved endpoint can
   // be tested (testWebhookEndpoint takes an endpointId, not a bare URL).
   testUrl: () => {
-    throw new RejectedError("Register the endpoint first — testing an address before it's saved isn't supported yet.");
+    throw new RejectedError(
+      "Register the endpoint first — testing an address before it's saved isn't supported yet.",
+    );
   },
 
   // No mutation changes an existing endpoint's URL.
   updateEndpoint: () => {
-    throw new RejectedError("Changing an endpoint's address isn't wired to the real backend yet. Remove it and add the new one.");
+    throw new RejectedError(
+      "Changing an endpoint's address isn't wired to the real backend yet. Remove it and add the new one.",
+    );
   },
 
   setEndpointPaused: async ({ resellerId, endpointId, paused }) => {
@@ -634,12 +648,16 @@ export const graphqlApi: ResellersApi = {
   addEndpoint: async ({ resellerId, url }) => {
     assertHttps(url);
     const reseller = await graphqlApi.reseller(resellerId);
-    if (reseller.endpoints.length >= MAX_ENDPOINTS) throw new RejectedError(`Up to ${MAX_ENDPOINTS} endpoints.`);
+    if (reseller.endpoints.length >= MAX_ENDPOINTS)
+      throw new RejectedError(`Up to ${MAX_ENDPOINTS} endpoints.`);
     await request(REGISTER_RESELLER_WEBHOOK_MUTATION, {
       tenantId: resellerId,
       name: new URL(url).hostname,
       url,
-      eventTypes: toBackendEventTypes(reseller.updateTypes).length > 0 ? toBackendEventTypes(reseller.updateTypes) : null,
+      eventTypes:
+        toBackendEventTypes(reseller.updateTypes).length > 0
+          ? toBackendEventTypes(reseller.updateTypes)
+          : null,
       authType: "NONE",
     });
     return graphqlApi.reseller(resellerId);
@@ -679,7 +697,10 @@ export const graphqlApi: ResellersApi = {
         name: input.name,
       });
     }
-    await request(SET_RESELLER_CONTACT_EMAIL_MUTATION, { tenantId: input.id, contactEmail: input.contactEmail });
+    await request(SET_RESELLER_CONTACT_EMAIL_MUTATION, {
+      tenantId: input.id,
+      contactEmail: input.contactEmail,
+    });
     const eventTypes = toBackendEventTypes(input.updateTypes);
     const signingSecrets = await Promise.all(
       input.endpoints.map(async (url) => {
@@ -699,10 +720,9 @@ export const graphqlApi: ResellersApi = {
   },
 
   sendQuoteEmail: async (quoteId) => {
-    const { sendQuoteEmail: ok } = await request<{ sendQuoteEmail: boolean }>(
-      SEND_QUOTE_EMAIL_MUTATION,
-      { quoteId },
-    );
+    const { sendQuoteEmail: ok } = await request<{ sendQuoteEmail: boolean }>(SEND_QUOTE_EMAIL_MUTATION, {
+      quoteId,
+    });
     return ok;
   },
 

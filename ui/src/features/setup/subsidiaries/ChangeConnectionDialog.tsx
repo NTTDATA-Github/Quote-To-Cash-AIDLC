@@ -55,7 +55,11 @@ export function ChangeConnectionDialog({
       const kind = target?.companyKind ?? "list";
       const company = toCompanyRef(values, kind);
       return isFirstRoute
-        ? subsidiariesApi.setRoute({ subsidiaryId: subsidiary.id, connectionId: values.toConnectionId, company })
+        ? subsidiariesApi.setRoute({
+            subsidiaryId: subsidiary.id,
+            connectionId: values.toConnectionId,
+            company,
+          })
         : subsidiariesApi.requestMove({
             subsidiaryId: subsidiary.id,
             toConnectionId: values.toConnectionId,
@@ -106,13 +110,28 @@ export function ChangeConnectionDialog({
             {target?.companyKind === "sap" ? (
               <div className={styles.threeColumns}>
                 <Field label="Sales organization" hint={errors.salesOrg?.message}>
-                  <TextInput mono maxLength={4} aria-invalid={Boolean(errors.salesOrg)} {...register("salesOrg")} />
+                  <TextInput
+                    mono
+                    maxLength={4}
+                    aria-invalid={Boolean(errors.salesOrg)}
+                    {...register("salesOrg")}
+                  />
                 </Field>
                 <Field label="Distribution channel" hint={errors.channel?.message}>
-                  <TextInput mono maxLength={2} aria-invalid={Boolean(errors.channel)} {...register("channel")} />
+                  <TextInput
+                    mono
+                    maxLength={2}
+                    aria-invalid={Boolean(errors.channel)}
+                    {...register("channel")}
+                  />
                 </Field>
                 <Field label="Division" hint={errors.division?.message}>
-                  <TextInput mono maxLength={2} aria-invalid={Boolean(errors.division)} {...register("division")} />
+                  <TextInput
+                    mono
+                    maxLength={2}
+                    aria-invalid={Boolean(errors.division)}
+                    {...register("division")}
+                  />
                 </Field>
               </div>
             ) : (

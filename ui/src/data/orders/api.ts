@@ -64,7 +64,9 @@ function find(id: Id): OrderDetail {
 }
 
 function summary(o: OrderDetail): OrderSummary {
-  const failed = o.events.some((e) => e.kind === "update_sent" && e.deliveries.some((d) => d.state === "failed"));
+  const failed = o.events.some(
+    (e) => e.kind === "update_sent" && e.deliveries.some((d) => d.state === "failed"),
+  );
   return {
     id: o.id,
     number: o.number,
@@ -224,7 +226,15 @@ function toDelivery(d: OperatorOrderDelivery): Delivery {
 function toEvent(e: OperatorOrderTimelineEvent): OrderEvent {
   switch (e.kind) {
     case "received":
-      return { id: e.id, kind: "received", at: e.at, from: e.from ?? "", channel: e.channel ?? "", lines: e.lines ?? 0, units: e.units ?? 0 };
+      return {
+        id: e.id,
+        kind: "received",
+        at: e.at,
+        from: e.from ?? "",
+        channel: e.channel ?? "",
+        lines: e.lines ?? 0,
+        units: e.units ?? 0,
+      };
     case "checked":
       return { id: e.id, kind: "checked", at: e.at, summary: e.summary ?? "" };
     case "sent":

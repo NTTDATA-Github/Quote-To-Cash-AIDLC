@@ -98,8 +98,6 @@ describe("ApprovalActions (BE-01)", () => {
 
     await screen.findByText(/Waiting for approval — requested by alice/);
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
-    expect(
-      screen.getByText("You requested this — someone else must approve it."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("You requested this — someone else must approve it.")).toBeInTheDocument();
   });
 });

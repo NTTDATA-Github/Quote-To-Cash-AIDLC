@@ -10,13 +10,7 @@ import type { Id } from "../types";
 import { allPass, checkDocumentText, type CheckContext } from "./checks";
 import { changedLineNumbers, diffLines, splitLines } from "./diff";
 import { typeDocumentFixtures, type TypeDocumentFixture } from "./fixtures";
-import type {
-  AppliedChange,
-  DiffLine,
-  DocumentProposal,
-  DocumentView,
-  SaveDocumentResult,
-} from "./types";
+import type { AppliedChange, DiffLine, DocumentProposal, DocumentView, SaveDocumentResult } from "./types";
 
 export type { VersionRef };
 
@@ -186,7 +180,10 @@ export const fixtureTypeDocumentApi: TypeDocumentApi = {
     setText(ref, p.after);
     const fx = fixtureFor(ref.typeId);
     fx.changes[ref.version] = [...(fx.changes[ref.version] ?? []), p.summary];
-    history.set(keyOf(ref), [...(history.get(keyOf(ref)) ?? []), { changeId, before: p.before, summary: p.summary }]);
+    history.set(keyOf(ref), [
+      ...(history.get(keyOf(ref)) ?? []),
+      { changeId, before: p.before, summary: p.summary },
+    ]);
     proposals.delete(proposalId);
     return respond({ changeId, view: view(ref) });
   },
@@ -194,7 +191,7 @@ export const fixtureTypeDocumentApi: TypeDocumentApi = {
     assertEditable(ref);
     const entries = history.get(keyOf(ref)) ?? [];
     const last = entries.at(-1);
-    if (!last || last.changeId !== changeId) {
+    if (last?.changeId !== changeId) {
       throw new RejectedError("Only the latest applied change can be undone.");
     }
     setText(ref, last.before);

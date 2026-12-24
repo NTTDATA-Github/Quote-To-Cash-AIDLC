@@ -96,7 +96,7 @@ export const fixtureConflictsApi: ConflictsApi = {
       summary,
       by: currentUser.name,
       at: new Date().toISOString(),
-      note: trimmed ? trimmed : null,
+      note: trimmed ?? null,
       waitingForApproval: choice.kind === "approval",
     };
     return respond(g);
@@ -130,7 +130,13 @@ const CHOICE_TEMPLATES: Record<
     ["Dismiss", "Leaves the order as is.", "Dismiss", "DISMISS", "resolve"],
   ],
   price_mismatch: [
-    ["Use the ERP price", "Resends, accepting the ERP's price.", "Accept ERP price for", "ACCEPT_ERP", "resolve"],
+    [
+      "Use the ERP price",
+      "Resends, accepting the ERP's price.",
+      "Accept ERP price for",
+      "ACCEPT_ERP",
+      "resolve",
+    ],
     [
       "Honour the reseller's price",
       "Overrides with the reseller's price. An Admin has to approve it.",
@@ -150,7 +156,13 @@ const CHOICE_TEMPLATES: Record<
     ["Dismiss", "Leaves the order as is.", "Dismiss", "DISMISS", "resolve"],
   ],
   other: [
-    ["Use the ERP's value", "Resends, accepting the ERP's value.", "Accept ERP value for", "ACCEPT_ERP", "resolve"],
+    [
+      "Use the ERP's value",
+      "Resends, accepting the ERP's value.",
+      "Accept ERP value for",
+      "ACCEPT_ERP",
+      "resolve",
+    ],
     [
       "Use the reseller's value",
       "Overrides with the reseller's value. An Admin has to approve it.",
@@ -243,7 +255,11 @@ function toGroup(g: GqlConflictGroup, names: NameMaps): ConflictGroup {
     aiHint: null,
     orders: g.conflicts.slice(0, SHOWN_ORDERS).map((c) => {
       const order = names.orders.get(c.orderId);
-      return { orderId: c.orderId, number: order?.number ?? c.orderId, resellerName: order?.resellerName ?? "" };
+      return {
+        orderId: c.orderId,
+        number: order?.number ?? c.orderId,
+        resellerName: order?.resellerName ?? "",
+      };
     }),
     choices: toChoices(type, g.orderCount),
     state: g.waitingForApproval ? "in_review" : "open",

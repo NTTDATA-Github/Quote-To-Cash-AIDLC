@@ -1,5 +1,10 @@
 import { z } from "zod";
-import type { ConnectionDraft, ConnectionSubsidiary, DraftPatch, Environment } from "@/data/connections/types";
+import type {
+  ConnectionDraft,
+  ConnectionSubsidiary,
+  DraftPatch,
+  Environment,
+} from "@/data/connections/types";
 import type { Id } from "@/data/types";
 import { newId, oneOf } from "@/lib/ids";
 
@@ -40,7 +45,10 @@ export const nameAddressSchema = z.object({
   address: z
     .string()
     .trim()
-    .refine(isHttpsUrl, "Enter the full address, starting with https://, for example https://my-erp.example.com"),
+    .refine(
+      isHttpsUrl,
+      "Enter the full address, starting with https://, for example https://my-erp.example.com",
+    ),
   environment: z
     .string()
     .refine((v) => oneOf(ENVIRONMENTS, v) !== undefined, "Choose a test or a live system."),
@@ -53,18 +61,17 @@ export function toNameAddressPatch(values: NameAddressValues): DraftPatch {
 
 // ---------- Step 3 ----------
 
-export const signInSchema = z
-  .object({
-    method: z.enum(SIGN_IN_METHODS),
-    loginUrl: z.string().trim(),
-    appId: required("Enter the app ID or user name.").max(120, "Keep it under 120 characters."),
-    /** Typed only to test sign-in; never saved in the draft. */
-    secret: z.string().max(512, "That is longer than any secret we accept."),
-    secretExpiresOn: z
-      .string()
-      .refine((v) => isOptionalFutureDate(v, new Date()), "Pick a date that hasn't passed yet."),
-    secretSaved: z.boolean().refine((v) => v, "Save and test sign-in before you continue."),
-  });
+export const signInSchema = z.object({
+  method: z.enum(SIGN_IN_METHODS),
+  loginUrl: z.string().trim(),
+  appId: required("Enter the app ID or user name.").max(120, "Keep it under 120 characters."),
+  /** Typed only to test sign-in; never saved in the draft. */
+  secret: z.string().max(512, "That is longer than any secret we accept."),
+  secretExpiresOn: z
+    .string()
+    .refine((v) => isOptionalFutureDate(v, new Date()), "Pick a date that hasn't passed yet."),
+  secretSaved: z.boolean().refine((v) => v, "Save and test sign-in before you continue."),
+});
 export type SignInValues = z.infer<typeof signInSchema>;
 
 /** What "Save and test sign-in" needs before it can try. */
@@ -113,7 +120,8 @@ export function toSubsidiaryRows(subsidiaries: ConnectionSubsidiary[]): Subsidia
   return subsidiaries.map((s) => {
     const row = { ...emptySubsidiaryRow(), id: s.id, name: s.name };
     const c = s.erpCompany;
-    if (c.kind === "sap_sales_area") return { ...row, salesOrg: c.salesOrg, channel: c.channel, division: c.division };
+    if (c.kind === "sap_sales_area")
+      return { ...row, salesOrg: c.salesOrg, channel: c.channel, division: c.division };
     if (c.kind === "netsuite_subsidiary") return { ...row, subsidiaryId: c.subsidiaryId };
     return { ...row, subsidiaryId: c.companyId };
   });
@@ -139,7 +147,11 @@ export function subsidiariesSchema(typeId: Id) {
         z
           .object({
             id: z.string(),
-            name: z.string().trim().min(1, "Enter the subsidiary's name").max(80, "Keep it under 80 characters"),
+            name: z
+              .string()
+              .trim()
+              .min(1, "Enter the subsidiary's name")
+              .max(80, "Keep it under 80 characters"),
             salesOrg: z.string().trim(),
             channel: z.string().trim(),
             division: z.string().trim(),

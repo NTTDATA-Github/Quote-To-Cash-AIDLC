@@ -6,7 +6,15 @@ import { Badge, Caption, Page, PageHeader, QueryState, Segmented, Table } from "
 import { conflictQueries } from "@/data/conflicts/queries";
 import type { ConflictBoard, ConflictGroup, ConnectionIncident } from "@/data/conflicts/types";
 import { oneOf } from "@/lib/ids";
-import { describeDue, everyOrder, filterGroups, pickSelected, SEVERITY, summarize, TYPE_LABEL } from "./board";
+import {
+  describeDue,
+  everyOrder,
+  filterGroups,
+  pickSelected,
+  SEVERITY,
+  summarize,
+  TYPE_LABEL,
+} from "./board";
 import styles from "./Conflicts.module.css";
 import { GroupDetail } from "./GroupDetail";
 import {
@@ -27,8 +35,8 @@ function IncidentBanner({ incident }: { incident: ConnectionIncident }) {
     <div role="alert" className={styles.incident}>
       <span className={styles.incidentTitle}>✕ {incident.connection.name} can't sign in.</span>
       <span className={styles.incidentText}>
-        {incident.waitingOrders} orders are waiting, none lost. They aren't listed here because they need one fix, not{" "}
-        {incident.waitingOrders} decisions.
+        {incident.waitingOrders} orders are waiting, none lost. They aren't listed here because they need one
+        fix, not {incident.waitingOrders} decisions.
       </span>
       <Link
         to="/setup/connections/$connectionId"
@@ -245,7 +253,10 @@ function EveryOrder({ groups, board }: { groups: ConflictGroup[]; board: Conflic
       {rows.length === 0 ? (
         <p className={styles.empty}>No conflicts match these filters.</p>
       ) : (
-        <Table label="Orders with a conflict" headers={["Order", "Reseller", "Problem", "Severity", "Due", "Owner"]}>
+        <Table
+          label="Orders with a conflict"
+          headers={["Order", "Reseller", "Problem", "Severity", "Due", "Owner"]}
+        >
           {rows.map((r) => {
             const due = describeDue(r.group.dueAt, board.asOf);
             const severity = SEVERITY[r.group.severity];

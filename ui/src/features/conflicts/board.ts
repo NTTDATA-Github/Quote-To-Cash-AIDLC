@@ -28,13 +28,19 @@ const DAY = 24 * HOUR;
 export function describeDue(dueAt: string, asOf: string): { text: string; overdue: boolean } {
   const diff = new Date(dueAt).getTime() - new Date(asOf).getTime();
   const abs = Math.abs(diff);
-  const span = abs >= DAY ? `${String(Math.floor(abs / DAY))}d` : `${String(Math.max(1, Math.floor(abs / HOUR)))}h`;
+  const span =
+    abs >= DAY ? `${String(Math.floor(abs / DAY))}d` : `${String(Math.max(1, Math.floor(abs / HOUR)))}h`;
   return diff < 0 ? { text: `Overdue ${span}`, overdue: true } : { text: `Due in ${span}`, overdue: false };
 }
 
 function matchesText(g: ConflictGroup, q: string): boolean {
   const needle = q.toLowerCase();
-  return [g.title, g.subsidiary.name, g.quote?.id ?? "", ...g.orders.flatMap((o) => [o.number, o.resellerName])]
+  return [
+    g.title,
+    g.subsidiary.name,
+    g.quote?.id ?? "",
+    ...g.orders.flatMap((o) => [o.number, o.resellerName]),
+  ]
     .join(" ")
     .toLowerCase()
     .includes(needle);

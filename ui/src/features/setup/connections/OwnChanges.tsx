@@ -16,7 +16,12 @@ import {
   TextInput,
 } from "@/components";
 import { connectionsApi } from "@/data/connections/api";
-import type { ChatTurn, ConnectionChangeProposal, ConnectionDetail, OwnChange } from "@/data/connections/types";
+import type {
+  ChatTurn,
+  ConnectionChangeProposal,
+  ConnectionDetail,
+  OwnChange,
+} from "@/data/connections/types";
 import { describeRule } from "@/data/mapping/api";
 import styles from "./Connections.module.css";
 import { changeDescriptionSchema, type ChangeDescriptionValues } from "./schemas";
@@ -119,16 +124,22 @@ function FixWithAssistant({ connection }: { connection: ConnectionDetail }) {
   const [history, setHistory] = useState<ChatTurn[]>([]);
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const propose = useMutation({
-    mutationFn: (request: string) => connectionsApi.proposeConnectionChange({ connectionId: connection.id, request, history }),
+    mutationFn: (request: string) =>
+      connectionsApi.proposeConnectionChange({ connectionId: connection.id, request, history }),
     onSuccess: (reply, request) => {
       const clarification = reply.clarification;
       if (clarification) {
-        setHistory((prev) => [...prev, { role: "user", text: request }, { role: "assistant", text: clarification }]);
+        setHistory((prev) => [
+          ...prev,
+          { role: "user", text: request },
+          { role: "assistant", text: clarification },
+        ]);
       }
     },
   });
   const add = useMutation({
-    mutationFn: (change: ConnectionChangeProposal) => connectionsApi.addProposedChange({ connectionId: connection.id, change }),
+    mutationFn: (change: ConnectionChangeProposal) =>
+      connectionsApi.addProposedChange({ connectionId: connection.id, change }),
     onSuccess: () => {
       setSavedNote("Saved as a draft for this connection. It waits for approval before orders use it.");
       setHistory([]);
@@ -162,8 +173,8 @@ function FixWithAssistant({ connection }: { connection: ConnectionDetail }) {
           <p>
             Change <Code>{proposal.target}</Code> for <strong>{proposal.connectionName} only</strong>: from{" "}
             <Code>{describeRule(proposal.oldTransform, proposal.oldRule)}</Code> to{" "}
-            <Code>{describeRule(proposal.newTransform, proposal.newRule)}</Code>. Other {proposal.typeShortName}{" "}
-            connections are not affected.
+            <Code>{describeRule(proposal.newTransform, proposal.newRule)}</Code>. Other{" "}
+            {proposal.typeShortName} connections are not affected.
           </p>
           <Caption as="p">
             {proposal.why} (confidence {proposal.confidence}%)
@@ -215,7 +226,9 @@ function FixWithAssistant({ connection }: { connection: ConnectionDetail }) {
         </section>
       )}
       {savedNote && <p role="status">{savedNote}</p>}
-      <Caption as="p">The assistant proposes; you decide. Changes wait for approval before orders use them.</Caption>
+      <Caption as="p">
+        The assistant proposes; you decide. Changes wait for approval before orders use them.
+      </Caption>
     </div>
   );
 }

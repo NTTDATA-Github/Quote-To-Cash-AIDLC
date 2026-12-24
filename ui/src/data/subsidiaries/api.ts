@@ -402,8 +402,7 @@ function toSummaryGql(s: SubsidiaryFull, connectionsById: Map<Id, ConnectionOpti
     name: s.name,
     connectionId: conn?.id ?? null,
     connectionName: conn?.name ?? null,
-    company:
-      conn && s.erpRoute ? toCompanyRef(conn.companyKind, s.erpRoute.erpCompanyId) : null,
+    company: conn && s.erpRoute ? toCompanyRef(conn.companyKind, s.erpRoute.erpCompanyId) : null,
     status: s.status,
     problems: s.problems.map(toProblem),
   };

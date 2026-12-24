@@ -116,12 +116,7 @@ export function AddSubsidiaryForm({
             </Select>
           </Field>
           <Field label="Currency" hint={errors.currency?.message}>
-            <TextInput
-              mono
-              maxLength={3}
-              aria-invalid={Boolean(errors.currency)}
-              {...register("currency")}
-            />
+            <TextInput mono maxLength={3} aria-invalid={Boolean(errors.currency)} {...register("currency")} />
           </Field>
         </div>
       </fieldset>
@@ -195,9 +190,7 @@ export function AddSubsidiaryForm({
       {conn?.companyKind === "list" && conn.companies.length === 0 && (
         <fieldset className={styles.fieldset}>
           <legend className={styles.legend}>ERP company</legend>
-          <Caption as="p">
-            {conn.erpShortName} has no company list we can read here, so type it.
-          </Caption>
+          <Caption as="p">{conn.erpShortName} has no company list we can read here, so type it.</Caption>
           <Field label={conn.companyLabel} hint={errors.companyId?.message}>
             <TextInput mono aria-invalid={Boolean(errors.companyId)} {...register("companyId")} />
           </Field>

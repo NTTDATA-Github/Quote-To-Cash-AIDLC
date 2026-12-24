@@ -49,14 +49,11 @@ describe("Orders", () => {
     expect(screen.getByText("NetSuite 1234567")).toBeInTheDocument();
 
     const lines = screen.getByRole("table", { name: "Lines" });
-    expect(within(lines).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
-      "Product",
-      "Reseller code",
-      "NetSuite item",
-      "Ordered",
-      "Shipped",
-      "Invoiced",
-    ]);
+    expect(
+      within(lines)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["Product", "Reseller code", "NetSuite item", "Ordered", "Shipped", "Invoiced"]);
     expect(within(lines).getByText("NS-DOCK-U4")).toBeInTheDocument();
   });
 
@@ -138,7 +135,9 @@ describe("Orders", () => {
     expect(within(timeline).getByText("Received from Summit Retail Partners")).toBeInTheDocument();
     expect(within(timeline).getByText("Through their order API. 2 lines, 50 units.")).toBeInTheDocument();
     expect(within(timeline).getByText(/Setup used: NetSuite v3/)).toBeInTheDocument();
-    expect(within(timeline).getByText('NetSuite said "Pending Fulfillment", which translates to Confirmed.')).toBeInTheDocument();
+    expect(
+      within(timeline).getByText('NetSuite said "Pending Fulfillment", which translates to Confirmed.'),
+    ).toBeInTheDocument();
 
     const show = within(timeline).getByRole("button", { name: "Show them" });
     expect(show).toHaveAttribute("aria-expanded", "false");
@@ -198,6 +197,8 @@ describe("Orders", () => {
     expect(created).toHaveLength(1);
     const csv = await readBlob(created[0]!);
     expect(csv).toContain("PO number,Our order,Reseller,Line,Product,Reseller code,Quantity");
-    expect(csv).toContain("CDW-PO-10422,ord_b6cea829ac44,Summit Retail Partners,1,Northwind 14in laptop,7723410,25");
+    expect(csv).toContain(
+      "CDW-PO-10422,ord_b6cea829ac44,Summit Retail Partners,1,Northwind 14in laptop,7723410,25",
+    );
   });
 });

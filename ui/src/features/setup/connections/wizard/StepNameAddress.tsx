@@ -41,7 +41,12 @@ export function StepNameAddress({ draft, type }: StepProps) {
         label="Connection name"
         hint={errors.name?.message ?? "Only your team sees this. You can change it later."}
       >
-        <TextInput className={styles.big} maxLength={80} aria-invalid={Boolean(errors.name)} {...register("name")} />
+        <TextInput
+          className={styles.big}
+          maxLength={80}
+          aria-invalid={Boolean(errors.name)}
+          {...register("name")}
+        />
       </Field>
       <Field
         label={`Web address of your ${type.shortName} system`}

@@ -7,7 +7,13 @@ import { secretSchema, type SecretValues } from "./schemas";
 import { useUpdateConnection } from "./useUpdateConnection";
 
 /** Replaces a connection's secret. The secret is sent once and never shown again. */
-export function UpdateSignInDialog({ connection, onClose }: { connection: ConnectionDetail; onClose: () => void }) {
+export function UpdateSignInDialog({
+  connection,
+  onClose,
+}: {
+  connection: ConnectionDetail;
+  onClose: () => void;
+}) {
   // gcTime 0: the mutation's variables (the secret) don't linger in the cache.
   const save = useUpdateConnection(connectionsApi.updateSignIn, { gcTime: 0 });
   const {
