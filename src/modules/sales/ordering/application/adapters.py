@@ -89,6 +89,14 @@ class OrderReaderAdapter:
             # The customer the order is placed as (FR-A1) — the ERP's own customer id,
             # from the binding. No name-based auto-create downstream.
             "erp_customer_id": erp_customer_id,
+            # Only set once a real submit has returned one (OrderSentToErp); needed to
+            # preview/run a read or cancel against an already-sent order (BE-18) — submit
+            # itself doesn't need it, it's what submit produces.
+            "erp_order_id": view.erp_order_id,
+            # Same ERP-side customer id as `erp_customer_id`, under the name NetSuite's and
+            # Odoo's own `fetch_partner_orders` step expect ("which partner's orders" =
+            # this order's own customer) — not a second, independent lookup.
+            "partner_id": erp_customer_id,
             "ship_to": view.parties.ship_to,
             "lines": [
                 {

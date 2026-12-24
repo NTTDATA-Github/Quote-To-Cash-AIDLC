@@ -16,17 +16,31 @@ interface ResponsePanelProps {
   emptyText: string;
 }
 
-/** "Not run yet", "Saved answer from 10:52 · 200 OK", "200 OK · 412 ms" or "Blocked on live systems". */
+/** "200" for a real success; any other status (e.g. NetSuite's "not found" 404 for
+ * `find_existing` — a normal, expected answer, not an error) is shown bare, never with a
+ * misleading "OK" tacked on regardless of what the status actually was. */
+function statusText(httpStatus: number | null): string {
+  if (httpStatus === null) return "";
+  return httpStatus >= 200 && httpStatus < 300 ? `${httpStatus} OK` : `${httpStatus}`;
+}
+
+/** "Not run yet", "Saved answer from 10:52 · 200 OK", "200 OK · 412 ms", "404 · 110 ms",
+ * "Preview only — nothing was sent", "Failed: …" or "Blocked on live systems". */
 export function resultBadge(result: RunResult | undefined, blocked: boolean) {
   if (blocked) return { tone: "danger", text: "Blocked on live systems" } as const;
   if (!result) return { tone: "neutral", text: "Not run yet" } as const;
-  if (result.mode === "preview" && result.savedAt) {
-    return {
-      tone: "success",
-      text: `Saved answer from ${clock.format(new Date(result.savedAt))} · ${result.httpStatus} OK`,
-    } as const;
+  if (result.error) return { tone: "danger", text: `Failed: ${result.error}` } as const;
+  if (result.mode === "preview") {
+    if (result.savedAt && result.httpStatus !== null) {
+      return {
+        tone: "success",
+        text: `Saved answer from ${clock.format(new Date(result.savedAt))} · ${statusText(result.httpStatus)}`,
+      } as const;
+    }
+    return { tone: "neutral", text: "Preview only — nothing was sent" } as const;
   }
-  return { tone: "success", text: `${result.httpStatus} OK · ${result.durationMs ?? 0} ms` } as const;
+  const status = result.httpStatus !== null ? `${statusText(result.httpStatus)} · ` : "";
+  return { tone: "success", text: `${status}${result.durationMs ?? 0} ms` } as const;
 }
 
 /** What the ERP answered and what the portal made of it. */
@@ -85,7 +99,7 @@ export function ResponsePanel({ refWithMode, result, blocked, runError, emptyTex
           <p className={styles.empty}>{emptyText}</p>
         )}
       </section>
-      {shown && (
+      {shown && !shown.error && (
         <section className={styles.understood} aria-labelledby={understoodId}>
           <h2 id={understoodId}>What the portal understood</h2>
           <dl className={styles.understoodList}>

@@ -265,6 +265,108 @@ class ErpInstanceType:
     owning_subsidiary_id: str | None
 
 
+# ---------- BE-18: Connect wizard dry run ----------
+
+
+@strawberry.type
+class DryRunCheckType:
+    label: str
+    outcome: str  # passed | warning | failed
+
+
+@strawberry.type
+class DryRunReceiveType:
+    label: str
+    value: str
+
+
+@strawberry.type
+class DryRunResultType:
+    checks: list[DryRunCheckType]
+    receives: list[DryRunReceiveType]
+    request: str
+
+
+# ---------- BE-18: Request Tester ----------
+
+
+@strawberry.type
+class TesterConnectionType:
+    id: str
+    label: str
+    environment: str  # production | test (sandbox, in the UI's own vocabulary)
+
+
+@strawberry.type
+class SampleOrderType:
+    id: str
+    label: str
+
+
+@strawberry.type
+class TesterOperationType:
+    id: str
+    method: str  # GET | POST — "" (JSON_RPC) shown as POST, the wire method every call uses
+    name: str
+    when: str
+    writes: bool
+
+
+@strawberry.type
+class TesterSetupType:
+    type_id: str
+    connections: list[TesterConnectionType]
+    orders: list[SampleOrderType]
+    operations: list[TesterOperationType]
+
+
+@strawberry.type
+class UrlSegmentType:
+    text: str
+    origin: str  # connection | setup | order | secret
+    from_: str = strawberry.field(name="from")
+
+
+@strawberry.type
+class RequestPartType:
+    name: str
+    value: str | None
+    comes_from: str
+
+
+@strawberry.type
+class PreparedRequestType:
+    operation: TesterOperationType
+    url: list[UrlSegmentType]
+    sign_in: str
+    parts_title: str
+    parts: list[RequestPartType]
+    headers: list[RequestPartType]
+    body: str | None
+
+
+@strawberry.type
+class ResponseValueType:
+    key: str
+    value: str
+    used_for: str | None
+
+
+@strawberry.type
+class RunResultType:
+    mode: str  # preview | live
+    http_status: int | None
+    duration_ms: int | None
+    saved_at: str | None
+    values: list[ResponseValueType]
+    understood: list[DryRunReceiveType]  # same {label, value} shape; reused, not duplicated
+    raw: str
+    # None on success. Set instead of raising a GraphQL error so a failed send (timeout,
+    # 4xx/5xx, Odoo access-denied) still returns a result the UI can show as failed, rather
+    # than looking like any other successful run.
+    error: str | None = None
+
+
 @strawberry.type
 class ConflictFieldType:
     """One field the platform and the ERP disagree on (ADR-0027) — the data behind the Conflict

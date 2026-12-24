@@ -21,6 +21,8 @@ from src.modules.integration.erp.application.ports import (
 
 from ..domain.errors import ProfileHttpError
 from ..domain.mapping import MISSING, HoldForReview, MappingError, Scope
+from ..domain.models import WRITE_OPERATIONS
+from . import preview
 from .executor import run_operation, run_steps
 from .order_lines import normalize_order_lines
 from .reads import _records, run_list_operation
@@ -103,33 +105,56 @@ class ConfigEngineAdapter:
         }
         return Scope([root, base])
 
+    def _effective_timeout(self, target: ErpTarget) -> float:
+        """BE-18: a connection's own `timeout_seconds` (`ErpInstance.timeout_seconds`,
+        threaded through `ErpTarget` since BE-17's resolver) overrides this adapter's
+        configured default — `None` means "no override", not "no timeout"."""
+        return target.timeout_seconds if target.timeout_seconds is not None else self._timeout
+
     def _run(
-        self, profile: Profile, operation, scope: Scope, target: ErpTarget
+        self,
+        profile: Profile,
+        operation,
+        scope: Scope,
+        target: ErpTarget,
+        *,
+        sender: HttpSender | None = None,
+        jsonrpc: JsonRpcSender | None = None,
     ) -> tuple[Any, dict[str, Any]]:
         return run_operation(
             profile,
             operation,
             scope,
-            sender=self._sender,
-            jsonrpc=self._jsonrpc,
+            sender=sender or self._sender,
+            jsonrpc=jsonrpc or self._jsonrpc,
             target=target,
-            timeout=self._timeout,
+            timeout=self._effective_timeout(target),
         )
 
     def _resolve_lines(
-        self, profile: Profile, scope: Scope, target: ErpTarget, lines: list[dict[str, Any]]
+        self,
+        profile: Profile,
+        scope: Scope,
+        target: ErpTarget,
+        lines: list[dict[str, Any]],
+        *,
+        sender: HttpSender | None = None,
+        jsonrpc: JsonRpcSender | None = None,
     ) -> None:
         """Fills each line's `Resolution` values (an item id, a unit, a tax code) by
         querying the live ERP, one query per candidate value — matching what every
         hand-written adapter did (`_resolve_item`/`_resolve_product` etc. called per line,
-        never a single bulk "fetch everything" lookup)."""
+        never a single bulk "fetch everything" lookup). `sender`/`jsonrpc` override this
+        adapter's own (BE-18's Request Tester "live" run, which records the exchange)."""
         for line in lines:
             for resolution in profile.line_resolutions:
                 raw = line.get(resolution.values_from, MISSING)
                 if raw is MISSING or raw is None or raw == "":
                     continue
                 candidates = raw if isinstance(raw, list) else [raw]
-                resolved = self._run_resolution(profile, scope, target, resolution, candidates)
+                resolved = self._run_resolution(
+                    profile, scope, target, resolution, candidates, sender=sender, jsonrpc=jsonrpc
+                )
                 if resolved is MISSING:
                     if resolution.on_missing == "fail":
                         message = resolution.missing_message or (
@@ -146,6 +171,9 @@ class ConfigEngineAdapter:
         target: ErpTarget,
         resolution: Resolution,
         candidates: list[Any],
+        *,
+        sender: HttpSender | None = None,
+        jsonrpc: JsonRpcSender | None = None,
     ) -> Any:
         found = []
         for candidate in candidates:
@@ -155,10 +183,10 @@ class ConfigEngineAdapter:
                 profile,
                 resolution.operation,
                 scope.with_value("value", candidate),
-                sender=self._sender,
-                jsonrpc=self._jsonrpc,
+                sender=sender or self._sender,
+                jsonrpc=jsonrpc or self._jsonrpc,
                 target=target,
-                timeout=self._timeout,
+                timeout=self._effective_timeout(target),
             )
             value = step_result.get("result") if isinstance(step_result, dict) else None
             if value in (None, "", MISSING):
@@ -169,7 +197,17 @@ class ConfigEngineAdapter:
         return found if found else MISSING
 
     # --- ErpAdapter port ---
-    def submit(self, target: ErpTarget, order_payload: dict[str, Any]) -> SubmissionResult:
+    def submit(
+        self,
+        target: ErpTarget,
+        order_payload: dict[str, Any],
+        *,
+        sender: HttpSender | None = None,
+        jsonrpc: JsonRpcSender | None = None,
+    ) -> SubmissionResult:
+        """`sender`/`jsonrpc` override this adapter's own ports for one call — BE-18's
+        Request Tester "live" run, so a real submit can be recorded without touching the
+        shared, concurrently-used instance ports every ordinary delivery call relies on."""
         try:
             # Resolved per connection (BE-17): a live Field Mapping document for this
             # erp_type, with this connection's own live override applied, patches the
@@ -193,13 +231,19 @@ class ConfigEngineAdapter:
             # since been renamed — matching every hand-written adapter's own check-then-
             # resolve-then-create order.
             if "find_existing" in profile.operations:
-                existing, _saved = self._run(profile, "find_existing", scope, target)
+                existing, _saved = self._run(
+                    profile, "find_existing", scope, target, sender=sender, jsonrpc=jsonrpc
+                )
                 existing_id = existing.get("erp_order_id") if isinstance(existing, dict) else None
                 if existing_id:
                     return SubmissionResult(success=True, erp_order_id=str(existing_id))
-            _check_required(profile, root)
-            self._resolve_lines(profile, scope, target, root["lines"])
-            result, saved = self._run(profile, "submit", scope, target)
+            preview.check_required_fields(profile, root)
+            self._resolve_lines(
+                profile, scope, target, root["lines"], sender=sender, jsonrpc=jsonrpc
+            )
+            result, saved = self._run(
+                profile, "submit", scope, target, sender=sender, jsonrpc=jsonrpc
+            )
         except (MappingError, ProfileHttpError, HoldForReview) as exc:
             return SubmissionResult(
                 success=False,
@@ -287,15 +331,30 @@ class ConfigEngineAdapter:
         fields = {k: ("" if v in (None, False) else str(v)) for k, v in result.items()}
         return fields, True
 
-    def cancel(self, target: ErpTarget, erp_order_id: str) -> SubmissionResult:
+    def cancel(
+        self,
+        target: ErpTarget,
+        erp_order_id: str,
+        *,
+        sender: HttpSender | None = None,
+        jsonrpc: JsonRpcSender | None = None,
+    ) -> SubmissionResult:
         profile = self._profile()
         if profile is None:
             return SubmissionResult(
                 success=False, error=f"no ERP profile for '{self._erp_type}'", terminal=True
             )
+        if not erp_order_id:
+            # A blank id would still render into some step's URL/body (an empty string is
+            # a present value, not a missing one — `MappingError` wouldn't catch it) and
+            # could be sent as-is (e.g. NetSuite's single `DELETE .../salesOrder/`) —
+            # refuse before the network call, not after.
+            return SubmissionResult(
+                success=False, error="cancel: no erp_order_id to cancel", terminal=True
+            )
         scope = self._scope(profile, target, {"erp_order_id": erp_order_id})
         try:
-            self._run(profile, "cancel", scope, target)
+            self._run(profile, "cancel", scope, target, sender=sender, jsonrpc=jsonrpc)
         except (MappingError, ProfileHttpError) as exc:
             return SubmissionResult(success=False, error=str(exc), terminal=_terminal(exc))
         return SubmissionResult(success=True, erp_order_id=erp_order_id)
@@ -374,7 +433,7 @@ class ConfigEngineAdapter:
                 sender=self._sender,
                 jsonrpc=self._jsonrpc,
                 target=target,
-                timeout=self._timeout,
+                timeout=self._effective_timeout(target),
             )
         except (MappingError, ProfileHttpError):
             return []
@@ -423,7 +482,7 @@ class ConfigEngineAdapter:
                 sender=self._sender,
                 jsonrpc=self._jsonrpc,
                 target=target,
-                timeout=self._timeout,
+                timeout=self._effective_timeout(target),
             )
         except (MappingError, ProfileHttpError):
             return []
@@ -442,18 +501,110 @@ class ConfigEngineAdapter:
             documents.append(cls(**kwargs))
         return documents
 
+    # --- BE-18: dry run (Connect wizard) and Request Tester, never a hand-written-adapter
+    # concern — both stay on `ConfigEngineAdapter`, which already owns the profile/sender/
+    # jsonrpc/timeout this needs, instead of leaking them out to the GraphQL layer.
+    def dry_run_submit(
+        self, order_payload: dict[str, Any], settings: dict[str, Any], *, base_url: str
+    ) -> preview.DryRunPreview:
+        """No connection exists yet (the Connect wizard's own draft) — `settings` is
+        whatever this erp_type's `instance_settings` the draft has filled in so far, never
+        a secret. See `preview.dry_run_submit` for why this never touches the network."""
+        profile = self._profile()
+        if profile is None:
+            return preview.DryRunPreview(
+                checks=[preview.DryRunCheck(f"no ERP profile for '{self._erp_type}'", "failed")],
+                fields=[],
+                step=None,
+            )
+        merged_settings = {key: spec.default for key, spec in profile.instance_settings.items()}
+        merged_settings.update(settings)
+        today = datetime.now(UTC).date().isoformat()
+        root = dict(order_payload)
+        root["lines"] = normalize_order_lines(order_payload)
+        scope = Scope([root, {"settings": merged_settings, "today": today}])
+        return preview.dry_run_submit(profile, root, scope, base_url=base_url)
 
-def _check_required(profile: Profile, order_payload: dict[str, Any]) -> None:
-    for req in profile.require_before_submit:
-        raw = order_payload.get(req.name)
-        if raw in (None, ""):
-            raise MappingError(req.missing_message)
-        if req.format == "integer":
-            try:
-                int(str(raw))
-            except ValueError as exc:
-                message = req.invalid_message or f"{req.name} {{value}} is invalid"
-                raise MappingError(message.replace("{value}", repr(raw))) from exc
+    def preview_request(
+        self, target: ErpTarget, operation: str, order_payload: dict[str, Any]
+    ) -> preview.StepPreview | None:
+        """The Request Tester's "preview" mode, and the request shown before a "live" run
+        too (BE-18 AC2) — any operation, any real connection, never sent."""
+        profile = self._profile(target.erp_instance_id)
+        if profile is None:
+            return None
+        root = dict(order_payload)
+        root["lines"] = normalize_order_lines(order_payload)
+        scope = self._scope(profile, target, root)
+        resolution_names = frozenset(r.name for r in profile.line_resolutions)
+        return preview.preview_operation(
+            profile, operation, scope, base_url=target.base_url, resolution_names=resolution_names
+        )
+
+    def list_operations(self) -> list[tuple[str, str, bool]]:
+        """BE-18: every operation this erp_type's profile implements, as (name, wire
+        method, writes) — the Request Tester's operation picker (`testerSetup`). Reads the
+        profile shape only (no connection/scope needed), same `pick_main_step` convention
+        (`preview.py`) used to pick which step to show, so the GraphQL layer never reaches
+        into `preview`/`Profile` directly.
+
+        `writes` comes from `WRITE_OPERATIONS`, not the step's HTTP method/JSON-RPC
+        action — a read can be a real POST (NetSuite's SuiteQL search, Odoo's
+        `search_read`), so a method-based guess would wrongly mark it a write."""
+        profile = self._profile()
+        if profile is None:
+            return []
+        result: list[tuple[str, str, bool]] = []
+        for operation in profile.operations:
+            step = preview.pick_main_step(profile, operation)
+            if step is None:
+                continue
+            method = "POST" if profile.api_style == "JSON_RPC" else step.method
+            result.append((operation, method, operation in WRITE_OPERATIONS))
+        return result
+
+    def run_request_live(
+        self,
+        target: ErpTarget,
+        operation: str,
+        order_payload: dict[str, Any],
+        *,
+        sender: HttpSender,
+        jsonrpc: JsonRpcSender,
+    ) -> dict[str, Any]:
+        """The Request Tester's "live" run (BE-18 AC2): actually sends `operation` for
+        real, via the given (recording) ports — never this adapter's own shared `_sender`/
+        `_jsonrpc`, so a tester run can be observed without a race against a concurrent,
+        real delivery call using the same instance. `submit`/`cancel` reuse the adapter's
+        own method (idempotency/resolution/required-field checks still run); every other
+        operation is a plain read."""
+        profile = self._profile(target.erp_instance_id)
+        if profile is None:
+            raise ProfileHttpError(f"no ERP profile for '{self._erp_type}'", terminal=True)
+        if operation == "submit":
+            result = self.submit(target, order_payload, sender=sender, jsonrpc=jsonrpc)
+            if not result.success:
+                raise ProfileHttpError(result.error or "submit failed", terminal=result.terminal)
+            return {"erp_order_id": result.erp_order_id}
+        if operation == "cancel":
+            erp_order_id = str(order_payload.get("erp_order_id") or "")
+            result = self.cancel(target, erp_order_id, sender=sender, jsonrpc=jsonrpc)
+            if not result.success:
+                raise ProfileHttpError(result.error or "cancel failed", terminal=result.terminal)
+            return {"erp_order_id": result.erp_order_id}
+        root = dict(order_payload)
+        root["lines"] = normalize_order_lines(order_payload)
+        scope = self._scope(profile, target, root)
+        value, _saved = run_operation(
+            profile,
+            operation,
+            scope,
+            sender=sender,
+            jsonrpc=jsonrpc,
+            target=target,
+            timeout=self._effective_timeout(target),
+        )
+        return value if isinstance(value, dict) else {"result": value}
 
 
 def _num(value: Any, quantity_text: str) -> str:

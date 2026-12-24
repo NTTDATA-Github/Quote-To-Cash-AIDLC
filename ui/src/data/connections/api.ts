@@ -14,6 +14,8 @@ import { graphqlRequest } from "@/api/client";
 import {
   APPLY_CONNECTION_FIELD_OVERRIDE_MUTATION,
   type ConnectionOverrideReply,
+  DRY_RUN_CONNECTION_DRAFT_MUTATION,
+  type DryRunResultReply,
   PROPOSE_CONNECTION_FIELD_OVERRIDE_MUTATION,
 } from "@/api/queries/admin";
 import { getIdToken } from "@/auth/AuthContext";
@@ -23,7 +25,6 @@ import { newId } from "@/lib/ids";
 import {
   connectionFixtures,
   currentOperatorName,
-  dryRunOrderFixture,
   knownSalesOrgFixtures,
   portalProductFixtures,
   productMatchFixtures,
@@ -289,36 +290,32 @@ function matchRows(draft: ConnectionDraft, text: string): Omit<ProductMatchResul
   return { matched, skippedRows };
 }
 
-function dryRunOf(draft: ConnectionDraft): DryRunResult {
-  const type = findType(draft.typeId);
-  const codeOf = (code: string) => draft.products.find((p) => p.code === code)?.erpCode ?? null;
-  const lines = dryRunOrderFixture.lines;
-  const linesReady = lines.every((l) => codeOf(l.code) !== null);
-  const pieces = lines.reduce((sum, l) => sum + l.quantity, 0);
-  const unmatched = draft.products.filter((p) => p.erpCode === null).length;
-  const first = draft.subsidiaries[0];
+/**
+ * BE-18: the engine's own dry run (never `poc/`'s) — checks this erp_type's real mapping
+ * against a fixed sample order, no network (no connection exists yet for a draft). The
+ * draft-only concerns the backend never sees (subsidiaries/product matching are wizard
+ * state, never sent before go-live) are shown alongside those, not instead of them, so
+ * the same gate `goLive` checks below always agrees with what this screen shows.
+ */
+async function realDryRun(draft: ConnectionDraft): Promise<DryRunResult> {
+  const data = await gqlRequest<{ dryRunConnectionDraft: DryRunResultReply }>(
+    DRY_RUN_CONNECTION_DRAFT_MUTATION,
+    { erpType: draft.typeId, address: draft.address },
+  );
+  const backend = data.dryRunConnectionDraft;
 
-  const checks: DryRunCheck[] = [
-    draft.signIn.secret
-      ? { label: "We can sign in", outcome: "passed" }
-      : { label: "We can't sign in yet. Save and test sign-in first.", outcome: "failed", fixStep: 3 },
-    { label: "We check the order isn't already in their system", outcome: "passed" },
-  ];
-  if (!first) {
+  const checks: DryRunCheck[] = [];
+  if (!draft.signIn.secret) {
+    checks.push({
+      label: "We can't sign in yet. Save and test sign-in first.",
+      outcome: "failed",
+      fixStep: 3,
+    });
+  }
+  if (draft.subsidiaries.length === 0) {
     checks.push({ label: "No subsidiary uses this connection yet.", outcome: "failed", fixStep: 4 });
   }
-  checks.push(
-    linesReady
-      ? {
-          label: `The order is ready to send: ${lines.length} products, ${pieces} pieces`,
-          outcome: "passed",
-        }
-      : {
-          label: "The test order has products without a code, so it would be held.",
-          outcome: "failed",
-          fixStep: 6,
-        },
-  );
+  const unmatched = draft.products.filter((p) => p.erpCode === null).length;
   if (unmatched > 0) {
     checks.push({
       label:
@@ -329,51 +326,10 @@ function dryRunOf(draft: ConnectionDraft): DryRunResult {
       fixStep: 6,
     });
   }
-
-  const lineText = lines
-    .map((l) => {
-      const code = codeOf(l.code);
-      return code ? `${code} × ${l.quantity}` : `${l.code} × ${l.quantity} (not matched)`;
-    })
-    .join(", ");
-  const company = first?.erpCompany;
-  const receives: DryRunResult["receives"] = [
-    { label: "Reseller's customer number", value: dryRunOrderFixture.customerNumber },
-    { label: "Reseller's PO number", value: dryRunOrderFixture.poNumber },
-  ];
-  if (company?.kind === "sap_sales_area") {
-    receives.push({ label: "Sales organization", value: company.salesOrg, fromStep: 4 });
-  } else if (company?.kind === "netsuite_subsidiary") {
-    receives.push({ label: "Subsidiary ID", value: company.subsidiaryId, fromStep: 4 });
+  for (const c of backend.checks) {
+    checks.push({ label: c.label, outcome: c.outcome as DryRunCheck["outcome"] });
   }
-  receives.push({ label: "Lines", value: lineText });
-
-  const items = lines.map((l) => ({ code: codeOf(l.code) ?? l.code, quantity: l.quantity }));
-  const body =
-    type.id === "sap-s4"
-      ? {
-          SalesOrderType: "OR",
-          SalesOrganization: company?.kind === "sap_sales_area" ? company.salesOrg : null,
-          DistributionChannel: company?.kind === "sap_sales_area" ? company.channel : null,
-          OrganizationDivision: company?.kind === "sap_sales_area" ? company.division : null,
-          SoldToParty: dryRunOrderFixture.customerNumber,
-          PurchaseOrderByCustomer: dryRunOrderFixture.poNumber,
-          to_Item: items.map((i) => ({ Material: i.code, RequestedQuantity: String(i.quantity) })),
-        }
-      : {
-          subsidiary: { id: company?.kind === "netsuite_subsidiary" ? company.subsidiaryId : null },
-          entity: { id: dryRunOrderFixture.customerNumber },
-          otherRefNum: dryRunOrderFixture.poNumber,
-          item: { items: items.map((i) => ({ item: { externalId: i.code }, quantity: i.quantity })) },
-        };
-  const path =
-    type.id === "sap-s4" ? "/sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder" : "/services/rest/record/v1/salesOrder";
-  const host = draft.address.replace(/^https:\/\//, "").replace(/\/$/, "");
-  return {
-    checks,
-    receives,
-    request: `POST https://${host}${path}\nContent-Type: application/json\n\n${JSON.stringify(body, null, 2)}`,
-  };
+  return { checks, receives: backend.receives, request: backend.request };
 }
 
 function connectionFromDraft(draft: ConnectionDraft): ConnectionDetail {
@@ -519,13 +475,13 @@ export const fixtureConnectionsApi: ConnectionsApi = {
     }
     return respond({ draft, matched, skippedRows: 0 });
   },
-  dryRun: async (draftId) => respond(dryRunOf(findDraft(draftId))),
+  dryRun: (draftId) => realDryRun(findDraft(draftId)),
   goLive: async (draftId) => {
     const draft = findDraft(draftId);
     if (!draft.name || !draft.address || !draft.environment) {
       throw new RejectedError("Name and address are missing. Go back to step 2.");
     }
-    if (dryRunOf(draft).checks.some((c) => c.outcome === "failed")) {
+    if ((await realDryRun(draft)).checks.some((c) => c.outcome === "failed")) {
       throw new RejectedError("Fix the failed checks before going live.");
     }
     const detail = connectionFromDraft(draft);

@@ -29,6 +29,10 @@ if TYPE_CHECKING:
 else:
     JSON = strawberry.scalars.JSON
 
+# BE-18: resolves a real connection's `ErpTarget` and an order's partner-customer id —
+# `src.composition` is already an `src.api` dependency (see `app.py`/`context.py`), just
+# never imported at runtime from this module before.
+from src.composition import ErpInstancesResolver, TenancyCustomerDirectory
 from src.modules.integration.conflicts.domain.categories import LABELS, ConflictCategory, classify
 from src.modules.integration.conflicts.domain.grouping import group_open_conflicts
 from src.modules.integration.conflicts.domain.models import (
@@ -51,6 +55,17 @@ from src.modules.integration.deadletters.domain.models import (
     HealthPoint,
     Investigation,
     ResendPurgeRecord,
+)
+from src.modules.integration.erp.application.ports import UnknownErpType
+from src.modules.integration.erp.config_engine.application.ports import (
+    ProfileHttpError,
+    TransportError,
+)
+from src.modules.integration.erp.config_engine.domain.mapping import HoldForReview, MappingError
+from src.modules.integration.erp.config_engine.domain.models import WRITE_OPERATIONS
+from src.modules.integration.erp.config_engine.infrastructure.http_executor import (
+    OdooJsonRpcSender,
+    RestHttpSender,
 )
 from src.modules.integration.erp.type_document.domain.errors import (
     InvalidDocument,
@@ -86,7 +101,9 @@ from src.modules.reference.erp_instances.domain.erp_catalog import ERP_CATALOG
 from src.modules.reference.erp_instances.domain.errors import (
     ErpInstanceNotFound as ErpInstanceNotFoundRef,
 )
+from src.modules.reference.erp_instances.domain.models import normalize_erp_type
 from src.modules.reference.tenancy.application.service import BindingService
+from src.modules.sales.ordering.application.adapters import OrderReaderAdapter
 from src.modules.sales.ordering.domain.errors import OrderInvalidTransition
 from src.modules.sales.quoting.application.po_extraction_service import (
     PurchaseOrderDraft,
@@ -124,6 +141,9 @@ from .types import (
     DeadLetterType,
     DocumentCheckType,
     DocumentViewType,
+    DryRunCheckType,
+    DryRunReceiveType,
+    DryRunResultType,
     ErpCompanyType,
     ErpFieldType,
     ErpInstanceType,
@@ -152,6 +172,7 @@ from .types import (
     OrderPageType,
     OverrideExampleCheckType,
     OwnChangeType,
+    PreparedRequestType,
     ProbeSampleType,
     ProposedFieldChangeType,
     ProposedFieldOverrideType,
@@ -160,12 +181,16 @@ from .types import (
     QuoteLineInput,
     QuoteLineType,
     QuoteType,
+    RequestPartType,
     ResellerType,
     ResellerUsageEntryType,
     ResendOrderUpdateResultType,
     ResendPurgeRecordType,
+    ResponseValueType,
     RetryPolicyType,
+    RunResultType,
     SampleFileInput,
+    SampleOrderType,
     SampleRequestInput,
     SaveDocumentResultType,
     SecretInfoType,
@@ -177,6 +202,10 @@ from .types import (
     SubsidiaryResellerUsageType,
     SubsidiaryType,
     SuggestedRequestType,
+    TesterConnectionType,
+    TesterOperationType,
+    TesterSetupType,
+    UrlSegmentType,
     UserType,
     WebhookEndpointCreatedType,
     WebhookEndpointType,
@@ -1038,6 +1067,203 @@ def _retry_policy_to_gql(retry) -> RetryPolicyType:
     )
 
 
+# ---------- BE-18: Connect wizard dry run + Request Tester ----------
+
+# No real connection exists yet for a Connect wizard draft (BE-18 AC1) — `dryRunConnectionDraft`
+# checks the *shape* of the mapping against this fixed sample order, never the operator's own
+# data (which the frontend-only draft never sends to the backend anyway — see `ConnectionDraft`,
+# never persisted server-side before go-live).
+# A connection with no real order yet (the common case right after Connect wizard setup)
+# would otherwise be untestable in the Request Tester — offered as a selectable "order"
+# whenever an erp_type has no real one, reusing the same fixed sample the dry run uses.
+SAMPLE_ORDER_ID = "sample"
+
+_SAMPLE_DRY_RUN_ORDER: dict[str, Any] = {
+    "order_id": "SAMPLE-0001",
+    "client_reference": "SAMPLE-0001",
+    "erp_customer_id": "1000",
+    "partner_id": "1000",
+    # Deliberately absent: a sample order was never really sent, so it has no real
+    # erp_order_id — previewing fetch_status/cancel/etc. on it should show the honest
+    # "missing" placeholder, not a made-up value a live cancel could act on.
+    "ship_to": "123 Sample Street",
+    "lines": [
+        {
+            "line_id": "1",
+            "product_key": "SAMPLE-SKU",
+            "quantity": 2,
+            "unit_of_measure": "EACH",
+            "unit_price": {"amount": "100.00", "currency": "USD"},
+            "tax_rates": [],
+        }
+    ],
+}
+
+
+def _dry_run_result_to_gql(result) -> DryRunResultType:
+    request = ""
+    if result.step is not None:
+        request = f"{result.step.method} {result.step.url}".strip() or result.step.step_name
+    return DryRunResultType(
+        checks=[DryRunCheckType(label=c.label, outcome=c.outcome) for c in result.checks],
+        receives=[DryRunReceiveType(label=f.path, value=f.value) for f in result.fields],
+        request=request,
+    )
+
+
+def _order_payload_for(ctx: GraphQLContext, order_id: str) -> dict[str, Any] | None:
+    """The real order's payload, or the fixed sample order when `order_id` is the
+    Tester's "no real orders yet" placeholder (`SAMPLE_ORDER_ID`)."""
+    if order_id == SAMPLE_ORDER_ID:
+        return _SAMPLE_DRY_RUN_ORDER
+    return OrderReaderAdapter(
+        ctx.container.projections, TenancyCustomerDirectory(ctx.container.bindings)
+    ).read_payload(OrderId(order_id))
+
+
+# BE-18 judgment call: the engine's own `OperationName`s have no human label/description —
+# a plain, fixed table covering the 8 operations `ConfigEngineAdapter.list_operations` can
+# ever return, falling back to a title-cased operation id for anything unforeseen.
+_OPERATION_META: dict[str, tuple[str, str]] = {
+    "find_existing": ("Look for the order", "Before sending, to avoid duplicates"),
+    "submit": ("Submit the order", "When the operator confirms the order"),
+    "fetch_status": ("Check status", "To pick up ERP-side status changes"),
+    "fetch_shipments": ("Fetch shipments", "To pick up ERP-side shipment updates"),
+    "fetch_invoices": ("Fetch invoices", "To pick up ERP-side invoice updates"),
+    "fetch_partner_orders": (
+        "List the partner's orders",
+        "When discovering orders already in the ERP",
+    ),
+    "cancel": ("Cancel the order", "When the operator cancels"),
+    "test_connection": ("Test the connection", "When checking sign-in and reachability"),
+    "fetch_order": ("Fetch one order", "When looking up one order's detail"),
+}
+
+
+def _operation_to_gql(operation: str, method: str, writes: bool) -> TesterOperationType:
+    name, when = _OPERATION_META.get(operation, (operation.replace("_", " ").capitalize(), ""))
+    return TesterOperationType(id=operation, method=method, name=name, when=when, writes=writes)
+
+
+# BE-18 judgment call: the engine tags every field/URL segment with one of 4 origin
+# categories (matching the UI's own fixed `RequestOrigin` enum), not per-field free text
+# like the POC's fixture data has — a fixed description per category stands in for it.
+_ORIGIN_DESCRIPTIONS: dict[str, str] = {
+    "connection": "This connection's own setting",
+    "setup": "This ERP type's request shape",
+    "order": "The order being sent",
+    "secret": "This connection's sign-in",
+}
+
+
+def _url_segment_to_gql(segment) -> UrlSegmentType:
+    return UrlSegmentType(
+        text=segment.text, origin=segment.origin, from_=_ORIGIN_DESCRIPTIONS[segment.origin]
+    )
+
+
+def _field_to_part_gql(field_: Any) -> RequestPartType:
+    return RequestPartType(
+        name=field_.path, value=field_.value, comes_from=_ORIGIN_DESCRIPTIONS[field_.origin]
+    )
+
+
+def _prepared_request_to_gql(
+    operation: TesterOperationType, step_preview, *, needs_auth: bool
+) -> PreparedRequestType:
+    sign_in = (
+        "Signs in with this connection's own credentials."
+        if needs_auth
+        else "No sign-in needed for this request."
+    )
+    # The real nested body/args (`StepPreview.body`), not a flat `{path: value}` map — a
+    # "Copy as cURL" built from the flat map would send something no real server accepts.
+    body = json.dumps(step_preview.body, indent=2) if step_preview.body is not None else None
+    return PreparedRequestType(
+        operation=operation,
+        url=[_url_segment_to_gql(s) for s in step_preview.url_segments],
+        sign_in=sign_in,
+        parts_title="Fields sent" if operation.writes else "Fields read",
+        parts=[_field_to_part_gql(f) for f in step_preview.fields],
+        headers=[_field_to_part_gql(h) for h in step_preview.headers],
+        body=body,
+    )
+
+
+class _RecordingHttpSender:
+    """Wraps the real `HttpSender` for exactly one Request Tester "live" run (BE-18 AC2),
+    recording what came back — never the adapter's own shared sender, so a tester run is
+    observable without mutating/racing concurrent real delivery traffic (see
+    `ConfigEngineAdapter`'s optional `sender`/`jsonrpc` kwargs)."""
+
+    def __init__(self, inner: RestHttpSender) -> None:
+        self._inner = inner
+        self.status: int | None = None
+        self.body: Any = None
+        self.duration_ms: int | None = None
+
+    def send(self, **kwargs: Any) -> Any:
+        start = time.monotonic()
+        try:
+            response = self._inner.send(**kwargs)
+        finally:
+            self.duration_ms = int((time.monotonic() - start) * 1000)
+        self.status = response.status
+        self.body = response.body
+        return response
+
+
+class _RecordingJsonRpcSender:
+    """JSON-RPC counterpart to `_RecordingHttpSender` — no HTTP status to record (Odoo's
+    own JSON-RPC envelope is always 200), only the body and the timing."""
+
+    def __init__(self, inner: OdooJsonRpcSender) -> None:
+        self._inner = inner
+        self.body: Any = None
+        self.duration_ms: int | None = None
+
+    def call(self, **kwargs: Any) -> Any:
+        start = time.monotonic()
+        try:
+            result = self._inner.call(**kwargs)
+        finally:
+            self.duration_ms = int((time.monotonic() - start) * 1000)
+        self.body = result
+        return result
+
+
+def _run_result_to_gql(
+    mode: str,
+    value: Any,
+    sender: _RecordingHttpSender,
+    jsonrpc: _RecordingJsonRpcSender,
+    *,
+    error: str | None = None,
+) -> RunResultType:
+    status = sender.status  # None for a JSON_RPC call — there is no HTTP status to show
+    duration = sender.duration_ms if sender.duration_ms is not None else jsonrpc.duration_ms
+    values = (
+        [
+            ResponseValueType(
+                key=k, value=v if isinstance(v, str) else json.dumps(v), used_for=None
+            )
+            for k, v in value.items()
+        ]
+        if isinstance(value, dict)
+        else []
+    )
+    return RunResultType(
+        mode=mode,
+        http_status=status,
+        duration_ms=duration,
+        saved_at=None,
+        values=values,
+        understood=[],
+        raw=json.dumps(value, default=str, indent=2),
+        error=error,
+    )
+
+
 @strawberry.type
 class Query:
     @strawberry.field
@@ -1705,6 +1931,87 @@ class Query:
         if ADMIN not in ctx.roles:
             return 0
         return ctx.container.approvals.pending_count(exclude_requested_by=ctx.username)
+
+    # --- BE-18: Request Tester ---
+    @strawberry.field
+    def tester_setup(self, info: Info[GraphQLContext, None], erp_type: str) -> TesterSetupType:
+        """Every real connection + sample order + operation for this erp_type (BE-18 AC2)
+        — empty lists, not an error, for a type with no adapter yet (e.g. SAP) or no
+        connections/orders yet, so the UI can show "nothing to test" rather than crash."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        normalized = normalize_erp_type(erp_type)
+        connections = [
+            c for c in ctx.container.erp_instances.list_active() if c.erp_type == normalized
+        ]
+        connection_ids = {str(c.erp_instance_id) for c in connections}
+        orders = [
+            v
+            for v in ctx.container.projections.list_operator_views()
+            if v.owning_erp_instance_id in connection_ids
+        ]
+        try:
+            operations = ctx.container.adapter_for(normalized).list_operations()
+        except UnknownErpType:
+            operations = []
+        return TesterSetupType(
+            type_id=erp_type,
+            connections=[
+                TesterConnectionType(
+                    id=str(c.erp_instance_id),
+                    label=c.label,
+                    environment="test" if c.environment == "sandbox" else "production",
+                )
+                for c in connections
+            ],
+            orders=[SampleOrderType(id=v.order_id, label=v.client_reference) for v in orders]
+            or [SampleOrderType(id=SAMPLE_ORDER_ID, label="Sample order (no real orders yet)")],
+            operations=[
+                _operation_to_gql(name, method, writes) for name, method, writes in operations
+            ],
+        )
+
+    @strawberry.field
+    def prepare_tester_request(
+        self,
+        info: Info[GraphQLContext, None],
+        connection_id: str,
+        order_id: str,
+        operation_id: str,
+    ) -> PreparedRequestType | None:
+        """The exact request `operation_id` would send against this real connection and
+        order, without secrets, never sent (BE-18 AC2) — `None` when the connection/order
+        doesn't exist or this erp_type's profile doesn't implement `operation_id`."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        target = ErpInstancesResolver(ctx.container.erp_instances, ctx.container.secrets).resolve(
+            ErpInstanceId(connection_id)
+        )
+        if target is None:
+            return None
+        order_payload = _order_payload_for(ctx, order_id)
+        if order_payload is None:
+            return None
+        try:
+            adapter = ctx.container.adapter_for(target.erp_type)
+            operations = {
+                name: (method, writes) for name, method, writes in adapter.list_operations()
+            }
+        except UnknownErpType:
+            return None
+        if operation_id not in operations:
+            return None
+        step_preview = adapter.preview_request(target, operation_id, order_payload)
+        if step_preview is None:
+            return None
+        method, writes = operations[operation_id]
+        operation = _operation_to_gql(operation_id, method, writes)
+        # From the catalog's `needs_secret`, not `profile.auth.default` — NetSuite and
+        # Odoo both declare "NONE" there (each signs itself, bypassing the generic
+        # `AuthConfig` probe) while still genuinely requiring a secret for every call.
+        erp_instance = ctx.container.erp_instances.get(ErpInstanceId(connection_id))
+        needs_auth = erp_instance.needs_secret if erp_instance else False
+        return _prepared_request_to_gql(operation, step_preview, needs_auth=needs_auth)
 
 
 @strawberry.type
@@ -3141,6 +3448,96 @@ class Mutation:
                 "Could not update the account's role right now. Please try again."
             ) from e
         return True
+
+    # --- BE-18: Connect wizard dry run + Request Tester ---
+    @strawberry.mutation
+    def dry_run_connection_draft(
+        self, info: Info[GraphQLContext, None], erp_type: str, address: str
+    ) -> DryRunResultType:
+        """BE-18 AC1: the Connect wizard's dry run — never touches the network (no
+        connection exists yet), checked against a fixed sample order so every erp_type
+        shows the same shape of request before go-live. `address` is the draft's own base
+        URL field."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        try:
+            adapter = ctx.container.adapter_for(normalize_erp_type(erp_type))
+        except UnknownErpType:
+            return DryRunResultType(
+                checks=[
+                    DryRunCheckType(label=f"'{erp_type}' isn't supported yet.", outcome="failed")
+                ],
+                receives=[],
+                request="",
+            )
+        result = adapter.dry_run_submit(_SAMPLE_DRY_RUN_ORDER, {}, base_url=address)
+        return _dry_run_result_to_gql(result)
+
+    @strawberry.mutation
+    def run_tester_request(
+        self,
+        info: Info[GraphQLContext, None],
+        connection_id: str,
+        order_id: str,
+        operation_id: str,
+        mode: str,
+    ) -> RunResultType:
+        """BE-18 AC2: "preview" sends nothing — `prepareTesterRequest` already showed the
+        built request, and this backend keeps no "last saved answer" to show instead, so
+        it says so rather than faking one. "live" actually sends it, and refuses to send a
+        write (`submit`/`cancel`) for real on anything but a sandbox connection — the UI's
+        own guard isn't enough on its own."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        if mode not in ("preview", "live"):
+            raise Exception(f"unknown run mode {mode!r}")
+        erp_instance = ctx.container.erp_instances.get(ErpInstanceId(connection_id))
+        if erp_instance is None:
+            raise Exception("Connection not found.")
+        if mode == "preview":
+            return RunResultType(
+                mode="preview",
+                http_status=None,
+                duration_ms=None,
+                saved_at=None,
+                values=[],
+                understood=[],
+                raw="Preview only \u2014 nothing was sent.",
+            )
+        target = ErpInstancesResolver(ctx.container.erp_instances, ctx.container.secrets).resolve(
+            ErpInstanceId(connection_id)
+        )
+        if target is None:
+            raise Exception("Connection not found.")
+        order_payload = _order_payload_for(ctx, order_id)
+        if order_payload is None:
+            raise Exception("Order not found.")
+        try:
+            adapter = ctx.container.adapter_for(target.erp_type)
+            operation_ids = {name for name, _method, _writes in adapter.list_operations()}
+        except UnknownErpType as e:
+            raise Exception(str(e)) from e
+        if operation_id not in operation_ids:
+            raise Exception(f"'{operation_id}' isn't available for this connection.")
+        # Gated on `WRITE_OPERATIONS`, the same constant `list_operations()` uses for the
+        # `writes` flag the UI's own guard reads — not a per-step "looks like a write HTTP
+        # method" guess, which a read built as a POST (NetSuite's SuiteQL search, Odoo's
+        # `search_read`) would trip too. The UI's own guard isn't enough on its own
+        # (advisor review): this is the real refusal.
+        if operation_id in WRITE_OPERATIONS and erp_instance.environment != "sandbox":
+            raise Exception(
+                "Sending orders for real only works on a sandbox connection, so no real "
+                "order is ever created by accident."
+            )
+        sender = _RecordingHttpSender(RestHttpSender())
+        jsonrpc = _RecordingJsonRpcSender(OdooJsonRpcSender())
+        try:
+            value = adapter.run_request_live(
+                target, operation_id, order_payload, sender=sender, jsonrpc=jsonrpc
+            )
+        except (TransportError, ProfileHttpError, MappingError, HoldForReview) as e:
+            return _run_result_to_gql("live", {"error": str(e)}, sender, jsonrpc, error=str(e))
+        return _run_result_to_gql("live", value, sender, jsonrpc)
 
 
 def build_operator_schema() -> strawberry.Schema:

@@ -1192,6 +1192,154 @@ export const APPLY_CONNECTION_FIELD_OVERRIDE_MUTATION = /* GraphQL */ `
   }
 `;
 
+// --- BE-18: Connect wizard dry run + Request Tester ---
+
+export interface DryRunResultReply {
+  checks: { label: string; outcome: string }[];
+  receives: { label: string; value: string }[];
+  request: string;
+}
+
+export const DRY_RUN_CONNECTION_DRAFT_MUTATION = /* GraphQL */ `
+  mutation DryRunConnectionDraft($erpType: String!, $address: String!) {
+    dryRunConnectionDraft(erpType: $erpType, address: $address) {
+      checks {
+        label
+        outcome
+      }
+      receives {
+        label
+        value
+      }
+      request
+    }
+  }
+`;
+
+export interface TesterOperationReply {
+  id: string;
+  method: string;
+  name: string;
+  when: string;
+  writes: boolean;
+}
+
+export interface TesterSetupReply {
+  typeId: string;
+  connections: { id: string; label: string; environment: string }[];
+  orders: { id: string; label: string }[];
+  operations: TesterOperationReply[];
+}
+
+export const TESTER_SETUP_QUERY = /* GraphQL */ `
+  query TesterSetup($erpType: String!) {
+    testerSetup(erpType: $erpType) {
+      typeId
+      connections {
+        id
+        label
+        environment
+      }
+      orders {
+        id
+        label
+      }
+      operations {
+        id
+        method
+        name
+        when
+        writes
+      }
+    }
+  }
+`;
+
+export interface PreparedRequestReply {
+  operation: TesterOperationReply;
+  url: { text: string; origin: string; from: string }[];
+  signIn: string;
+  partsTitle: string;
+  parts: { name: string; value: string | null; comesFrom: string }[];
+  headers: { name: string; value: string | null; comesFrom: string }[];
+  body: string | null;
+}
+
+export const PREPARE_TESTER_REQUEST_QUERY = /* GraphQL */ `
+  query PrepareTesterRequest($connectionId: String!, $orderId: String!, $operationId: String!) {
+    prepareTesterRequest(connectionId: $connectionId, orderId: $orderId, operationId: $operationId) {
+      operation {
+        id
+        method
+        name
+        when
+        writes
+      }
+      url {
+        text
+        origin
+        from
+      }
+      signIn
+      partsTitle
+      parts {
+        name
+        value
+        comesFrom
+      }
+      headers {
+        name
+        value
+        comesFrom
+      }
+      body
+    }
+  }
+`;
+
+export interface RunResultReply {
+  mode: string;
+  httpStatus: number | null;
+  durationMs: number | null;
+  savedAt: string | null;
+  values: { key: string; value: string; usedFor: string | null }[];
+  understood: { label: string; value: string }[];
+  raw: string;
+  error: string | null;
+}
+
+export const RUN_TESTER_REQUEST_MUTATION = /* GraphQL */ `
+  mutation RunTesterRequest(
+    $connectionId: String!
+    $orderId: String!
+    $operationId: String!
+    $mode: String!
+  ) {
+    runTesterRequest(
+      connectionId: $connectionId
+      orderId: $orderId
+      operationId: $operationId
+      mode: $mode
+    ) {
+      mode
+      httpStatus
+      durationMs
+      savedAt
+      values {
+        key
+        value
+        usedFor
+      }
+      understood {
+        label
+        value
+      }
+      raw
+      error
+    }
+  }
+`;
+
 // --- BE-01: generic approve/reject ---
 // `kind`/`subjectId` name what's pending ("erp_type_draft"/the erpType,
 // "subsidiary_move"/the subsidiaryId) — see ApprovalActions.tsx for the one component

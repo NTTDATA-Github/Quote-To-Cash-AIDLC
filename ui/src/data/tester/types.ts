@@ -82,14 +82,19 @@ export interface ResponseValue {
 
 export interface RunResult {
   mode: RunMode;
-  httpStatus: number;
+  /** Null for a JSON-RPC connection (no HTTP status to show) or for a preview with no
+   * saved answer on file. */
+  httpStatus: number | null;
   /** For a live run. */
   durationMs: number | null;
-  /** For a preview: when the saved answer was received. */
+  /** For a preview: when the saved answer was received; null when there is none. */
   savedAt: string | null;
   values: ResponseValue[];
   understood: { label: string; value: string }[];
   raw: string;
+  /** Set instead of a thrown error so a failed live send still renders as a result, not a
+   * crash. Null on success. */
+  error: string | null;
 }
 
 export interface TestExample {

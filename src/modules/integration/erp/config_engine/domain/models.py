@@ -38,6 +38,11 @@ OperationName = Literal[
     "test_connection",
     "fetch_order",
 ]
+# The only operations that create or change a real order — used to gate the Request
+# Tester's live-write refusal (BE-18) and its "Fields sent" vs "Fields read" display.
+# Not derivable from a step's HTTP method/JSON-RPC action: a read can be a real POST
+# (NetSuite's SuiteQL search, Odoo's `search_read`).
+WRITE_OPERATIONS: frozenset[str] = frozenset({"submit", "cancel"})
 AuthMethod = Literal[
     "NONE", "BASIC", "BEARER_TOKEN", "OAUTH2_CLIENT_CREDENTIALS", "OAUTH1_HMAC_SHA256"
 ]

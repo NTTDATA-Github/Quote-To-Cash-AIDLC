@@ -122,7 +122,7 @@ function TesterWorkbench({ setup, erpName, erpShortName }: WorkbenchProps) {
         </div>
         <p className={styles.modeNote}>
           {mode === "preview"
-            ? `Nothing reaches ${erpShortName}. You see the exact request and the last real answer.`
+            ? `Nothing reaches ${erpShortName}. You see the exact request this would send.`
             : "Reading is safe on any system. Sending orders is only allowed on test systems."}
         </p>
       </div>
@@ -179,7 +179,7 @@ function TesterWorkbench({ setup, erpName, erpShortName }: WorkbenchProps) {
             blocked
               ? `Sending orders for real only works on a test system, so no real order is ever created by accident.${testConnection ? ` Pick "${testConnection.label}" above.` : ""}`
               : mode === "preview"
-                ? "Press Run. In Preview only, nothing is sent: we sign in and show you what would happen."
+                ? "Press Run. Preview sends nothing — nothing comes back to show here."
                 : `Press Run to send this to ${erpShortName} and see the answer.`
           }
         />

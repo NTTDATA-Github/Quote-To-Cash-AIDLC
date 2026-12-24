@@ -5,6 +5,7 @@ request to *show*, never sent one)."""
 from __future__ import annotations
 
 import urllib.parse
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from ..domain.errors import ProfileHttpError, classify_status
@@ -17,6 +18,59 @@ if TYPE_CHECKING:
 
     from ..domain.models import OperationName, Profile, ReadLookup, Step
     from .ports import HttpSender, JsonRpcSender
+
+
+@dataclass(frozen=True)
+class PreparedStep:
+    """One step's request, built but not yet sent — shared by the real sender
+    (`_run_step_once`) and BE-18's dry-run/tester preview, so both read exactly the request
+    the engine would actually produce. REST/OData: `method`/`url`/`headers`/`body` are set,
+    `rpc_model`/`args` are `None`. JSON_RPC: `rpc_model`/`rpc_action`/`args` are set, the
+    HTTP fields are empty/`None` — the executor wraps `args` in the JSON-RPC envelope
+    itself, so there is no literal "request" URL to show for that api_style."""
+
+    method: str
+    url: str
+    headers: dict[str, str]
+    body: Any
+    rpc_model: str | None = None
+    rpc_action: str | None = None
+    args: Any = None
+
+
+def prepare_step(profile: Profile, step: Step, scope: Scope, *, base_url: str) -> PreparedStep:
+    """Builds one step's request from the profile/step/scope, raising `MappingError` (or
+    `HoldForReview`) on a real problem — never sends anything. `base_url` is the target's
+    (REST/OData only; JSON_RPC calls `{base_url}/jsonrpc`, left for the caller/sender)."""
+    if profile.api_style == "JSON_RPC":
+        if step.args is None:
+            args: Any = []
+        else:
+            args = build(step.args, scope, step.name)
+            if args is MISSING:
+                # Never silently fall back to `[]` — an empty search domain matches every
+                # record, which is worse than failing loudly on a value that didn't resolve.
+                raise MappingError(f"{step.name}: args resolved to no value")
+        return PreparedStep(
+            method="",
+            url="",
+            headers={},
+            body=None,
+            rpc_model=step.rpc_model,
+            rpc_action=step.rpc_action,
+            args=args,
+        )
+    path = render(step.path, scope, "url", step.name) if step.path else ""
+    query = {k: render(v, scope, "raw", f"{step.name}.query.{k}") for k, v in step.query.items()}
+    headers = {
+        k: render(v, scope, "raw", f"{step.name}.headers.{k}") for k, v in step.headers.items()
+    }
+    body = build(step.body, scope, step.name) if step.body is not None else None
+    body = None if body is MISSING else body
+    url = base_url.rstrip("/") + path
+    if query:
+        url = f"{url}?{urllib.parse.urlencode(query)}"
+    return PreparedStep(method=step.method, url=url, headers=headers, body=body)
 
 
 def _non_empty(value: Any) -> bool:
@@ -134,22 +188,16 @@ def _run_step_once(
     target: ErpTarget,
     timeout: float,
 ) -> dict[str, Any]:
+    prepared = prepare_step(profile, step, scope, base_url=target.base_url)
+
     if profile.api_style == "JSON_RPC":
-        if step.args is None:
-            args: Any = []
-        else:
-            args = build(step.args, scope, step.name)
-            if args is MISSING:
-                # Never silently fall back to `[]` — an empty search domain matches every
-                # record, which is worse than failing loudly on a value that didn't resolve.
-                raise MappingError(f"{step.name}: args resolved to no value")
         try:
             raw_body = jsonrpc.call(
                 target=target,
                 base_url=target.base_url,
-                model=step.rpc_model,
-                action=step.rpc_action,
-                args=args,
+                model=prepared.rpc_model,
+                action=prepared.rpc_action,
+                args=prepared.args,
                 timeout=timeout,
             )
         except TransportError as exc:
@@ -160,25 +208,15 @@ def _run_step_once(
             return {}
         extracted = run_extract(step.extract, body=raw_body, headers={}, scope=scope)
         if step.name == "create":
-            extracted["_raw_request"] = args
+            extracted["_raw_request"] = prepared.args
         return _finish_step(step, extracted, profile, sender, jsonrpc, target, timeout)
 
-    path = render(step.path, scope, "url", step.name) if step.path else ""
-    query = {k: render(v, scope, "raw", f"{step.name}.query.{k}") for k, v in step.query.items()}
-    headers = {
-        k: render(v, scope, "raw", f"{step.name}.headers.{k}") for k, v in step.headers.items()
-    }
-    body = build(step.body, scope, step.name) if step.body is not None else None
-    body = None if body is MISSING else body
-    url = target.base_url.rstrip("/") + path
-    if query:
-        url = f"{url}?{urllib.parse.urlencode(query)}"
     try:
         response = sender.send(
-            method=step.method,
-            url=url,
-            headers=headers,
-            body=body,
+            method=prepared.method,
+            url=prepared.url,
+            headers=prepared.headers,
+            body=prepared.body,
             timeout=timeout,
             target=target,
             auth_method=profile.auth.default,
@@ -193,7 +231,7 @@ def _run_step_once(
         raise classify_status(profile.errors, response.status, response.body)
     extracted = run_extract(step.extract, body=response.body, headers=response.headers, scope=scope)
     if step.name == "create":
-        extracted["_raw_request"] = body
+        extracted["_raw_request"] = prepared.body
     return _finish_step(step, extracted, profile, sender, jsonrpc, target, timeout)
 
 

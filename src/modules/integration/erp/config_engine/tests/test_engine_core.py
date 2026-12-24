@@ -31,10 +31,12 @@ class _RecordingSender:
     def __init__(self, responses):
         self.responses = responses
         self.calls: list[str] = []
+        self.timeouts: list[float] = []
 
     def send(self, *, method, url, headers, body, timeout, target, auth_method):
         path = urlsplit(url).path
         self.calls.append(path)
+        self.timeouts.append(timeout)
         response = self.responses[path]
         if isinstance(response, Exception):
             raise response
@@ -44,6 +46,16 @@ class _RecordingSender:
 class _NoRpc:
     def call(self, **kwargs):
         raise AssertionError("not used")
+
+
+class _RecordingRpc:
+    def __init__(self, result):
+        self.result = result
+        self.timeouts: list[float] = []
+
+    def call(self, *, target, base_url, model, action, args, timeout):
+        self.timeouts.append(timeout)
+        return self.result
 
 
 def test_find_existing_short_circuits_before_resolution() -> None:
@@ -344,6 +356,85 @@ def test_optional_methods_bound_only_when_profile_defines_them() -> None:
     assert getattr(a, "fetch_order", None) is None
 
 
+def test_connection_timeout_override_reaches_the_sender() -> None:
+    """BE-18: `ErpInstance.timeout_seconds`, threaded onto `ErpTarget` by the resolver,
+    must reach the real per-request call — not just sit stored and unused."""
+    sender = _RecordingSender({"/ping": RawResponse(200, {}, {})})
+    profile = Profile(
+        erp_type="TESTERP",
+        name="Test",
+        api_style="REST_JSON",
+        auth=AuthConfig(allowed_methods=["NONE"], default="NONE"),
+        operations={"submit": [Step(name="create", path="/ping", extract={"erp_order_id": "id"})]},
+        unsupported={"fetch_status": "n/a"},
+        errors=ErrorRules(),
+    )
+    adapter = ConfigEngineAdapter(
+        "TESTERP",
+        profiles=type("Repo", (), {"get": staticmethod(lambda t: profile)})(),
+        sender=sender,
+        jsonrpc=_NoRpc(),
+        timeout_seconds=10.0,
+    )
+    default_target = ErpTarget(
+        erp_type="TESTERP", base_url="http://fake", credentials={}, secret=""
+    )
+    overridden_target = ErpTarget(
+        erp_type="TESTERP",
+        base_url="http://fake",
+        credentials={},
+        secret="",
+        timeout_seconds=45.0,
+    )
+    adapter.submit(default_target, {"lines": []})
+    adapter.submit(overridden_target, {"lines": []})
+    assert sender.timeouts == [10.0, 45.0]
+
+
+def test_json_rpc_connection_timeout_override_reaches_the_sender() -> None:
+    """Same guarantee as `test_connection_timeout_override_reaches_the_sender` above, for
+    a JSON-RPC profile, via `run_request_live` (BE-18's Request Tester call path, as
+    opposed to `submit`) — the override must reach `JsonRpcSender.call` too, not just the
+    REST `HttpSender.send`."""
+    rpc = _RecordingRpc({"records": []})
+    profile = Profile(
+        erp_type="TESTERP",
+        name="Test",
+        api_style="JSON_RPC",
+        auth=AuthConfig(allowed_methods=["NONE"], default="NONE"),
+        operations={
+            "submit": [Step(name="create", rpc_model="test.model", rpc_action="create", args=[{}])],
+            "find_existing": [
+                Step(name="find", rpc_model="test.model", rpc_action="search_read", args=[[], {}])
+            ],
+        },
+        unsupported={"fetch_status": "n/a"},
+        errors=ErrorRules(),
+    )
+    adapter = ConfigEngineAdapter(
+        "TESTERP",
+        profiles=type("Repo", (), {"get": staticmethod(lambda t: profile)})(),
+        sender=_RecordingSender({}),
+        jsonrpc=rpc,
+        timeout_seconds=10.0,
+    )
+    overridden_target = ErpTarget(
+        erp_type="TESTERP",
+        base_url="http://fake",
+        credentials={},
+        secret="",
+        timeout_seconds=45.0,
+    )
+    adapter.run_request_live(
+        overridden_target,
+        "find_existing",
+        {"order_id": "x"},
+        sender=_RecordingSender({}),
+        jsonrpc=rpc,
+    )
+    assert rpc.timeouts == [45.0]
+
+
 if __name__ == "__main__":
     test_find_existing_short_circuits_before_resolution()
     test_missing_list_item_omits_the_whole_list()
@@ -355,4 +446,5 @@ if __name__ == "__main__":
     test_pick_where_filters_rows_a_non_filtering_server_returned()
     test_bad_jmespath_function_call_is_skipped_not_raised()
     test_optional_methods_bound_only_when_profile_defines_them()
+    test_connection_timeout_override_reaches_the_sender()
     print("ok")

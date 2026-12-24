@@ -313,3 +313,19 @@ def render(template: str, scope: Scope, default_filter: str, target: str) -> str
         return text
 
     return _PLACEHOLDER.sub(replace, template)
+
+
+def split_template(template: str) -> list[tuple[str, str | None]]:
+    """``"/orders/{id}?x"`` -> ``[("/orders/", None), ("{id}", "id"), ("?x", None)]`` — the
+    literal/placeholder segments `render` fills, exposed for a caller (BE-18's preview) that
+    needs to say where each part of a rendered string came from, not just its final text."""
+    parts: list[tuple[str, str | None]] = []
+    last = 0
+    for m in _PLACEHOLDER.finditer(template):
+        if m.start() > last:
+            parts.append((template[last : m.start()], None))
+        parts.append((m.group(0), m.group(1)))
+        last = m.end()
+    if last < len(template):
+        parts.append((template[last:], None))
+    return parts
