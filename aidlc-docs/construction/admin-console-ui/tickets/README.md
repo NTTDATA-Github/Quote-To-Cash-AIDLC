@@ -1,10 +1,11 @@
 # UX Audit — Tickets
 
-Source: [ux-audit.md](../ux-audit.md). Each ticket below is a standalone markdown file with problem, rationale, recommended fix, and acceptance criteria. Grouped into three tracks:
+Source: [ux-audit.md](../ux-audit.md). Each ticket below is a standalone markdown file with problem, rationale, recommended fix, and acceptance criteria. Grouped into four tracks:
 
 - **design/** — pure visual/CSS fixes: no new logic, state, or endpoints.
 - **frontend/** — logic, state, or layout changes, buildable against the existing fixture/mock data layer (no new backend required).
 - **backend/** — needs real persistence, authorization, external integration, or server-side logic; several pair with a frontend ticket above.
+- **polish/** — a deliberate visual/UX polish pass (not bug fixes): design-system foundations, depth and motion, empty/loading states, and other "make it feel professional and crafted" work, scoped 2026-12-24 after the rest of this backlog was asked whether it would deliver that on its own (it doesn't — see [PL-01](polish/PL-01-design-foundations.md) onward).
 
 ## The revamp runs on fixtures, not on the real backend
 
@@ -53,8 +54,30 @@ read-only/MCP-only. These narrow what's left to build; the open items below refl
 2. **Wire it up early** (FE-19) — the GraphQL client, Keycloak sign-in, and role guards need no backend work at all (they're a port from `main`'s `ui/`), so there's no reason to wait on the BE-0x tickets to start this. Doing it early also means each BE-0x ticket can be checked against the real app as it lands, via the `VITE_DATA_SOURCE` switch, instead of all at once at the end.
 3. **Medium-effort frontend** (FE-01 through FE-07, FE-14, FE-17, FE-20) — real UI work, still no backend dependency.
 4. **Backend build order** (no decisions left pending): BE-18 (dry run + Request Tester, BE-12 slice 2 — do before BE-15's `poc/` deletion, since it ports logic out of `poc/`) → BE-15's remaining `poc/`/MCP-parity scope → BE-19 (sign-in invite, BE-12 slice 3, low priority — BE-14's email infra is ready to reuse) → BE-20 (request-limit/polling config, low priority) → BE-21 (connection-override approval hole, low priority, small) → BE-22 (resolved-conflicts history, low priority, decide-then-maybe-build) → BE-23 (reseller pause enforcement, medium priority, decide-then-build) → BE-03, BE-04, BE-05 (independent, slot in anywhere). BE-01, BE-02, BE-06, BE-07, BE-08, BE-09, BE-10, BE-12 Slice 1, BE-13, BE-14, BE-17 are closed.
+5. **Polish pass** (independent of the backend order above — pure frontend/CSS, no backend dependency): [PL-01](polish/PL-01-design-foundations.md) first (everything else below draws on its tokens), then PL-02/PL-03/PL-05/PL-06/PL-07 in any order, then PL-04 once [FE-14](frontend/FE-14-assistant-boxes-standardize.md) is also being worked (they share the same three boxes — do them together, not PL-04 alone first). Can run in parallel with the backend/medium-effort-frontend tracks above; nothing here blocks or is blocked by them.
 
 **BE-13 through BE-17 were added after the original gap analysis**, from hands-on conversation that followed it (testing the field-mapping chat panel live, walking the reseller order/quote lifecycle end to end, auditing what the config-engine migration itself left unfinished, naming the master-data-vs-O2C-flow distinction the backend never made explicit, and resolving — see [ADR-0028](../../../../docs/adr/0028-order-origin-push-draft-erp-confirms.md) — a real, undocumented contradiction between two shipped commits over where an order originates). This backlog was scoped from a UX audit plus a schema-field-by-field comparison — both bounded exercises — so treat it as the best list known so far, not a closed one; further hands-on use, especially of BE-06 through BE-12 once built, should keep surfacing gaps the same way these five did.
+
+## Polish
+
+A live walkthrough of `/login`, `/conflicts`, `/orders`, `/setup/subsidiaries`,
+`/setup/erp-types`, and the Field Mapping screen (light/dark/mobile), prompted by the
+question "will finishing the rest of this backlog make the product feel professional and
+attractive?" The honest answer: closing DS/FE/BE gets a *correct, working* tool, not a
+*polished* one — these are different problems. The app's design-token foundation
+(`ui/src/styles/tokens.css`) is genuinely solid for color; everything below either extends
+it or applies it. [PL-01](polish/PL-01-design-foundations.md) is the one prerequisite —
+build it first, the rest draw from it.
+
+| ID | Title | Severity |
+|---|---|---|
+| [PL-01](polish/PL-01-design-foundations.md) | Design-system foundations — spacing, radius, elevation, motion tokens | High |
+| [PL-02](polish/PL-02-depth-and-motion.md) | Give surfaces real depth and give state changes real motion | Medium |
+| [PL-03](polish/PL-03-empty-loading-error-states.md) | Shared empty, loading, and error-state components | High |
+| [PL-04](polish/PL-04-assistant-visual-language.md) | Consistent visual language for the AI-assisted boxes (pairs with FE-14) | Medium |
+| [PL-05](polish/PL-05-branded-shell-screens.md) | Give the login page and other full-page states the product's own identity | Medium |
+| [PL-06](polish/PL-06-responsive-navigation.md) | Top nav has no real mobile pattern — it wraps instead of collapsing | High |
+| [PL-07](polish/PL-07-iconography-and-table-polish.md) | Standardize iconography and polish dense tables/pill controls | Medium |
 
 ## Design
 
