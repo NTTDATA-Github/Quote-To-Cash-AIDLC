@@ -384,6 +384,10 @@ class WebhookEndpointType:
     event_types: list[str] | None  # null = subscribed to every dispatchable event
     is_active: bool
     auth_type: str  # how we authenticate to this URL: NONE, API_KEY_HEADER, BEARER_TOKEN, BASIC
+    # Health, beyond is_active (BE-10) — derived from this endpoint's WebhookDelivery rows.
+    failing: bool  # at least one delivery currently retrying or exhausted (FAILED)
+    queued: int  # deliveries currently RETRYING (awaiting Service Bus redelivery)
+    last_response: str | None  # most recent delivery attempt's response/error, if any
 
 
 @strawberry.type
@@ -392,6 +396,16 @@ class WebhookEndpointCreatedType:
 
     endpoint: WebhookEndpointType
     signing_secret: str
+
+
+@strawberry.type
+class WebhookTestResultType:
+    """One live test send to a reseller's endpoint (BE-10's connection test)."""
+
+    ok: bool
+    status_code: int | None
+    error: str | None
+    millis: float
 
 
 @strawberry.type
@@ -425,6 +439,8 @@ class ResellerType:
     tenant_id: str
     name: str
     webhook_urls: list[str]
+    status: str  # "active" | "paused"
+    contact_email: str | None
 
 
 @strawberry.type

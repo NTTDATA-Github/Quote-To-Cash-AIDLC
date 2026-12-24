@@ -49,7 +49,9 @@ export function RegisteredSecrets({ result, onDone }: { result: RegisteredResell
         create new ones.
       </p>
       {result.apiKey && <SecretRow label="API key" value={result.apiKey} />}
-      <SecretRow label="Webhook signing secret" value={result.signingSecret} />
+      {result.signingSecrets.map((s) => (
+        <SecretRow key={s.url} label={`Signing secret for ${s.url}`} value={s.secret} />
+      ))}
       <div className={styles.footer}>
         <Button variant="primary" onClick={onDone}>
           Done

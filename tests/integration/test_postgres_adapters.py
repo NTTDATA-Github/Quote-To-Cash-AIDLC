@@ -29,9 +29,13 @@ from src.modules.reference.erp_instances.infrastructure.postgres import (  # noq
     PostgresErpInstanceRepository,
 )
 from src.modules.reference.tenancy.domain.errors import BindingConflict  # noqa: E402
-from src.modules.reference.tenancy.domain.models import TenantErpInstanceBinding  # noqa: E402
+from src.modules.reference.tenancy.domain.models import (  # noqa: E402
+    Reseller,
+    TenantErpInstanceBinding,
+)
 from src.modules.reference.tenancy.infrastructure.postgres import (  # noqa: E402
     PostgresBindingRepository,
+    PostgresResellerRepository,
 )
 from src.modules.sales.ordering.domain.models import OrderState  # noqa: E402
 from src.modules.sales.ordering.projections.postgres_store import (  # noqa: E402
@@ -60,6 +64,7 @@ def _id(prefix: str) -> str:
 _created_erp_instance_ids: list[str] = []
 _created_order_ids: list[str] = []
 _created_dedup_keys: list[str] = []
+_created_reseller_tenant_ids: list[str] = []
 
 
 @pytest.fixture(autouse=True, scope="module")
@@ -87,6 +92,11 @@ def _cleanup():
             session.execute(
                 text("DELETE FROM processed_events WHERE event_id = ANY(:ids)"),
                 {"ids": _created_dedup_keys},
+            )
+        if _created_reseller_tenant_ids:
+            session.execute(
+                text("DELETE FROM resellers WHERE tenant_id = ANY(:ids)"),
+                {"ids": _created_reseller_tenant_ids},
             )
 
 
@@ -228,6 +238,35 @@ def test_order_projection_store_reseller_view_excludes_erp_identity() -> None:
     assert len(operator.timeline) == 1
 
     assert store.get_reseller_view(TenantId(_id("other-tenant")), order_id) is None  # fail-closed
+
+
+def test_reseller_repository_upsert_then_update_status_and_contact_email() -> None:
+    """BE-10: migration 0034 adds status/contact_email; `update()` sets both, and a later
+    `upsert()` (what createBinding/renameReseller call for a rename) must not reset them
+    back to defaults — the real trap this ticket's repository change had to avoid."""
+    repo = PostgresResellerRepository(_factory)
+    tenant = TenantId(_id("tnt"))
+    _created_reseller_tenant_ids.append(str(tenant))
+    email = "ops@acme.example.com"
+
+    repo.upsert(tenant, "Acme Resellers")
+    created = repo.get(tenant)
+    assert created == Reseller(tenant_id=tenant, name="Acme Resellers")
+
+    repo.update(
+        Reseller(tenant_id=tenant, name="Acme Resellers", status="paused", contact_email=email)
+    )
+    paused = repo.get(tenant)
+    assert paused == Reseller(
+        tenant_id=tenant, name="Acme Resellers", status="paused", contact_email=email
+    )
+
+    repo.upsert(tenant, "Acme Resellers Inc")
+    renamed = repo.get(tenant)
+    assert renamed == Reseller(
+        tenant_id=tenant, name="Acme Resellers Inc", status="paused", contact_email=email
+    )
+    assert tenant in [r.tenant_id for r in repo.list_all()]
 
 
 def test_webhook_dedup_and_locator_see_the_projection_store() -> None:

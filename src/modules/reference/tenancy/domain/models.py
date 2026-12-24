@@ -39,7 +39,12 @@ class Reseller:
     """Display name for a tenant_id (business-facing). `tenant_id` stays the stable,
     opaque partition key used everywhere else (RLS, the tenant_id claim, webhook
     URLs) — this is purely the human-readable label the UI shows instead, the same role
-    `Subsidiary.name` plays for the operator's own side."""
+    `Subsidiary.name` plays for the operator's own side.
+
+    `status` is "active" or "paused" (BE-10) — nothing but `pause_reseller`/
+    `resume_reseller` sets it; `contact_email` is BE-14's dependency, settable on its own."""
 
     tenant_id: TenantId
     name: str
+    status: str = "active"
+    contact_email: str | None = None

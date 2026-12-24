@@ -50,7 +50,26 @@ export interface Reseller {
   tenantId: string;
   name: string;
   webhookUrls: string[];
+  status: string;
+  contactEmail: string | null;
 }
+
+// The webhook URLs of one reseller, paused ones included, with the auth type (never the secret).
+export interface WebhookEndpoint {
+  endpointId: string;
+  name: string;
+  url: string;
+  isActive: boolean;
+  authType: string;
+  eventTypes: string[] | null;
+  failing: boolean;
+  queued: number;
+  lastResponse: string | null;
+}
+
+const WEBHOOK_ENDPOINT_FIELDS = /* GraphQL */ `
+  endpointId name url isActive authType eventTypes failing queued lastResponse
+`;
 
 export interface OperatorOrderLine {
   lineId: string;
@@ -203,7 +222,25 @@ export const SUBSIDIARY_RESELLER_USAGE_QUERY = /* GraphQL */ `
 
 export const RESELLERS_QUERY = /* GraphQL */ `
   query Resellers {
-    resellers { tenantId name webhookUrls }
+    resellers { tenantId name webhookUrls status contactEmail }
+  }
+`;
+
+export const SET_RESELLER_CONTACT_EMAIL_MUTATION = /* GraphQL */ `
+  mutation SetResellerContactEmail($tenantId: String!, $contactEmail: String!) {
+    setResellerContactEmail(tenantId: $tenantId, contactEmail: $contactEmail) { tenantId contactEmail }
+  }
+`;
+
+export const PAUSE_RESELLER_MUTATION = /* GraphQL */ `
+  mutation PauseReseller($tenantId: String!) {
+    pauseReseller(tenantId: $tenantId) { tenantId status }
+  }
+`;
+
+export const RESUME_RESELLER_MUTATION = /* GraphQL */ `
+  mutation ResumeReseller($tenantId: String!) {
+    resumeReseller(tenantId: $tenantId) { tenantId status }
   }
 `;
 
@@ -407,6 +444,7 @@ export const REGISTER_RESELLER_WEBHOOK_MUTATION = /* GraphQL */ `
     $tenantId: String!
     $name: String!
     $url: String!
+    $eventTypes: [String!]
     $authType: String!
     $authParams: JSON
     $authSecret: String
@@ -415,11 +453,12 @@ export const REGISTER_RESELLER_WEBHOOK_MUTATION = /* GraphQL */ `
       tenantId: $tenantId
       name: $name
       url: $url
+      eventTypes: $eventTypes
       authType: $authType
       authParams: $authParams
       authSecret: $authSecret
     ) {
-      endpoint { endpointId name url isActive authType }
+      endpoint { ${WEBHOOK_ENDPOINT_FIELDS} }
       signingSecret
     }
   }
@@ -594,18 +633,15 @@ export const BULK_RETRY_CONFLICTS_MUTATION = /* GraphQL */ `
   }
 `;
 
-// The webhook URLs of one reseller, paused ones included, with the auth type (never the secret).
-export interface WebhookEndpoint {
-  endpointId: string;
-  name: string;
-  url: string;
-  isActive: boolean;
-  authType: string;
-}
-
 export const WEBHOOK_ENDPOINTS_QUERY = /* GraphQL */ `
   query WebhookEndpoints($tenantId: String!) {
-    webhookEndpoints(tenantId: $tenantId) { endpointId name url isActive authType }
+    webhookEndpoints(tenantId: $tenantId) { ${WEBHOOK_ENDPOINT_FIELDS} }
+  }
+`;
+
+export const TEST_WEBHOOK_ENDPOINT_MUTATION = /* GraphQL */ `
+  mutation TestWebhookEndpoint($tenantId: String!, $endpointId: String!) {
+    testWebhookEndpoint(tenantId: $tenantId, endpointId: $endpointId) { ok statusCode error millis }
   }
 `;
 

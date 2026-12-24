@@ -35,15 +35,18 @@ export interface BuysFrom {
 }
 
 export type EndpointState =
-  | { kind: "delivering"; deliveredPercent7Days: number; lastUpdateAt: string | null }
+  /** deliveredPercent7Days/lastUpdateAt are null when the real backend has no delivery
+   * history to compute them from (it only exposes current failing/queued state). */
+  | { kind: "delivering"; deliveredPercent7Days: number | null; lastUpdateAt: string | null }
   | {
       kind: "failing";
-      since: string;
-      /** The HTTP status the endpoint answers with. */
-      answer: number;
+      since: string | null;
+      /** The HTTP status the endpoint answers with, when known. */
+      answer: number | null;
       queued: number;
-      retryEveryMinutes: number;
-      nextRetryAt: string;
+      /** Retry timing isn't knowable: the real backend has no fixed backoff schedule. */
+      retryEveryMinutes: number | null;
+      nextRetryAt: string | null;
     }
   | { kind: "paused"; queued: number };
 
@@ -83,10 +86,12 @@ export interface OrderChannels {
 }
 
 export interface ResellerDetail extends ResellerSummary {
-  contactEmail: string;
+  contactEmail: string | null;
   buysFrom: BuysFrom[];
   endpoints: Endpoint[];
-  signingSecretEnding: string;
+  /** Null when there's more than one endpoint: the real backend keeps one secret per
+   * endpoint, not one per reseller, so there's no single ending to show here. */
+  signingSecretEnding: string | null;
   quotes: Quote[];
   updateTypes: UpdateType[];
   channels: OrderChannels;
@@ -112,9 +117,10 @@ export interface RegisterResellerInput {
   orderFiles: boolean;
 }
 
-/** Shown once, right after registration. The server keeps only hashes. */
+/** Shown once, right after registration. The server keeps only hashes. One signing
+ * secret per endpoint (the real backend issues one each, not one per reseller). */
 export interface RegisteredReseller {
   reseller: ResellerDetail;
   apiKey: string | null;
-  signingSecret: string;
+  signingSecrets: { url: string; secret: string }[];
 }

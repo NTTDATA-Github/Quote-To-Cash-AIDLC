@@ -25,6 +25,17 @@ def test_register_returns_endpoint_and_raw_secret_once() -> None:
     assert raw_secret.startswith("whsec_")
 
 
+def test_register_rejects_unknown_event_types() -> None:
+    service = _service()
+    with pytest.raises(ValueError, match="unknown event_types"):
+        service.register(
+            tenant_id=TenantId("tnt_demo"),
+            name="Procurement system",
+            url="https://example.com/hooks",
+            event_types=frozenset({"OrderConfirmed", "NotARealEvent"}),
+        )
+
+
 def test_pause_and_resume_round_trip() -> None:
     service = _service()
     endpoint, _ = service.register(
@@ -146,3 +157,45 @@ def test_register_rejects_incomplete_auth_and_stores_nothing(
             auth_secret=secret,
         )
     assert repo.list_by_tenant(TenantId("tnt_demo")) == []
+
+
+class _FakeSender:
+    def __init__(self, result) -> None:
+        self._result = result
+
+    def send(self, url: str, headers: dict[str, str], body: bytes):
+        self.last_url = url
+        self.last_headers = headers
+        self.last_body = body
+        return self._result
+
+
+def test_test_sends_a_signed_request_and_reports_the_result() -> None:
+    from src.modules.integration.webhooks_outbound.application.ports import WebhookSendResult
+
+    svc = _service()
+    endpoint, _ = svc.register(
+        tenant_id=TenantId("tnt_demo"),
+        name="Orders",
+        url="https://reseller.example.com/hook",
+        event_types=None,
+    )
+    sender = _FakeSender(WebhookSendResult(success=True, status_code=200, error=None))
+    result, millis = svc.test(endpoint.endpoint_id, tenant_id=TenantId("tnt_demo"), sender=sender)
+    assert result.success is True
+    assert millis >= 0
+    assert sender.last_url == endpoint.url
+    assert "X-Signature" in sender.last_headers
+
+
+def test_test_unknown_endpoint_raises() -> None:
+    svc = _service()
+    try:
+        svc.test(
+            WebhookEndpointId("whep_nope"),
+            tenant_id=TenantId("tnt_demo"),
+            sender=_FakeSender(None),
+        )
+        raise AssertionError("expected WebhookEndpointNotFound")
+    except Exception as exc:
+        assert "whep_nope" in str(exc)

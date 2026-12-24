@@ -41,7 +41,18 @@ resellers_table = Table(
     _metadata,
     Column("tenant_id", String, primary_key=True),
     Column("name", String, nullable=False),
+    Column("status", String, nullable=False, server_default="active"),
+    Column("contact_email", String, nullable=True),
 )
+
+
+def _reseller_to_model(row: Row) -> Reseller:
+    return Reseller(
+        tenant_id=TenantId(row.tenant_id),
+        name=row.name,
+        status=row.status,
+        contact_email=row.contact_email,
+    )
 
 
 def _to_model(row: Row) -> TenantErpInstanceBinding:
@@ -160,7 +171,11 @@ class PostgresResellerRepository:
     def upsert(self, tenant_id: TenantId, name: str) -> None:
         session = self._session_factory()
         try:
-            stmt = pg_insert(resellers_table).values(tenant_id=str(tenant_id), name=name)
+            stmt = pg_insert(resellers_table).values(
+                tenant_id=str(tenant_id), name=name, status="active"
+            )
+            # Only `name` changes here — an existing row's status/contact_email are left
+            # alone, same as InMemoryResellerRepository.upsert.
             stmt = stmt.on_conflict_do_update(index_elements=["tenant_id"], set_={"name": name})
             session.execute(stmt)
             session.commit()
@@ -178,9 +193,7 @@ class PostgresResellerRepository:
             ).first()
         finally:
             session.close()
-        if row is None:
-            return None
-        return Reseller(tenant_id=TenantId(row.tenant_id), name=row.name)
+        return _reseller_to_model(row) if row is not None else None
 
     def list_all(self) -> list[Reseller]:
         session = self._session_factory()
@@ -188,4 +201,23 @@ class PostgresResellerRepository:
             rows = session.execute(select(resellers_table)).all()
         finally:
             session.close()
-        return [Reseller(tenant_id=TenantId(row.tenant_id), name=row.name) for row in rows]
+        return [_reseller_to_model(row) for row in rows]
+
+    def update(self, reseller: Reseller) -> None:
+        session = self._session_factory()
+        try:
+            session.execute(
+                resellers_table.update()
+                .where(resellers_table.c.tenant_id == str(reseller.tenant_id))
+                .values(
+                    name=reseller.name,
+                    status=reseller.status,
+                    contact_email=reseller.contact_email,
+                )
+            )
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()

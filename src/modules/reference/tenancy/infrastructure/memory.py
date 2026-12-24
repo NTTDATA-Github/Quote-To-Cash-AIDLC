@@ -62,10 +62,19 @@ class InMemoryResellerRepository:
         self._by_tenant: dict[TenantId, Reseller] = {}
 
     def upsert(self, tenant_id: TenantId, name: str) -> None:
-        self._by_tenant[tenant_id] = Reseller(tenant_id=tenant_id, name=name)
+        existing = self._by_tenant.get(tenant_id)
+        self._by_tenant[tenant_id] = Reseller(
+            tenant_id=tenant_id,
+            name=name,
+            status=existing.status if existing else "active",
+            contact_email=existing.contact_email if existing else None,
+        )
 
     def get(self, tenant_id: TenantId) -> Reseller | None:
         return self._by_tenant.get(tenant_id)
 
     def list_all(self) -> list[Reseller]:
         return list(self._by_tenant.values())
+
+    def update(self, reseller: Reseller) -> None:
+        self._by_tenant[reseller.tenant_id] = reseller

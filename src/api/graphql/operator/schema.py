@@ -71,7 +71,9 @@ from src.modules.integration.mapping.domain.errors import (
     ProbeFailed,
 )
 from src.modules.integration.webhooks_outbound.application.service import WebhookEndpointService
-from src.modules.integration.webhooks_outbound.domain.models import DeliveryStatus
+from src.modules.integration.webhooks_outbound.domain.errors import WebhookEndpointNotFound
+from src.modules.integration.webhooks_outbound.domain.models import DeliveryStatus, WebhookDelivery
+from src.modules.integration.webhooks_outbound.infrastructure.http_sender import HttpWebhookSender
 from src.modules.reference.approvals.domain.errors import (
     ApprovalNotFound,
     ApprovalNotPending,
@@ -171,6 +173,7 @@ from .types import (
     UserType,
     WebhookEndpointCreatedType,
     WebhookEndpointType,
+    WebhookTestResultType,
 )
 
 if TYPE_CHECKING:
@@ -664,7 +667,19 @@ def _history_record_to_gql(record: ResendPurgeRecord) -> ResendPurgeRecordType:
     )
 
 
-def endpoint_to_gql(endpoint: WebhookEndpoint) -> WebhookEndpointType:
+def endpoint_to_gql(
+    endpoint: WebhookEndpoint, deliveries: list[WebhookDelivery]
+) -> WebhookEndpointType:
+    """`deliveries` is every delivery for this endpoint's tenant (callers already have
+    that list per-tenant, not per-endpoint) — filtered here to this one endpoint_id.
+
+    `failing` looks only at the *latest* delivery, not at history: an endpoint that once
+    exhausted retries and later delivered fine is not "failing" forever — this is current
+    health, not a lifetime record."""
+    mine = [d for d in deliveries if d.endpoint_id == endpoint.endpoint_id]
+    queued = sum(1 for d in mine if d.status is DeliveryStatus.RETRYING)
+    latest = max(mine, key=lambda d: d.occurred_at, default=None)
+    failing = queued > 0 or (latest is not None and latest.status is DeliveryStatus.FAILED)
     return WebhookEndpointType(
         endpoint_id=str(endpoint.endpoint_id),
         name=endpoint.name,
@@ -672,6 +687,9 @@ def endpoint_to_gql(endpoint: WebhookEndpoint) -> WebhookEndpointType:
         event_types=list(endpoint.event_types) if endpoint.event_types is not None else None,
         is_active=endpoint.is_active,
         auth_type=endpoint.auth_type.value,
+        failing=failing,
+        queued=queued,
+        last_response=latest.last_response if latest is not None else None,
     )
 
 
@@ -680,6 +698,8 @@ def _reseller_to_gql(reseller: Reseller, endpoints: WebhookEndpointRepository) -
         tenant_id=str(reseller.tenant_id),
         name=reseller.name,
         webhook_urls=[e.url for e in endpoints.list_by_tenant(reseller.tenant_id)],
+        status=reseller.status,
+        contact_email=reseller.contact_email,
     )
 
 
@@ -1118,8 +1138,9 @@ class Query:
         """Every webhook URL for one reseller, including paused ones."""
         ctx = info.context
         ctx.require_role(*BACK_OFFICE_ROLES)
+        deliveries = ctx.container.webhook_deliveries.list_by_tenant(TenantId(tenant_id))
         return [
-            endpoint_to_gql(e)
+            endpoint_to_gql(e, deliveries)
             for e in ctx.container.webhook_endpoints.list_by_tenant(TenantId(tenant_id))
         ]
 
@@ -1766,19 +1787,58 @@ class Mutation:
         return _reseller_to_gql(reseller, ctx.container.webhook_endpoints)
 
     @strawberry.mutation
+    def set_reseller_contact_email(
+        self, info: Info[GraphQLContext, None], tenant_id: str, contact_email: str
+    ) -> ResellerType:
+        """BE-14 dependency: where its quote-out/PO-in/status-out email loop sends to."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        reseller = ctx.container.resellers.get(TenantId(tenant_id))
+        if reseller is None:
+            raise Exception(f"reseller not found: {tenant_id}")
+        reseller.contact_email = contact_email.strip() or None
+        ctx.container.resellers.update(reseller)
+        return _reseller_to_gql(reseller, ctx.container.webhook_endpoints)
+
+    @strawberry.mutation
+    def pause_reseller(self, info: Info[GraphQLContext, None], tenant_id: str) -> ResellerType:
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        reseller = ctx.container.resellers.get(TenantId(tenant_id))
+        if reseller is None:
+            raise Exception(f"reseller not found: {tenant_id}")
+        reseller.status = "paused"
+        ctx.container.resellers.update(reseller)
+        return _reseller_to_gql(reseller, ctx.container.webhook_endpoints)
+
+    @strawberry.mutation
+    def resume_reseller(self, info: Info[GraphQLContext, None], tenant_id: str) -> ResellerType:
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        reseller = ctx.container.resellers.get(TenantId(tenant_id))
+        if reseller is None:
+            raise Exception(f"reseller not found: {tenant_id}")
+        reseller.status = "active"
+        ctx.container.resellers.update(reseller)
+        return _reseller_to_gql(reseller, ctx.container.webhook_endpoints)
+
+    @strawberry.mutation
     def register_reseller_webhook(
         self,
         info: Info[GraphQLContext, None],
         tenant_id: str,
         name: str,
         url: str,
+        event_types: list[str] | None = None,
         auth_type: str = "NONE",
         auth_params: JSON | None = None,
         auth_secret: str | None = None,
     ) -> WebhookEndpointCreatedType:
         """Adds a webhook URL for a reseller, on the reseller's behalf. The signing secret
-        is returned once, here, so the operator can hand it to the reseller. `auth_type`,
-        `auth_params` and `auth_secret` describe the credential we send to the URL."""
+        is returned once, here, so the operator can hand it to the reseller. `event_types`
+        is the reseller's chosen subset of DISPATCHABLE_EVENT_TYPES to send; omitted or
+        null subscribes to every one. `auth_type`, `auth_params` and `auth_secret` describe
+        the credential we send to the URL."""
         ctx = info.context
         ctx.require_role("INTEGRATION")
         service = WebhookEndpointService(ctx.container.webhook_endpoints, ctx.container.secrets)
@@ -1787,15 +1847,16 @@ class Mutation:
                 tenant_id=TenantId(tenant_id),
                 name=name,
                 url=url,
-                event_types=None,
+                event_types=frozenset(event_types) if event_types is not None else None,
                 auth_type=AuthType(auth_type),
                 auth_params={str(k): str(v) for k, v in dict(auth_params or {}).items()},
                 auth_secret=auth_secret or None,
             )
         except ValueError as e:
             raise Exception(str(e)) from e
+        deliveries = ctx.container.webhook_deliveries.list_by_tenant(TenantId(tenant_id))
         return WebhookEndpointCreatedType(
-            endpoint=endpoint_to_gql(endpoint), signing_secret=raw_secret
+            endpoint=endpoint_to_gql(endpoint, deliveries), signing_secret=raw_secret
         )
 
     @strawberry.mutation
@@ -2101,9 +2162,9 @@ class Mutation:
         ctx = info.context
         ctx.require_role("INTEGRATION")
         service = WebhookEndpointService(ctx.container.webhook_endpoints, ctx.container.secrets)
-        return endpoint_to_gql(
-            service.pause(WebhookEndpointId(endpoint_id), tenant_id=TenantId(tenant_id))
-        )
+        endpoint = service.pause(WebhookEndpointId(endpoint_id), tenant_id=TenantId(tenant_id))
+        deliveries = ctx.container.webhook_deliveries.list_by_tenant(TenantId(tenant_id))
+        return endpoint_to_gql(endpoint, deliveries)
 
     @strawberry.mutation
     def resume_webhook_endpoint(
@@ -2112,8 +2173,29 @@ class Mutation:
         ctx = info.context
         ctx.require_role("INTEGRATION")
         service = WebhookEndpointService(ctx.container.webhook_endpoints, ctx.container.secrets)
-        return endpoint_to_gql(
-            service.resume(WebhookEndpointId(endpoint_id), tenant_id=TenantId(tenant_id))
+        endpoint = service.resume(WebhookEndpointId(endpoint_id), tenant_id=TenantId(tenant_id))
+        deliveries = ctx.container.webhook_deliveries.list_by_tenant(TenantId(tenant_id))
+        return endpoint_to_gql(endpoint, deliveries)
+
+    @strawberry.mutation
+    def test_webhook_endpoint(
+        self, info: Info[GraphQLContext, None], tenant_id: str, endpoint_id: str
+    ) -> WebhookTestResultType:
+        """BE-10's connection test: fires one signed request at the endpoint right now,
+        same signing/auth as a real delivery, without touching delivery history."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        service = WebhookEndpointService(ctx.container.webhook_endpoints, ctx.container.secrets)
+        try:
+            result, millis = service.test(
+                WebhookEndpointId(endpoint_id),
+                tenant_id=TenantId(tenant_id),
+                sender=HttpWebhookSender(),
+            )
+        except WebhookEndpointNotFound as e:
+            raise Exception(str(e)) from e
+        return WebhookTestResultType(
+            ok=result.success, status_code=result.status_code, error=result.error, millis=millis
         )
 
     @strawberry.mutation

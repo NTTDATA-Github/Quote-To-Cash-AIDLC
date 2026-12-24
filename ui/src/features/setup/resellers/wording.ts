@@ -57,17 +57,25 @@ export function filterResellers(list: ResellerSummary[], f: ResellerFilters): Re
 
 export function endpointBadge(s: EndpointState): { tone: Tone; label: string } {
   if (s.kind === "delivering") return { tone: "success", label: "Delivering" };
-  if (s.kind === "failing") return { tone: "danger", label: `Failing since ${formatTime(s.since)}` };
+  if (s.kind === "failing") {
+    return { tone: "danger", label: s.since === null ? "Failing" : `Failing since ${formatTime(s.since)}` };
+  }
   return { tone: "neutral", label: "Paused" };
 }
 
 export function endpointLine(s: EndpointState): string {
   if (s.kind === "delivering") {
     const last = s.lastUpdateAt ? `last update ${formatTime(s.lastUpdateAt)}` : "no updates yet";
-    return `${String(s.deliveredPercent7Days)}% delivered in the last 7 days · ${last}`;
+    const rate = s.deliveredPercent7Days === null ? "Delivering" : `${s.deliveredPercent7Days}% delivered`;
+    return `${rate} in the last 7 days · ${last}`;
   }
   if (s.kind === "failing") {
-    return `Answers ${s.answer}. ${s.queued} updates queued, retried every ${s.retryEveryMinutes} minutes, next at ${formatTime(s.nextRetryAt)}.`;
+    const answer = s.answer === null ? "Failing" : `Answers ${s.answer}`;
+    const retry =
+      s.retryEveryMinutes === null || s.nextRetryAt === null
+        ? "retried automatically"
+        : `retried every ${s.retryEveryMinutes} minutes, next at ${formatTime(s.nextRetryAt)}`;
+    return `${answer}. ${s.queued} updates queued, ${retry}.`;
   }
   return `Paused. ${s.queued} updates queued until you resume it.`;
 }

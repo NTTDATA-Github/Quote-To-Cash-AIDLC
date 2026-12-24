@@ -205,8 +205,9 @@ export function EndpointsPanel({ reseller }: { reseller: ResellerDetail }) {
         />
       )}
       <Caption as="p">
-        {full && `Up to ${MAX_ENDPOINTS} endpoints. `}Every update is signed (HMAC-SHA256, secret ending ••
-        {reseller.signingSecretEnding}). Endpoints that fail for 24 hours are paused, and you are told.
+        {full && `Up to ${MAX_ENDPOINTS} endpoints. `}Every update is signed (HMAC-SHA256
+        {reseller.signingSecretEnding && <>, secret ending ••{reseller.signingSecretEnding}</>}). Endpoints
+        that fail for 24 hours are paused, and you are told.
       </Caption>
     </Panel>
   );
