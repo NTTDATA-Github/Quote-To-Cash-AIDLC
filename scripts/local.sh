@@ -137,7 +137,11 @@ up() {
   wait_for "Odoo" 150 curl -sf http://127.0.0.1:8069/web/login
 
   stop_bg
-  start_bg api "$PY" -m uvicorn src.api.app:app --host 127.0.0.1 --port 8000
+  # --http h11: this .venv's httptools build raises `AttributeError: module 'httptools'
+  # has no attribute 'HttpRequestParser'` on the first real request (uvicorn's default
+  # auto-detect picks it anyway) - flagged by BE-18's own session, which had to kill and
+  # restart the API by hand with this flag mid-session to get a working process at all.
+  start_bg api "$PY" -m uvicorn src.api.app:app --host 127.0.0.1 --port 8000 --http h11
   wait_for "API" 60 curl -sf http://127.0.0.1:8000/livez
 
   # Seeds the in-memory API process, so it must run after every API start.

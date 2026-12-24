@@ -4,6 +4,7 @@ title: Dry run + Request Tester — real new backend surface (BE-12 slice 2)
 category: backend
 severity: Medium
 source: BE-12's own scope, split out after Slice 1 closed (2026-12-24) — real new work, nothing to reuse but POC code
+status: Closed (commit f5ba96c)
 ---
 
 ## Area
@@ -54,3 +55,46 @@ correctly before going live.
 - [BE-12](BE-12-connection-health-and-detail.md) — Slice 1 (health/checks/secrets), closed;
   this is Slice 2.
 - [BE-15](BE-15-finish-adapter-retirement.md) — `poc/` deletion; do this ticket first.
+
+## Closed
+
+Commit `f5ba96c`. `preview.py` (new) ports the POC's dry-run/origin-tracking logic onto
+the real `Profile`/`Step`/`Scope` model — zero `poc/` imports — wired into real resolvers
+(`dryRunConnectionDraft`, `testerSetup`, `prepareTesterRequest`, `runTesterRequest`) and
+the UI (`connections/api.ts`'s dry-run gate, `tester/api.ts` fully off fixtures).
+`WRITE_OPERATIONS = {submit, cancel}` is the one source of truth for the sandbox-only
+live-write gate; `timeout_seconds` is enforced at the real per-request call site for both
+`submit` and the Tester's own generic-read path.
+
+Fifteen real defects were found and fixed across four `advisor()` review rounds before
+this was reported done, each with a regression test and a live re-check — among them: a
+missing field inside a `template` rule replaced the whole value instead of just itself; a
+failed live run looked identical to a success; a blank cancel id could have gone out over
+the wire; "no sign-in needed" was wrong for every Odoo call; a connection with no real
+orders yet couldn't be tested at all. Full account in the session's own report.
+
+Independently re-verified before committing: full test suite (791 backend, 96 UI) and
+lint all passed; 8 of the highest-risk claims spot-checked directly against the code
+(write-ops gate, cancel guard, the JSON-RPC envelope against the real sender, template
+filter preservation, timeout enforcement at both call sites) all confirmed exactly as
+reported; 3 of the live-browser claims (missing-field placeholder naming, a failed run
+showing no stale "understood" panel, a genuine 404 shown bare rather than as "404 OK")
+re-driven live again, independently, with the same result.
+
+**Surfaced, not caused**: the Connect wizard's SAP step 7 now honestly fails (`✗ 'sap-s4'
+isn't supported yet.`), where the old fixture-only dry run always silently said "ready."
+Confirmed pre-existing: `registry.py` (last touched by BE-17) deliberately never registers
+SAP's real adapter, per ADR-0021/0022 — not a regression this ticket introduced.
+
+**Shared-checkout note**: this session's own `ports.py` field (`ErpTarget.timeout_seconds`)
+was committed separately, just ahead of this commit, after a concurrent commit on this
+same branch (BE-24's fix) staged the whole of `composition.py` mid-session and picked up
+one of this ticket's own not-yet-committed lines — without the matching `ports.py` field,
+that line would have raised `TypeError` on the first ERP connection resolved. Caught and
+fixed before anything else landed; see commit `db35a10`.
+
+**Left for later, flagged not silently skipped**: `saveTestExample` has no backend
+persistence and rejects clearly rather than faking a save; `goLive` (creating a real
+connection from a draft) stays fixture — no backend mutation exists yet; `scripts/local.sh`
+doesn't pass the `--http h11` flag this environment's `uvicorn` needs (worked around this
+session, not fixed in the script).
