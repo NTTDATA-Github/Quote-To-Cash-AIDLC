@@ -1,11 +1,10 @@
 """ERP adapter registry — the one place a new ERP integration is wired in.
 
-NetSuite and Odoo are now served by `ConfigEngineAdapter`, reading their behavior from
-the declarative `Profile`s under `config_engine/infrastructure/builtin_profiles/`
-instead of the hand-written `NetSuiteAdapter`/`OdooAdapter` classes (kept only for
-`scripts/mcp_erp.py`'s own, separate adapter map and for differential tests proving the
-engine reproduces them exactly — see `tests/integration/test_netsuite_differential.py`
-and `test_odoo_differential.py`).
+NetSuite and Odoo are served by `ConfigEngineAdapter`, reading their behavior from the
+declarative `Profile`s under `config_engine/infrastructure/builtin_profiles/`. The
+hand-written `NetSuiteAdapter`/`OdooAdapter` classes they replaced are deleted (BE-15,
+adapter retirement finished) — `scripts/mcp_erp.py` now drives NetSuite through
+`ConfigEngineAdapter` too (its own, separate instantiation, not this registry — ADR-0026).
 
 To add a new ERP:
   1. Write a declarative `Profile` (JSON) under `config_engine/infrastructure/

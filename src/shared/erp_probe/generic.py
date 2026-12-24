@@ -1,7 +1,7 @@
 """`GenericErpProbe` — makes a small number of authenticated HTTP calls against an ERP,
 to fetch sample records (for the mapping proposer) or just to confirm an endpoint is
 reachable (the erp_instances "test endpoint" action). Stdlib-only client (same discipline
-as `OdooAdapter`): no requests/httpx, no provider SDK.
+as the config-engine's `http_executor.py`): no requests/httpx, no provider SDK.
 
 Declarative auth only (`src.shared.erp_auth`) — anything needing a handshake or a
 redirect UI still goes through the manual sample-file upload path

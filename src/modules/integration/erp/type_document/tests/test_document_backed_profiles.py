@@ -1,7 +1,7 @@
 """BE-17: `DocumentBackedProfileRepository` overlays a live Field Mapping document's `send`
 rows onto the static builtin `Profile` — proves the overlay itself, in isolation from any
-real HTTP transport (see `tests/integration/test_netsuite_differential.py`/
-`test_odoo_differential.py` for the wire-level proof)."""
+real HTTP transport (see `tests/integration/test_netsuite_engine_against_mock.py`/
+`test_odoo_engine_against_fake_rpc.py` for the wire-level proof)."""
 
 from __future__ import annotations
 

@@ -1,9 +1,10 @@
-"""Parity proof for the Odoo `Profile`, mirroring `tests/.../test_odoo_adapter.py`'s own
-scenarios one-for-one — but since Odoo (unlike NetSuite/SAP) has no offline mock server, the
-seam faked here is the JSON-RPC HTTP call itself (`urllib.request.urlopen`), the same depth
-`test_odoo_adapter.py` fakes at (`_execute`) one level up. A canned-response dispatcher
-plays the part of a live Odoo: each test asserts on exactly the `model`/`method`/`args` the
-engine sent, the same way the original test's `fake_execute` does.
+"""Parity proof for the Odoo `Profile`, mirroring the hand-written `OdooAdapter`'s own unit
+tests' scenarios one-for-one (that adapter and its tests are since deleted, BE-15) — but
+since Odoo (unlike NetSuite/SAP) has no offline mock server, the seam faked here is the
+JSON-RPC HTTP call itself (`urllib.request.urlopen`), the same depth the original tests faked
+at (`_execute`) one level up. A canned-response dispatcher plays the part of a live Odoo:
+each test asserts on exactly the `model`/`method`/`args` the engine sent, the same way the
+original tests' `fake_execute` did.
 """
 
 from __future__ import annotations

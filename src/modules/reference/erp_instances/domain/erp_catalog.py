@@ -80,8 +80,8 @@ ERP_CATALOG: tuple[ErpSpec, ...] = (
         # NetSuite's real auth is OAuth 1.0a request signing (TBA) — a fresh HMAC-SHA256
         # signature per request, not a static header any AuthType strategy can produce
         # (see erp_auth/strategies.py's module docstring). NONE here is honest, not a
-        # placeholder: NetSuiteAdapter signs every request itself from `credentials`/
-        # `secret` below, bypassing auth_type entirely, the same as delivery does.
+        # placeholder: the NETSUITE ConfigEngineAdapter signs every request itself from
+        # `credentials`/`secret` below, bypassing auth_type entirely, the same as delivery does.
         # "Test erp_instance" (the generic probe) can't verify a NetSuite erp_instance for the
         # same reason; use Submit order or Discover orders to prove it's reachable instead.
         auth_type="NONE",

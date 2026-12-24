@@ -2,10 +2,10 @@
 `OrderReadyForDelivery` event, handled by the real `DeliveryHandler`, resolving its
 adapter through the real `build_adapter_registry` (erp_adapter_mode="real", the
 default), submitting to a real mock NetSuite server over the wire. Every other test
-constructs `ConfigEngineAdapter`/`NetSuiteAdapter` directly — this is the first one that
-goes through `composition.py`'s own `_resolve_adapter_for`, so a wiring mistake there
-(e.g. the registry swap pointing `adapter_for` at the wrong object) would show up here
-and nowhere else."""
+constructs `ConfigEngineAdapter` directly — this is the first one that goes through
+`composition.py`'s own `_resolve_adapter_for`, so a wiring mistake there (e.g. the
+registry pointing `adapter_for` at the wrong object) would show up here and nowhere
+else."""
 
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ from scripts.mock_netsuite import MockNetSuiteState, make_handler, seed_default
 from src.composition import _resolve_adapter_for
 from src.modules.integration.erp.application.delivery import DeliveryHandler
 from src.modules.integration.erp.application.ports import ErpTarget
-from src.modules.integration.erp.infrastructure.netsuite_adapter import NetSuiteAdapter
 from src.shared.config import get_settings
 from src.shared.eventsourcing import StoredEvent
 
@@ -128,18 +127,9 @@ def test_order_ready_for_delivery_reaches_the_mock_through_the_real_registry(
     erp_order_id = cmds.calls[0][1]
     assert erp_order_id in state.transactions
 
-    # Compare the exact payload with what the OLD adapter would have sent for the
-    # identical order, proving the registry swap didn't silently change what reaches
-    # the wire for a real delivery, not just for a directly-constructed adapter.
-    old_result = NetSuiteAdapter().submit(
-        target,
-        dict(payload, order_id="ord_real_wiring_old", client_reference="PO-real-wiring-old"),
-    )
-    assert old_result.success
-    old_txn = state.transactions[old_result.erp_order_id]
-    new_txn = state.transactions[erp_order_id]
-    assert old_txn.entity == new_txn.entity
-    assert [line["itemid"] for line in old_txn.lines] == [line["itemid"] for line in new_txn.lines]
-    assert [line["quantity"] for line in old_txn.lines] == [
-        line["quantity"] for line in new_txn.lines
-    ]
+    # Proves what actually reached the wire for this real delivery, not just that
+    # `handle()` reported success.
+    txn = state.transactions[erp_order_id]
+    assert txn.entity == "101"
+    assert [line["itemid"] for line in txn.lines] == ["ANVIL"]
+    assert [line["quantity"] for line in txn.lines] == [2]

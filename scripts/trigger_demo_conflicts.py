@@ -9,7 +9,7 @@ fabricated reason text.
 Covers all 7 categories:
   - PRODUCT_NOT_FOUND, CUSTOMER_ON_HOLD, PRICE_MISMATCH: as before.
   - ADDRESS_PROBLEM: a real, incomplete ship-to address (no postal code) - NetSuite itself
-    now validates `shipAddress` on create (netsuite_adapter.py + mock_netsuite.py).
+    now validates `shipAddress` on create (builtin_profiles/netsuite.json + mock_netsuite.py).
   - DUPLICATE_ORDER: two different platform orders submitted with the same PO/client
     reference for the same customer - NetSuite's own duplicate-PO check (`otherRefNum`).
   - ERP_UNREACHABLE: the erp_instance's `base_url` is pointed at an unreachable address for

@@ -1,7 +1,10 @@
 """`ConfigEngineAdapter` — one `ErpAdapter` implementation for every config-driven ERP type,
 reading its `Profile` from a `ProfileRepository` and executing it via `executor.run_operation`.
-Replaces the hand-written `NetSuiteAdapter`/`OdooAdapter`/`SapAdapter` classes; the ERP-specific
+Replaced the hand-written `NetSuiteAdapter`/`OdooAdapter` classes (BE-15: both deleted once
+`scripts/mcp_erp.py`, the only other caller, no longer needed them); the ERP-specific
 knowledge they hard-coded in Python now lives in a `Profile` (`infrastructure/builtin_profiles.py`).
+`SapAdapter` is a separate case — read-only, MCP-only, deliberately never registered for
+delivery (ADR-0021/0022/0026) — so it was never replaced by this class.
 """
 
 from __future__ import annotations
@@ -85,6 +88,12 @@ class ConfigEngineAdapter:
             self.test_connection_detail = self._test_connection_detail
         if "fetch_order" in profile.operations:
             self.fetch_order = self._fetch_order
+        # MCP-only (BE-15): self-serve SKU/customer lookups for scripts/mcp_erp.py's
+        # list_items/list_customers tools, same capability-gated getattr pattern.
+        if "list_items" in profile.operations:
+            self.list_items = self._list_items
+        if "list_customers" in profile.operations:
+            self.list_customers = self._list_customers
 
     def _profile(self, connection_id: str | None = None) -> Profile | None:
         # The 1-arg call shape every pre-BE-17 `ProfileRepository` fake/implementation
@@ -418,6 +427,39 @@ class ConfigEngineAdapter:
             client_reference=str(order.get("client_reference") or order["erp_order_id"]),
             lines=tuple(lines),
             erp_company_id=str(order.get("erp_company_id") or ""),
+        )
+
+    def _list_items(self, target: ErpTarget) -> list[dict[str, str]]:
+        """Known items a submitted order's lines can reference, as {"sku", "item_id"} —
+        bound onto the instance only when the profile defines a `list_items` operation
+        (BE-15, MCP-only: see `OperationName`'s docstring)."""
+        profile = self._profile()
+        if profile is None:
+            return []
+        scope = self._scope(profile, target, {})
+        try:
+            result, _saved = self._run(profile, "list_items", scope, target)
+        except (MappingError, ProfileHttpError):
+            return []
+        return [
+            {"sku": str(row["sku"]), "item_id": str(row["item_id"])}
+            for row in _records(result)
+            if row.get("sku") and row.get("item_id")
+        ]
+
+    def _list_customers(self, target: ErpTarget) -> list[str]:
+        """Known customer ids an order can be submitted for — bound onto the instance only
+        when the profile defines a `list_customers` operation (BE-15, MCP-only)."""
+        profile = self._profile()
+        if profile is None:
+            return []
+        scope = self._scope(profile, target, {})
+        try:
+            result, _saved = self._run(profile, "list_customers", scope, target)
+        except (MappingError, ProfileHttpError):
+            return []
+        return sorted(
+            {str(row["customer_id"]) for row in _records(result) if row.get("customer_id")}
         )
 
     def fetch_partner_orders(self, target: ErpTarget, partner_id: str) -> list[ErpPartnerOrder]:
