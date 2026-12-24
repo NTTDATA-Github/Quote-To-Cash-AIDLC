@@ -45,6 +45,27 @@ change that benefits from a scheduled, reviewable cutover rather than an instant
 in-flight orders and open conflicts on the old connection need to resolve before the
 switch, which a same-call mutation can't account for.
 
+## Update (2026-12-24): BE-01 already built the approval half
+
+BE-01 (closed) built the generic `ApprovalRequest` primitive and a `subsidiary_move` kind
+on it already: `requestSubsidiaryMove(subsidiaryId, erpInstanceId, erpCompanyId,
+switchOverOn, note)` opens a pending request without touching the live route; approving
+(via BE-01's `approveRequest`/`rejectRequest`, ADMIN-only, self-approval refused
+server-side) calls the existing `setErpRoute` logic; `setErpRoute` itself now refuses a
+second, different direct route once one exists. BE-01 also built the shared
+`ApprovalActions` UI component and mounted it on the Subsidiary detail page — but it
+renders nothing today because the page has no real subsidiary ids (`ui/src/data/
+subsidiaries/` is 100% fixture-backed; fixture ids like `"sub-netsuite-distribution"`
+never match real `oc_<hex>` ids).
+
+**So this ticket's approval-workflow acceptance criteria (requesting doesn't change the
+live route; pending request visible; approve applies; reject discards) are already built
+on the backend — don't rebuild them.** What's left is wiring real subsidiary data through
+so that machinery (and BE-01's already-mounted UI) actually works: the missing display
+fields below, a real GraphQL-backed Subsidiaries page (replacing the fixture layer,
+similar to what FE-19 did for Orders), and exposing the pending request on the real
+`SubsidiaryType` so the UI's "requested move, not yet approved" banner has real data.
+
 ## Recommended fix
 
 - Extend `SubsidiaryType` with the missing display fields (`status`, `problems`,
@@ -52,16 +73,14 @@ switch, which a same-call mutation can't account for.
   `status`) derived from existing order/conflict/erp_instance state rather than new columns.
 - Add a companies-for-connection query so the subsidiary form's "where its orders go"
   picker has something real to read from an ERP instance, instead of a fixture list.
-- Build the pending-move approval on BE-01's workflow rather than inventing a second one: a
-  requested subsidiary move is a pending change of the same shape BE-01 already needs (who
-  requested it, who can approve it, what it does once approved).
-- Add a `requestSubsidiaryMove(subsidiaryId, toConnectionId, switchOverOn, note)` mutation
-  that records the request without changing the live route, and have the approval
-  workflow's "approve" action invoke the existing `setErpRoute` logic on `switchOverOn`
-  (or immediately, if that's the simpler first cut — the UI doesn't require a true
-  scheduled job on day one, only that nothing moves before approval).
+- The approval mechanism itself (decided above) is already built — use
+  `requestSubsidiaryMove`/`approveRequest`/`rejectRequest` as-is, don't rebuild them.
 - Expose the pending request on `SubsidiaryType` so the UI can render the "requested move,
-  not yet approved" banner it already has a type for.
+  not yet approved" banner it already has a type for, and so BE-01's already-mounted
+  `ApprovalActions` component has something real to show.
+- Replace the fixture-only Subsidiaries data layer (`ui/src/data/subsidiaries/`) with real
+  GraphQL calls, same pattern FE-19 used for Orders — this is what makes everything above
+  (and BE-01's inert UI) actually functional rather than just schema-complete.
 
 ## Acceptance criteria
 
@@ -70,10 +89,12 @@ switch, which a same-call mutation can't account for.
       go" picker — including a composite SAP sales-area shape, not just one string id.
 - [ ] A query returns a subsidiary's reseller usage (total and top resellers by recent
       order count).
-- [ ] Requesting a subsidiary move does not change its live ERP route.
-- [ ] The pending request is visible on the subsidiary.
-- [ ] Approving the request (via BE-01's workflow) applies the route change.
-- [ ] Rejecting it discards the request with no change to the live route.
+- [x] Requesting/approving/rejecting a subsidiary move: already built by BE-01 — reuse,
+      don't rebuild.
+- [ ] The pending request is visible on the real `SubsidiaryType` (not just existing on
+      the backend primitive).
+- [ ] The Subsidiaries page is wired to real GraphQL data (no more fixtures), so BE-01's
+      already-mounted `ApprovalActions` component is functional on this page too.
 
 ## Related
 
