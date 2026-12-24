@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Badge, ButtonLink, Caption, Cluster, Divided, Panel, Split, Table } from "@/components";
+import { ApprovalActions } from "@/features/approvals/ApprovalActions";
 import type { ErpTypeDetail, ErpTypeVersion } from "@/data/types";
 import { formatDay } from "@/lib/format";
 import { HEALTH } from "@/lib/health";
@@ -112,6 +113,10 @@ export function ErpTypeOverviewPage() {
             )}
           </Panel>
           <Panel title="Versions">
+            {/* Real (BE-01), against the real ERP type document for this erpType — same
+             * real/fixture split as the chat panel above: a draft saved through it (or a
+             * hand edit, once that's wired) opens a real approval here. */}
+            <ApprovalActions kind="erp_type_draft" subjectId={type.id} />
             <Divided>
               {type.versions.map((v) => (
                 <VersionRow key={v.version} v={v} typeId={type.id} />

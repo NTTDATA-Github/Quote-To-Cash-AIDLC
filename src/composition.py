@@ -132,6 +132,9 @@ from src.modules.integration.webhooks_outbound.infrastructure.postgres import (
     PostgresWebhookDeliveryRepository,
     PostgresWebhookEndpointRepository,
 )
+from src.modules.reference.approvals.application.service import ApprovalService
+from src.modules.reference.approvals.infrastructure.memory import MemoryApprovalRepository
+from src.modules.reference.approvals.infrastructure.postgres import PostgresApprovalRepository
 from src.modules.reference.erp_instances.application.service import ErpInstanceService
 from src.modules.reference.erp_instances.infrastructure.memory import InMemoryErpInstanceRepository
 from src.modules.reference.erp_instances.infrastructure.postgres import (
@@ -227,6 +230,7 @@ if TYPE_CHECKING:
         WebhookDeliveryRepository,
         WebhookEndpointRepository,
     )
+    from src.modules.reference.approvals.domain.models import ApprovalRequest
     from src.modules.reference.erp_instances.application.ports import (
         ErpInstanceRepository,
         NativeConnectionProbe,
@@ -692,6 +696,11 @@ class Container:
     # already drives, and does not (yet) feed back into live delivery — see the BE-08
     # report).
     type_document_service: TypeDocumentService
+    # BE-01: the generic pending/approve/reject primitive. `approvals.request`'s callers
+    # (the GraphQL layer) own which `kind`s exist and what their payload means; the
+    # kind -> applier wiring (what actually happens on approve) lives below, in each
+    # profile builder, so this module never imports type_document/quoting.
+    approvals: ApprovalService
     # BE-13: real extraction behind the Field Mapping chat panel — never applies anything
     # itself, only proposes (see `apply_field_change` for the accept step).
     mapping_chat_proposer: FieldMappingChatProposer
@@ -906,6 +915,30 @@ def _seed_demo_conflicts(container: Container, repo: EventSourcedRepository[Orde
     container.drain()
 
 
+def _approval_appliers(
+    type_document_service: TypeDocumentService, quote_service: QuoteService
+) -> dict[str, Callable[[ApprovalRequest], None]]:
+    """The two approvable kinds BE-01 ships with. A new kind is one more entry here —
+    the `approvals` module itself never changes."""
+
+    def apply_erp_type_draft(approved: ApprovalRequest) -> None:
+        type_document_service.approve_version(
+            approved.subject_id, int(approved.payload["version"]), approved.decided_by
+        )
+
+    def apply_subsidiary_move(approved: ApprovalRequest) -> None:
+        quote_service.set_erp_route(
+            approved.subject_id,
+            approved.payload["erp_instance_id"],
+            approved.payload.get("erp_company_id", ""),
+        )
+
+    return {
+        "erp_type_draft": apply_erp_type_draft,
+        "subsidiary_move": apply_subsidiary_move,
+    }
+
+
 def _build_memory_container(settings: Settings) -> Container:
     event_store = InMemoryEventStore()
     bus = InMemoryMessageBus()
@@ -945,6 +978,9 @@ def _build_memory_container(settings: Settings) -> Container:
     adapter_for = _memory_erp_adapter(settings, type_document_service)
     mapping_chat_proposer: FieldMappingChatProposer = StubFieldMappingChatProposer()
     connection_override_proposer: ConnectionOverrideProposer = StubConnectionOverrideProposer()
+    approvals = ApprovalService(
+        MemoryApprovalRepository(), _approval_appliers(type_document_service, quote_service)
+    )
 
     processor = OrderProcessor(repo, TenancyBindingQuery(bindings))
     conflicts = ConflictService(
@@ -1129,6 +1165,7 @@ def _build_memory_container(settings: Settings) -> Container:
         type_document_service=type_document_service,
         mapping_chat_proposer=mapping_chat_proposer,
         connection_override_proposer=connection_override_proposer,
+        approvals=approvals,
     )
     if settings.demo_reject_erp_customers:
         _seed_demo_conflicts(container, repo)
@@ -1355,6 +1392,10 @@ def _build_postgres_container(settings: Settings) -> Container:
         secret_ref_lookup=_secret_refs_for_erp_type(erp_instances),
     )
     adapter_for = _resolve_adapter_for(settings, type_document_service)
+    approvals = ApprovalService(
+        PostgresApprovalRepository(session_factory),
+        _approval_appliers(type_document_service, quote_service),
+    )
 
     erp_instances_resolver = ErpInstancesResolver(erp_instances, secrets)
     status_applier = StatusApplier(repo)
@@ -1517,4 +1558,5 @@ def _build_postgres_container(settings: Settings) -> Container:
         type_document_service=type_document_service,
         mapping_chat_proposer=mapping_chat_proposer,
         connection_override_proposer=connection_override_proposer,
+        approvals=approvals,
     )

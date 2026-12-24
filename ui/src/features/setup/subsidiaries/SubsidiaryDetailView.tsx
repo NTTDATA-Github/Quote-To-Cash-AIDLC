@@ -19,6 +19,7 @@ import {
 import { subsidiariesApi } from "@/data/subsidiaries/api";
 import { keys, queries } from "@/data/subsidiaries/queries";
 import type { ResellerUse, SubsidiaryDetail } from "@/data/subsidiaries/types";
+import { ApprovalActions } from "@/features/approvals/ApprovalActions";
 import { HEALTH } from "@/lib/health";
 import { ChangeConnectionDialog } from "./ChangeConnectionDialog";
 import { formatDate } from "./dates";
@@ -150,6 +151,12 @@ function WhereOrdersGo({ s }: { s: SubsidiaryDetail }) {
           </Badge>
         </p>
       )}
+      {/* Real (BE-01), against the real `subsidiary_move` approval for this subsidiary's
+       * own id — this page's other data is still fixture (BE-09), so until a subsidiary is
+       * requested through the real `requestSubsidiaryMove` mutation this stays empty; it's
+       * not wired to the fixture `pendingMove` banner above on purpose (see the BE-01
+       * report). */}
+      <ApprovalActions kind="subsidiary_move" subjectId={s.id} />
       <Cluster gap="md">
         <Button
           disabled={s.pendingMove !== null}

@@ -66,6 +66,12 @@ from src.modules.integration.mapping.domain.errors import (
     ProbeFailed,
 )
 from src.modules.integration.webhooks_outbound.application.service import WebhookEndpointService
+from src.modules.reference.approvals.domain.errors import (
+    ApprovalNotFound,
+    ApprovalNotPending,
+    SelfApprovalNotAllowed,
+)
+from src.modules.reference.approvals.domain.models import ApprovalRequest, ApprovalStatus
 from src.modules.reference.erp_instances.application.service import ErpInstanceService
 from src.modules.reference.erp_instances.domain.erp_catalog import ERP_CATALOG
 from src.modules.reference.erp_instances.domain.errors import (
@@ -87,6 +93,7 @@ from src.shared.types import BindingId, ErpInstanceId, OrderId, TenantId, Webhoo
 
 from .types import (
     AdapterRunType,
+    ApprovalRequestType,
     AuthConfigInput,
     BindingType,
     CanonicalSchemaType,
@@ -184,7 +191,7 @@ if TYPE_CHECKING:
 
     from ..context import GraphQLContext
 
-from ..context import BACK_OFFICE_ROLES
+from ..context import ADMIN, BACK_OFFICE_ROLES
 
 logger = logging.getLogger(__name__)
 
@@ -485,6 +492,32 @@ def _company_to_gql(company: Subsidiary) -> SubsidiaryType:
         country=company.country,
         language=company.language,
     )
+
+
+def _approval_to_gql(request: ApprovalRequest) -> ApprovalRequestType:
+    return ApprovalRequestType(
+        approval_id=request.approval_id,
+        kind=request.kind,
+        subject_id=request.subject_id,
+        payload=dict(request.payload),
+        status=request.status.value,
+        requested_by=request.requested_by,
+        requested_at=request.requested_at,
+        decided_by=request.decided_by,
+        decided_at=request.decided_at,
+        note=request.note,
+    )
+
+
+def _open_draft_approval(ctx: GraphQLContext, erp_type: str, result, requested_by: str) -> None:
+    """Opens a PENDING `erp_type_draft` approval for a just-saved version (BE-01) — called
+    from both `saveTypeDocumentDraft` and `applyFieldMappingChatChange`, the two paths
+    that write a new draft version. A failed save (`result.saved` false — `syntax`/`schema`
+    check failed) persisted nothing, so there is nothing to approve."""
+    if result.saved:
+        ctx.container.approvals.request(
+            "erp_type_draft", erp_type, {"version": str(result.view.version)}, requested_by
+        )
 
 
 def _mapping_job_to_gql(job: MappingJob) -> MappingJobType:
@@ -1129,6 +1162,31 @@ class Query:
             logger.exception("Keycloak admin error listing users")
             raise Exception("Could not load accounts right now. Please try again.") from e
 
+    # --- BE-01: approvals ---
+    @strawberry.field
+    def pending_approvals(
+        self, info: Info[GraphQLContext, None], kind: str | None = None
+    ) -> list[ApprovalRequestType]:
+        """Every PENDING request, optionally scoped to one `kind` ("erp_type_draft" /
+        "subsidiary_move") — lets a requester see their own request is still waiting, and
+        an approver see everything open, not just a count."""
+        ctx = info.context
+        ctx.require_role(*BACK_OFFICE_ROLES)
+        return [
+            _approval_to_gql(r)
+            for r in ctx.container.approvals.list(kind=kind, status=ApprovalStatus.PENDING)
+        ]
+
+    @strawberry.field
+    def pending_approval_count(self, info: Info[GraphQLContext, None]) -> int:
+        """ "Pending my approval" (BE-01 decision: a queryable badge, no email) — 0 for a
+        role that can never approve anything, so a polled nav badge never has to branch on
+        role itself."""
+        ctx = info.context
+        if ADMIN not in ctx.roles:
+            return 0
+        return ctx.container.approvals.pending_count(exclude_requested_by=ctx.username)
+
 
 @strawberry.type
 class Mutation:
@@ -1655,9 +1713,19 @@ class Mutation:
         erp_company_id: str,
     ) -> SubsidiaryType:
         """Which ERP erp_instance this subsidiary uses, and which company id on that
-        erp_instance is this subsidiary. The company id is read off the quotation."""
+        erp_instance is this subsidiary. The company id is read off the quotation.
+
+        First assignment (or re-asserting the same erp_instance) only — BE-01: once a
+        subsidiary already has a different route, moving it needs `requestSubsidiaryMove`
+        and an ADMIN's approval, not a direct call here."""
         ctx = info.context
         ctx.require_role("INTEGRATION")
+        current = ctx.container.quote_service.get_erp_route(subsidiary_id)
+        if current is not None and current != erp_instance_id:
+            raise Exception(
+                f"subsidiary '{subsidiary_id}' already routes to '{current}' — use "
+                "requestSubsidiaryMove, which needs approval, to change it"
+            )
         ctx.container.quote_service.set_erp_route(subsidiary_id, erp_instance_id, erp_company_id)
         company = ctx.container.quote_service.get_subsidiary(subsidiary_id)
         assert company is not None
@@ -1947,25 +2015,12 @@ class Mutation:
             )
         except StaleVersion as e:
             raise Exception(str(e)) from e
+        _open_draft_approval(ctx, erp_type, result, ctx.username)
         return SaveDocumentResultType(
             saved=result.saved,
             checks=[_check_to_gql(c) for c in result.checks],
             view=_document_view_to_gql(result.view),
         )
-
-    @strawberry.mutation
-    def approve_type_document_version(
-        self, info: Info[GraphQLContext, None], erp_type: str, version: int
-    ) -> DocumentViewType:
-        ctx = info.context
-        ctx.require_role("INTEGRATION")
-        try:
-            view = ctx.container.type_document_service.approve_version(
-                erp_type, version, ctx.username
-            )
-        except TypeDocumentNotFound as e:
-            raise Exception(str(e)) from e
-        return _document_view_to_gql(view)
 
     @strawberry.mutation
     def save_connection_override_draft(
@@ -2002,6 +2057,74 @@ class Mutation:
         except TypeDocumentNotFound as e:
             raise Exception(str(e)) from e
         return True
+
+    # --- BE-01: generic pending/approve/reject (ERP type drafts + subsidiary moves) ---
+    @strawberry.mutation
+    def approve_request(
+        self, info: Info[GraphQLContext, None], approval_id: str
+    ) -> ApprovalRequestType:
+        """ADMIN approves a pending request (BE-01 decision) — applies that kind's effect
+        (promotes the draft to live, applies the subsidiary's new route, ...) first, and
+        only then marks it APPROVED; a requester can never approve their own request,
+        enforced here, not just hidden in the UI."""
+        ctx = info.context
+        ctx.require_role("ADMIN")
+        try:
+            decided = ctx.container.approvals.approve(approval_id, ctx.username)
+        except (ApprovalNotFound, ApprovalNotPending, SelfApprovalNotAllowed) as e:
+            raise Exception(str(e)) from e
+        return _approval_to_gql(decided)
+
+    @strawberry.mutation
+    def reject_request(
+        self, info: Info[GraphQLContext, None], approval_id: str, note: str = ""
+    ) -> ApprovalRequestType:
+        ctx = info.context
+        ctx.require_role("ADMIN")
+        try:
+            decided = ctx.container.approvals.reject(approval_id, ctx.username, note)
+        except (ApprovalNotFound, ApprovalNotPending, SelfApprovalNotAllowed) as e:
+            raise Exception(str(e)) from e
+        return _approval_to_gql(decided)
+
+    @strawberry.mutation
+    def request_subsidiary_move(
+        self,
+        info: Info[GraphQLContext, None],
+        subsidiary_id: str,
+        erp_instance_id: str,
+        erp_company_id: str,
+        switch_over_on: str,
+        note: str = "",
+    ) -> ApprovalRequestType:
+        """Asks to move a subsidiary to another ERP connection (BE-09's minimal slice of
+        BE-01's workflow). Changes nothing until an ADMIN approves it — approving runs the
+        existing `setErpRoute` logic (BE-09: applying immediately on approval is an
+        accepted first cut; a scheduled switch-over on `switchOverOn` is not built)."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        quotes = ctx.container.quote_service
+        if quotes.get_subsidiary(subsidiary_id) is None:
+            raise Exception(f"unknown subsidiary '{subsidiary_id}'")
+        if not erp_company_id.strip():
+            raise Exception("erpCompanyId is required to move a subsidiary")
+        owner = quotes.erp_instance_owner(erp_instance_id)
+        if owner is not None and owner != subsidiary_id:
+            raise Exception(
+                f"erp_instance '{erp_instance_id}' already belongs to subsidiary '{owner}'"
+            )
+        request = ctx.container.approvals.request(
+            "subsidiary_move",
+            subsidiary_id,
+            {
+                "erp_instance_id": erp_instance_id,
+                "erp_company_id": erp_company_id,
+                "switch_over_on": switch_over_on,
+                "note": note,
+            },
+            ctx.username,
+        )
+        return _approval_to_gql(request)
 
     # --- BE-13: Field Mapping chat — real extraction, never auto-applied ---
     @strawberry.mutation
@@ -2056,6 +2179,7 @@ class Mutation:
             )
         except (StaleVersion, TypeDocumentNotFound) as e:
             raise Exception(str(e)) from e
+        _open_draft_approval(ctx, erp_type, result, ctx.username)
         return SaveDocumentResultType(
             saved=result.saved,
             checks=[_check_to_gql(c) for c in result.checks],

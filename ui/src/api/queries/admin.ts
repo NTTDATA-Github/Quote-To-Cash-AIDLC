@@ -852,3 +852,78 @@ export const APPLY_CONNECTION_FIELD_OVERRIDE_MUTATION = /* GraphQL */ `
     )
   }
 `;
+
+// --- BE-01: generic approve/reject ---
+// `kind`/`subjectId` name what's pending ("erp_type_draft"/the erpType,
+// "subsidiary_move"/the subsidiaryId) — see ApprovalActions.tsx for the one component
+// that reads/acts on these for both surfaces.
+export interface ApprovalRequest {
+  approvalId: string;
+  kind: string;
+  subjectId: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  requestedBy: string;
+  requestedAt: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  note: string | null;
+}
+
+export const PENDING_APPROVALS_QUERY = /* GraphQL */ `
+  query PendingApprovals($kind: String) {
+    pendingApprovals(kind: $kind) {
+      approvalId
+      kind
+      subjectId
+      status
+      requestedBy
+      requestedAt
+      decidedBy
+      decidedAt
+      note
+    }
+  }
+`;
+
+export const APPROVE_REQUEST_MUTATION = /* GraphQL */ `
+  mutation ApproveRequest($approvalId: String!) {
+    approveRequest(approvalId: $approvalId) {
+      approvalId
+      status
+      decidedBy
+      decidedAt
+    }
+  }
+`;
+
+export const REJECT_REQUEST_MUTATION = /* GraphQL */ `
+  mutation RejectRequest($approvalId: String!, $note: String) {
+    rejectRequest(approvalId: $approvalId, note: $note) {
+      approvalId
+      status
+      decidedBy
+      decidedAt
+    }
+  }
+`;
+
+export const REQUEST_SUBSIDIARY_MOVE_MUTATION = /* GraphQL */ `
+  mutation RequestSubsidiaryMove(
+    $subsidiaryId: String!
+    $erpInstanceId: String!
+    $erpCompanyId: String!
+    $switchOverOn: String!
+    $note: String
+  ) {
+    requestSubsidiaryMove(
+      subsidiaryId: $subsidiaryId
+      erpInstanceId: $erpInstanceId
+      erpCompanyId: $erpCompanyId
+      switchOverOn: $switchOverOn
+      note: $note
+    ) {
+      approvalId
+      status
+    }
+  }
+`;

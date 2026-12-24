@@ -145,6 +145,14 @@ def test_one_odoo_belongs_to_one_subsidiary() -> None:
         svc.set_erp_route(other.subsidiary_id, "conn_odoo", "2")
 
 
+def test_erp_instance_owner_reports_who_owns_it_or_none() -> None:
+    svc = _service()
+    company = svc.create_subsidiary(name="Dist", country="US", language="en")
+    assert svc.erp_instance_owner("conn_odoo") is None
+    svc.set_erp_route(company.subsidiary_id, "conn_odoo", "1")
+    assert svc.erp_instance_owner("conn_odoo") == company.subsidiary_id
+
+
 def test_require_valid_quote_rejects_missing_or_unusable_quotes() -> None:
     svc = _service()
     quote = _issue(svc, valid_from=date(2026, 1, 1), valid_until=date(2026, 12, 31))

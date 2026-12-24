@@ -98,6 +98,13 @@ class QuoteService:
     def get_erp_route(self, subsidiary_id: str) -> str | None:
         return self._routes.get_route(subsidiary_id)
 
+    def erp_instance_owner(self, erp_instance_id: str) -> str | None:
+        """The subsidiary that already owns this erp_instance, if any — the same check
+        `set_erp_route` itself makes, exposed for a caller (BE-01's `requestSubsidiaryMove`)
+        that needs to validate a proposed move before it's approved, not just when it's
+        applied."""
+        return self._routes.find_by_erp_instance(erp_instance_id)
+
     def get_erp_company_id(self, subsidiary_id: str) -> str:
         return self._routes.get_company_id(subsidiary_id)
 

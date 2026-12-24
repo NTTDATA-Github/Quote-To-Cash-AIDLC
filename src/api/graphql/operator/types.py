@@ -279,6 +279,24 @@ class SubsidiaryType:
 
 
 @strawberry.type
+class ApprovalRequestType:
+    """BE-01: a pending/decided approve-reject request. `kind`/`subjectId` name what's
+    being approved ("erp_type_draft"/the erp_type, "subsidiary_move"/the subsidiary_id);
+    `payload` is that kind's own detail (e.g. the draft version, or the requested route)."""
+
+    approval_id: str
+    kind: str
+    subject_id: str
+    payload: JSON
+    status: str
+    requested_by: str
+    requested_at: str
+    decided_by: str | None
+    decided_at: str | None
+    note: str | None
+
+
+@strawberry.type
 class QuoteLineType:
     product_key: str
     name: str
