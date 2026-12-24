@@ -35,6 +35,9 @@ class ErpTarget:
     credentials: dict[str, str]
     secret: str
     erp_instance_id: str | None = None
+    # BE-18: this connection's own override (`ErpInstance.timeout_seconds`), `None` meaning
+    # "use the adapter's configured default" — see `ConfigEngineAdapter._effective_timeout`.
+    timeout_seconds: float | None = None
 
 
 @dataclass(frozen=True)
