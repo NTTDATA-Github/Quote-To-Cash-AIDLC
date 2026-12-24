@@ -117,6 +117,23 @@ describe("Field mapping", () => {
     expect(screen.queryByRole("region", { name: "Proposed change" })).not.toBeInTheDocument();
   });
 
+  it("drops a stale selection when the Show filter narrows the list past it (FE-15)", async () => {
+    const { user, list } = await openMapping();
+    const unitPrice = within(within(list).getByRole("list"))
+      .getAllByRole("button")
+      .find((r) => r.textContent?.includes("Unit price"))!;
+    await user.click(unitPrice);
+    expect(fieldHeading().textContent).toBe("Unit price");
+
+    const showGroup = within(list).getByRole("group", { name: "Show" });
+    await user.click(within(showGroup).getByRole("button", { name: /Not filled yet/ }));
+
+    // The filtered list no longer contains "Unit price"; the detail pane must not
+    // keep showing it, and must fall back to the one field the filter does show.
+    expect(fieldHeading().textContent).not.toBe("Unit price");
+    expect(fieldHeading().textContent).toBe("Tracking number");
+  });
+
   it("is read-only on the live version", async () => {
     await openMapping("/setup/erp-types/sap-s4/mapping?version=1");
     expect(screen.getByRole("textbox", { name: "Describe a change" })).toBeDisabled();

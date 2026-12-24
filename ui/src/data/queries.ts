@@ -4,6 +4,7 @@ import type { Id, StatusRule } from "./types";
 
 /** Query keys, kept in one place so mutations invalidate exactly what they change. */
 export const keys = {
+  consoleCounts: ["consoleCounts"] as const,
   erpTypes: ["erpTypes"] as const,
   erpType: (id: Id) => ["erpTypes", id] as const,
   statusRules: (ref: StatusRulesRef) =>
@@ -15,7 +16,7 @@ export const keys = {
 export const queries = {
   currentUser: () => queryOptions({ queryKey: ["currentUser"], queryFn: api.currentUser }),
   consoleCounts: () =>
-    queryOptions({ queryKey: ["consoleCounts"], queryFn: api.consoleCounts, refetchInterval: 60_000 }),
+    queryOptions({ queryKey: keys.consoleCounts, queryFn: api.consoleCounts, refetchInterval: 60_000 }),
   erpTypes: () => queryOptions({ queryKey: keys.erpTypes, queryFn: api.erpTypes }),
   erpType: (id: Id) => queryOptions({ queryKey: keys.erpType(id), queryFn: () => api.erpType(id) }),
   statusRules: (ref: StatusRulesRef) =>

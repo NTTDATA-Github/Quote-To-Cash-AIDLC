@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { useId, useState } from "react";
-import { Field, QueryState, Segmented, Select, Stack } from "@/components";
+import { Field, IntegrationNote, QueryState, Segmented, Select, Stack } from "@/components";
 import { testerApi } from "@/data/tester/api";
 import { testerQueries } from "@/data/tester/queries";
 import type { RequestRef, RunMode, RunResult, TesterSetup } from "@/data/tester/types";
@@ -15,15 +15,18 @@ export function RequestTesterPage() {
   const { type } = useErpType();
   const setup = useQuery(testerQueries.setup(type.id));
   return (
-    <QueryState query={setup}>
-      {(s) =>
-        s.connections.length === 0 || s.operations.length === 0 ? (
-          <p>{type.name} has no requests to try yet.</p>
-        ) : (
-          <TesterWorkbench setup={s} erpName={type.name} erpShortName={type.shortName} />
-        )
-      }
-    </QueryState>
+    <Stack gap="lg">
+      <IntegrationNote />
+      <QueryState query={setup}>
+        {(s) =>
+          s.connections.length === 0 || s.operations.length === 0 ? (
+            <p>{type.name} has no requests to try yet.</p>
+          ) : (
+            <TesterWorkbench setup={s} erpName={type.name} erpShortName={type.shortName} />
+          )
+        }
+      </QueryState>
+    </Stack>
   );
 }
 

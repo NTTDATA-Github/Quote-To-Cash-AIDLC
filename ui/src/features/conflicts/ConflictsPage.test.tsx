@@ -75,7 +75,9 @@ describe("Conflicts", () => {
     const orderLinks = within(panel).getAllByRole("link", { name: /^PO-/ });
     expect(orderLinks).toHaveLength(5);
     expect(orderLinks[0]).toHaveAttribute("href", `/orders/${fixtureOrderId("PO-demo-unknown-sku")}`);
-    expect(within(panel).getByRole("link", { name: "Show all 128 in Orders" })).toHaveAttribute(
+    expect(
+      within(panel).getByRole("link", { name: "Show every problem order for NetSuite Distribution in Orders" }),
+    ).toHaveAttribute(
       "href",
       "/orders?problem=true&subsidiary=sub-netsuite-distribution",
     );

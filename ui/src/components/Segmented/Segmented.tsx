@@ -13,6 +13,7 @@ interface SegmentedProps<T extends string> {
   onChange: (value: T) => void;
   size?: "small";
   disabled?: boolean;
+  className?: string;
 }
 
 /** A small set of mutually exclusive choices shown as joined toggle buttons. */
@@ -23,9 +24,14 @@ export function Segmented<T extends string>({
   onChange,
   size,
   disabled,
+  className,
 }: SegmentedProps<T>) {
   return (
-    <div role="group" aria-label={label} className={clsx(styles.group, size === "small" && styles.small)}>
+    <div
+      role="group"
+      aria-label={label}
+      className={clsx(styles.group, size === "small" && styles.small, className)}
+    >
       {options.map((o) => (
         <button
           key={o.value}

@@ -14,3 +14,5 @@ export { CodeBlock } from "./CodeBlock/CodeBlock";
 export { Dialog } from "./Dialog/Dialog";
 export { Facts, type Fact } from "./Facts/Facts";
 export { NavList, NavListGroup, NavListLink } from "./NavList/NavList";
+export { IntegrationNote } from "./IntegrationNote/IntegrationNote";
+export { CopyId } from "./CopyId/CopyId";

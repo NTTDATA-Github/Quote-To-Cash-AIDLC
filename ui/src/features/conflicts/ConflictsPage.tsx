@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { clsx } from "clsx";
 import { useId, useState } from "react";
-import { Badge, Caption, Page, PageHeader, QueryState, Segmented, Select, Table } from "@/components";
+import { Badge, Caption, Page, PageHeader, QueryState, Segmented, Table } from "@/components";
 import { conflictQueries } from "@/data/conflicts/queries";
 import type { ConflictBoard, ConflictGroup, ConnectionIncident } from "@/data/conflicts/types";
 import { oneOf } from "@/lib/ids";
@@ -67,20 +67,24 @@ function Filters({
           onChange({ q: e.target.value.trim() || undefined });
         }}
       />
-      <Select
-        aria-label="Type"
-        value={search.type ?? ALL}
-        onChange={(e) => {
-          onChange({ type: oneOf(CONFLICT_TYPES, e.target.value) });
-        }}
-      >
-        <option value={ALL}>All types</option>
-        {CONFLICT_TYPES.map((t) => (
-          <option key={t} value={t}>
-            {TYPE_LABEL[t]}
-          </option>
-        ))}
-      </Select>
+      <label className={styles.inlineField}>
+        <Caption>Type</Caption>
+        <select
+          className={styles.bareSelect}
+          aria-label="Type"
+          value={search.type ?? ALL}
+          onChange={(e) => {
+            onChange({ type: oneOf(CONFLICT_TYPES, e.target.value) });
+          }}
+        >
+          <option value={ALL}>All types</option>
+          {CONFLICT_TYPES.map((t) => (
+            <option key={t} value={t}>
+              {TYPE_LABEL[t]}
+            </option>
+          ))}
+        </select>
+      </label>
       <label className={styles.inlineField}>
         <Caption>Subsidiary</Caption>
         <select
@@ -99,28 +103,36 @@ function Filters({
           ))}
         </select>
       </label>
-      <Select
-        aria-label="Assigned"
-        value={search.owner ?? "anyone"}
-        onChange={(e) => {
-          const owner = oneOf(OWNER_FILTERS, e.target.value);
-          onChange({ owner: owner === "anyone" ? undefined : owner });
-        }}
-      >
-        <option value="anyone">Anyone</option>
-        <option value="me">Me</option>
-        <option value="unassigned">Unassigned</option>
-      </Select>
-      <Select
-        aria-label="Status"
-        value={search.state ?? "open"}
-        onChange={(e) => {
-          onChange({ state: oneOf(STATE_FILTERS, e.target.value) === "resolved" ? "resolved" : undefined });
-        }}
-      >
-        <option value="open">Open and in review</option>
-        <option value="resolved">Resolved</option>
-      </Select>
+      <label className={styles.inlineField}>
+        <Caption>Assigned</Caption>
+        <select
+          className={styles.bareSelect}
+          aria-label="Assigned"
+          value={search.owner ?? "anyone"}
+          onChange={(e) => {
+            const owner = oneOf(OWNER_FILTERS, e.target.value);
+            onChange({ owner: owner === "anyone" ? undefined : owner });
+          }}
+        >
+          <option value="anyone">Anyone</option>
+          <option value="me">Me</option>
+          <option value="unassigned">Unassigned</option>
+        </select>
+      </label>
+      <label className={styles.inlineField}>
+        <Caption>Status</Caption>
+        <select
+          className={styles.bareSelect}
+          aria-label="Status"
+          value={search.state ?? "open"}
+          onChange={(e) => {
+            onChange({ state: oneOf(STATE_FILTERS, e.target.value) === "resolved" ? "resolved" : undefined });
+          }}
+        >
+          <option value="open">Open and in review</option>
+          <option value="resolved">Resolved</option>
+        </select>
+      </label>
       <div className={styles.view}>
         <Segmented<ConflictView>
           label="View"
@@ -193,8 +205,8 @@ function CauseList({
                     </span>
                     <Caption>{g.subsidiary.name}</Caption>
                   </span>
-                  <code>{g.orderCount}</code>
-                  <span>
+                  <code className={styles.orderCount}>{g.orderCount}</code>
+                  <span className={styles.severity}>
                     <Badge tone={severity.tone}>{severity.label}</Badge>
                   </span>
                   <span className={clsx(styles.due, due.overdue && styles.overdue)}>{due.text}</span>

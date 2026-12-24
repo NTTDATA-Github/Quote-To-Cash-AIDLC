@@ -1,0 +1,14 @@
+.note {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.note strong {
+  color: var(--ink);
+}

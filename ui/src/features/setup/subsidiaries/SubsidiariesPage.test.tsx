@@ -74,7 +74,9 @@ describe("Subsidiaries list", () => {
     expect(await screen.findByRole("heading", { name: "Meridian Wholesale Group" })).toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: /Meridian/ })).toHaveAttribute("aria-current", "page");
     expect(screen.getByText("Receiving orders")).toBeInTheDocument();
-    expect(screen.getByText("oc_f9d5c0211a49").parentElement).toHaveTextContent("· US · English");
+    const header = screen.getByText("Receiving orders").closest("section")!;
+    expect(header).toHaveTextContent("US · English");
+    expect(within(header).getByText("Subsidiary ID")).toBeInTheDocument();
 
     const where = screen.getByRole("region", { name: "Where its orders go" });
     expect(within(where).getByRole("link", { name: "NetSuite 1234567" })).toHaveAttribute(

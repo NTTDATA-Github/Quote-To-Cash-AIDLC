@@ -128,6 +128,38 @@
   text-transform: uppercase;
 }
 
+@media (width <= 640px) {
+  .causeHeader {
+    display: none;
+  }
+
+  .causeHeader,
+  .causeRow {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .causeRow .orderCount::before {
+    content: "Orders: ";
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .causeRow .severity::before {
+    content: "Severity: ";
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .causeRow .owner::before {
+    content: "Owner: ";
+    color: var(--muted);
+    font-weight: 600;
+  }
+}
+
 .causeList {
   margin: 0;
   padding: 0;

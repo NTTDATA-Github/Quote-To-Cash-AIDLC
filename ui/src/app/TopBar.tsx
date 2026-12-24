@@ -16,24 +16,6 @@ function countLabel(n: number): string {
   return n > 99 ? "99+" : String(n);
 }
 
-function SparkleIcon() {
-  return (
-    <svg
-      className={styles.aiIcon}
-      width="15"
-      height="15"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4z" />
-    </svg>
-  );
-}
-
 export function TopBar({ inSetup }: { inSetup: boolean }) {
   const counts = useQuery(queries.consoleCounts());
   const open = counts.data?.openConflicts ?? 0;
@@ -73,10 +55,6 @@ export function TopBar({ inSetup }: { inSetup: boolean }) {
           </Link>
           <Link to="/orders" className={styles.mainLink}>
             Orders
-          </Link>
-          <Link to="/assistant" className={styles.mainLink}>
-            <SparkleIcon />
-            Assistant
           </Link>
           <Link to="/setup" className={styles.mainLink}>
             Setup

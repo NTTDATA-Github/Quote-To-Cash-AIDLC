@@ -150,7 +150,7 @@ export function FieldDetail({
         </div>
       </div>
 
-      <div className={styles.sample}>
+      <div className={clsx(styles.sample, field.transform === "unset" ? styles.sampleUnset : styles.sampleDone)}>
         <span className={styles.sampleLabel}>With sample order {set.sampleOrder}</span>
         <span className={styles.sampleValue}>{field.sampleResult}</span>
       </div>

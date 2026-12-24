@@ -1,0 +1,29 @@
+.details {
+  display: inline-block;
+}
+
+.summary {
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary::before {
+  content: "▸ ";
+}
+
+.details[open] .summary::before {
+  content: "▾ ";
+}
+
+.row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Muted, QueryState, Stack } from "@/components";
+import { IntegrationNote, Muted, QueryState, Stack } from "@/components";
 import { queries } from "@/data/queries";
 import { useErpType } from "../useErpType";
 import { RuleWorkbench } from "./RuleWorkbench";
@@ -13,6 +13,7 @@ export function StatusRulesPage() {
 
   return (
     <Stack gap="lg">
+      <IntegrationNote />
       <Muted as="p">
         {type.shortName} sends codes in one or more fields. Rules turn them into what resellers see. They're
         checked top to bottom and the first match wins. Custom rules for one connection are checked first.

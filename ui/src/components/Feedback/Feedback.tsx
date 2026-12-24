@@ -47,9 +47,18 @@ export function RouteError({ error }: ErrorComponentProps) {
 }
 
 /** Placeholder for a screen that is designed but not built yet. */
-export function NotBuilt({ title, design }: { title: string; design: string }) {
-  return (
-    <Page>
+export function NotBuilt({
+  title,
+  design,
+  embedded,
+}: {
+  title: string;
+  design: string;
+  /** Set when a parent route already renders the page's own <main> (Page). */
+  embedded?: boolean;
+}) {
+  const body = (
+    <>
       <PageHeader title={title} />
       <Panel>
         <p>This screen is designed but not built yet.</p>
@@ -57,6 +66,7 @@ export function NotBuilt({ title, design }: { title: string; design: string }) {
           Design: <Code>design/admin-console/screens/{design}</Code>
         </Caption>
       </Panel>
-    </Page>
+    </>
   );
+  return embedded ? body : <Page>{body}</Page>;
 }

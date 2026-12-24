@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { Badge, Button, Caption, Code, ErrorText, Facts, Panel } from "@/components";
+import { Badge, Button, Caption, Code, CopyId, ErrorText, Facts, Panel } from "@/components";
 import { resellersApi } from "@/data/resellers/api";
 import { UPDATE_TYPES, type ResellerDetail, type UpdateType } from "@/data/resellers/types";
 import { plural } from "@/lib/format";
@@ -27,7 +27,8 @@ function Header({ r }: { r: ResellerDetail }) {
       }
       subtitle={
         <>
-          Reseller <Code>{r.id}</Code> · buys from {plural(r.buysFrom.length, "subsidiary", "subsidiaries")}
+          Buys from {plural(r.buysFrom.length, "subsidiary", "subsidiaries")} ·{" "}
+          <CopyId label="Reseller" id={r.id} />
         </>
       }
       actions={

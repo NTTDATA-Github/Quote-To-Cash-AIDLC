@@ -89,9 +89,11 @@ function RegisterResellerDialog() {
   const subsidiaries = useQuery(subsidiaryQueries.subsidiaries());
   // Held only in memory, so the secrets can't be shown again after this dialog closes.
   const [registered, setRegistered] = useState<RegisteredReseller | null>(null);
+  const [dirty, setDirty] = useState(false);
   const close = () => {
     void navigate({ to: "/setup/resellers" });
   };
+  const confirmClose = () => !dirty || window.confirm("Discard what you've filled in?");
   if (registered) {
     const done = () => {
       void navigate({ to: "/setup/resellers/$resellerId", params: { resellerId: registered.reseller.id } });
@@ -111,9 +113,17 @@ function RegisterResellerDialog() {
       title="Register reseller"
       description="They can send orders once at least one subsidiary has their ERP customer ID."
       onClose={close}
+      confirmClose={confirmClose}
     >
       <QueryState query={subsidiaries}>
-        {(list) => <RegisterResellerForm subsidiaries={list} onCancel={close} onRegistered={setRegistered} />}
+        {(list) => (
+          <RegisterResellerForm
+            subsidiaries={list}
+            onCancel={close}
+            onRegistered={setRegistered}
+            onDirtyChange={setDirty}
+          />
+        )}
       </QueryState>
     </Dialog>
   );

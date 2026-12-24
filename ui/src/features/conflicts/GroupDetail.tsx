@@ -5,6 +5,7 @@ import { Badge, Button, ButtonLink, Caption, CodeBlock, ErrorText, Label } from 
 import { conflictsApi } from "@/data/conflicts/api";
 import { conflictKeys } from "@/data/conflicts/queries";
 import type { ConflictBoard, ConflictGroup } from "@/data/conflicts/types";
+import { keys } from "@/data/queries";
 import { plural } from "@/lib/format";
 import styles from "./Conflicts.module.css";
 
@@ -48,10 +49,12 @@ function ResolveForm({ group, onDecided }: { group: ConflictGroup; onDecided: ()
   const [note, setNote] = useState("");
   const name = useId();
   const updateGroup = useUpdateGroup();
+  const queryClient = useQueryClient();
   const resolve = useMutation({
     mutationFn: conflictsApi.resolve,
     onSuccess: (group) => {
       updateGroup(group);
+      void queryClient.invalidateQueries({ queryKey: keys.consoleCounts });
       onDecided();
     },
   });
@@ -198,7 +201,7 @@ export function GroupDetail({ group, me, onDecided }: { group: ConflictGroup; me
         </ul>
         {more && (
           <Link to="/orders" search={{ problem: true, subsidiary: group.subsidiary.id }}>
-            Show all {group.orderCount} in Orders
+            Show every problem order for {group.subsidiary.name} in Orders
           </Link>
         )}
         <Caption as="p">

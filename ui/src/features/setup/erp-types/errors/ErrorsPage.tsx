@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Badge, Button, Caption, Code, Muted, Panel, QueryState, Stack, Table } from "@/components";
+import { Badge, Button, Caption, Code, IntegrationNote, Muted, Panel, QueryState, Stack, Table } from "@/components";
 import { api } from "@/data/api";
 import { keys, queries } from "@/data/queries";
 import type { ErrorMatch, ErrorRule, ErrorRuleInput } from "@/data/types";
@@ -53,10 +53,12 @@ export function ErrorsPage() {
   };
 
   return (
-    <QueryState query={settings}>
-      {({ rules, retry }) => (
-        <Stack gap="lg">
-          <Panel
+    <Stack gap="lg">
+      <IntegrationNote />
+      <QueryState query={settings}>
+        {({ rules, retry }) => (
+          <Stack gap="lg">
+            <Panel
             title="Rules, checked top to bottom"
             actions={
               !readOnly && (
@@ -159,12 +161,13 @@ export function ErrorsPage() {
               </div>
             </dl>
           </Panel>
-          <Muted as="p">
-            "Timeout after sending" is never retried blindly: we look the order up in {type.shortName} first,
-            so it can't be created twice.
-          </Muted>
-        </Stack>
-      )}
-    </QueryState>
+            <Muted as="p">
+              "Timeout after sending" is never retried blindly: we look the order up in {type.shortName} first,
+              so it can't be created twice.
+            </Muted>
+          </Stack>
+        )}
+      </QueryState>
+    </Stack>
   );
 }

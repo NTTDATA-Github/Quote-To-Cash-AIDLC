@@ -1,5 +1,6 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, Caption, Cluster, Code, ErrorText, Facts, Panel, Table } from "@/components";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Badge, Button, ButtonLink, Caption, Cluster, Code, CopyId, ErrorText, Facts, Panel, Table } from "@/components";
+import { conflictQueries } from "@/data/conflicts/queries";
 import { ordersApi } from "@/data/orders/api";
 import { orderKeys } from "@/data/orders/queries";
 import type { OrderDetail } from "@/data/orders/types";
@@ -20,6 +21,13 @@ function Header({ order }: { order: OrderDetail }) {
     },
   });
   const status = ORDER_STATUS[order.status];
+  const conflicts = useQuery(conflictQueries.board());
+  const cause =
+    order.status === "rejected"
+      ? conflicts.data?.groups.find(
+          (g) => g.state !== "resolved" && g.orders.some((o) => o.orderId === order.id),
+        )
+      : undefined;
 
   return (
     <section className={styles.card} aria-labelledby={`order-${order.id}`}>
@@ -32,7 +40,7 @@ function Header({ order }: { order: OrderDetail }) {
             <Badge tone={status.tone}>{status.label}</Badge>
           </Cluster>
           <p className={styles.ourOrder}>
-            Our order <Code>{order.id}</Code>
+            <CopyId label="Our order" id={order.id} />
           </p>
         </div>
         <Cluster>
@@ -51,6 +59,11 @@ function Header({ order }: { order: OrderDetail }) {
           >
             Download PO file
           </Button>
+          {cause && (
+            <ButtonLink variant="primary" to="/conflicts" search={{ group: cause.id }}>
+              View conflict cause
+            </ButtonLink>
+          )}
         </Cluster>
       </div>
       {resend.isSuccess && (

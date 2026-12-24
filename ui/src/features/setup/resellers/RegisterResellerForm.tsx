@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { Button, Caption, ErrorText, Field, Select, TextInput } from "@/components";
 import { resellersApi } from "@/data/resellers/api";
@@ -39,10 +39,12 @@ export function RegisterResellerForm({
   subsidiaries,
   onCancel,
   onRegistered,
+  onDirtyChange,
 }: {
   subsidiaries: SubsidiarySummary[];
   onCancel: () => void;
   onRegistered: (result: RegisteredReseller) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const queryClient = useQueryClient();
   const {
@@ -51,7 +53,7 @@ export function RegisterResellerForm({
     handleSubmit,
     watch,
     setValue,
-    formState: { errors, dirtyFields },
+    formState: { errors, dirtyFields, isDirty },
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
@@ -80,6 +82,10 @@ export function RegisterResellerForm({
   const nameField = register("name");
   const rows = watch("buysFrom");
   const urls = watch("endpoints");
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
 
   return (
     <form

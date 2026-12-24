@@ -10,7 +10,7 @@ import { FieldDetail } from "./FieldDetail";
 import styles from "./Mapping.module.css";
 import { MappingChatPanel } from "./MappingChatPanel";
 import { MappingList } from "./MappingList";
-import { defaultSelection, type MappingFilter } from "./mappingWording";
+import { defaultSelection, visibleFields, type MappingFilter } from "./mappingWording";
 
 type Scope = "type" | "connection";
 
@@ -45,10 +45,14 @@ function MappingWorkbench({ set, erpName, erpShortName, readOnly }: WorkbenchPro
   const ref = { typeId: set.typeId, version: set.version };
 
   const pickedId = picked[direction];
-  const selected =
+  const visible = visibleFields(set.fields, direction, filter, search);
+  const candidate =
     set.fields.find((f) => f.direction === direction && f.id === pickedId) ??
     set.fields.find((f) => f.direction === direction && f.replaces === pickedId) ??
     defaultSelection(set.fields, direction);
+  // A filter or search change can leave the picked field out of the visible list;
+  // fall back to the list's own first row instead of showing a field it no longer has.
+  const selected = candidate && visible.some((f) => f.id === candidate.id) ? candidate : visible[0];
 
   const save = useMutation({
     mutationFn: (change: FieldMappingChange) => mappingApi.saveFieldMapping({ ...ref, scope, change }),
@@ -77,6 +81,7 @@ function MappingWorkbench({ set, erpName, erpShortName, readOnly }: WorkbenchPro
           <div className={styles.toolbar}>
             <Segmented
               label="Direction"
+              className={styles.directionToggle}
               value={direction}
               onChange={(d) => {
                 setDirection(d);

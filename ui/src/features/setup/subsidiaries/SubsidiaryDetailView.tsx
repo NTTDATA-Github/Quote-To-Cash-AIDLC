@@ -8,6 +8,7 @@ import {
   Caption,
   Cluster,
   Code,
+  CopyId,
   ErrorText,
   Facts,
   Field,
@@ -62,7 +63,7 @@ function Header({ s }: { s: SubsidiaryDetail }) {
       }
       subtitle={
         <>
-          Subsidiary <Code>{s.displayId}</Code> · {s.country} · {languageName(s.language)}
+          {s.country} · {languageName(s.language)} · <CopyId label="Subsidiary" id={s.displayId} />
         </>
       }
       actions={

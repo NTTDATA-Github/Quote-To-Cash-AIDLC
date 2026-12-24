@@ -35,6 +35,24 @@
   }
 }
 
+@media (width <= 480px) {
+  .directionToggle {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .directionToggle button {
+    width: 100%;
+    border-left: none;
+    border-top: 1px solid var(--lines);
+  }
+
+  .directionToggle button:first-child {
+    border-top: none;
+  }
+}
+
 .mono {
   font-family: "IBM Plex Mono", ui-monospace, monospace;
   font-size: 13px;
@@ -335,10 +353,19 @@ button.recipe {
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  border: 1px solid var(--sf);
   border-radius: 12px;
+}
+
+.sampleDone {
+  border: 1px solid var(--sf);
   background: var(--sb);
   color: var(--sf);
+}
+
+.sampleUnset {
+  border: 1px solid var(--nf);
+  background: var(--nb);
+  color: var(--nf);
 }
 
 .sampleLabel {
