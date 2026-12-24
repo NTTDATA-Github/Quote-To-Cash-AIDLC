@@ -1,18 +1,23 @@
 ---
 id: BE-24
-title: Field Mapping / Overview assistant boxes answer every request with the same generic clarification
+title: This environment has no LLM credentials, so the mapping/overview assistants silently run a crude keyword-only stub instead of real extraction — and give no sign they're doing it
 category: Backend
 severity: High
 source: live test (2026-12-24) of the chat in /setup/erp-types/sap-s4 and /setup/erp-types/sap-s4/mapping, during the conversation that asked how smooth and on-point the assistant boxes actually are
+status: Root cause confirmed 2026-12-24 — read code, not just behavior, before working this
 ---
 
-# Field Mapping / Overview assistant boxes answer every request with the same generic clarification
+# This environment silently falls back to a crude keyword stub instead of real extraction
 
 **Related**: [BE-02](BE-02-assistant-real-nlu.md) and [BE-13](BE-13-mapping-chat-real-extraction.md)
-both closed claiming real extraction for these boxes, verified by their own test suites.
-This ticket is a live-testing finding that contradicts that in practice, in this
-environment — it may be an environment/credentials gap rather than a code regression;
-investigate before assuming either.
+both closed claiming real (Bedrock-backed) extraction for these boxes, correctly verified
+by their own test suites — **their code is not the problem**, confirmed by reading it.
+[BE-14](BE-14-reseller-email-communication-loop.md)'s report already documented this same
+sandbox has no `ANTHROPIC_API_KEY`/`FOUNDRY_ENDPOINT`/`AWS_BEARER_TOKEN_BEDROCK` — this
+ticket is the discovery that the same gap also silently degrades these two assistant
+boxes, and unlike BE-14's PO extraction (which surfaces a clean, honest
+`SecretNotFound`-style error), these two give no indication they've fallen back to
+anything.
 
 ## Problem
 
@@ -36,53 +41,79 @@ closed:
    example verbatim** — "Use a fixed value of EU for the sales region" → **the identical
    clarification again**.
 
-Checked the network response directly (not a client-side error or fallback): the real
-GraphQL mutation `proposeFieldMappingChange` itself returns
+Checked the network response directly (not a client-side error): the real GraphQL
+mutation `proposeFieldMappingChange` returns
 `{"change": null, "clarification": "I can't tell which field you mean — could you name
-it?"}` for all of these — so this is the backend's real extraction logic producing this
-answer, not a UI bug swallowing a different response.
+it?"}` — a genuine, successful 200 response, not a swallowed error.
+
+**Root cause, confirmed by reading the code (not just behavior) after this ticket was
+first filed:**
+
+1. This sandbox has no `ANTHROPIC_API_KEY`, `FOUNDRY_ENDPOINT`, or
+   `AWS_BEARER_TOKEN_BEDROCK` set (confirmed directly).
+2. `composition.py`'s memory profile therefore wires `StubFieldMappingChatProposer`
+   (`src/modules/integration/erp/type_document/infrastructure/memory.py:64`) in place of
+   the real Bedrock-backed proposer BE-02/BE-13 built — this is intentional and documented
+   in the stub's own docstring: *"Deterministic, offline stand-in for the LLM... it
+   understands only a narrow, literal shape ('use \<source\> for \<field\>'/'\<field\>
+   should be \<value\>'), case insensitively, never guessing beyond that. Enough for local
+   dev and tests to see a real proposal without a provider key; the real proposer is
+   Bedrock-backed."*
+3. The stub only ever proposes a **`copy` transform** (`_resolve_field` + a keyword check
+   for `"use"/"copy"/"from"` plus a literal source-field-name substring match) — it was
+   never built to handle a **fixed-value** proposal at all. The box's own placeholder
+   example ("Use a fixed value of EU for the sales region") asks for exactly the one thing
+   this stub cannot do, by design, regardless of field-name matching.
+4. The parameter-only request ("Round to 0 decimals instead of 2") fails for the same
+   reason from a different angle: the stub's `_resolve_field` needs either a literal
+   `field.target`/`field.technical_name` substring in the message, or a passed
+   `open_field_id` — but the frontend (`ui/src/data/mapping/api.ts`'s `chat()`) never
+   sends `field_id`/`connection_id` to the mutation at all; it only prepends
+   `Regarding "<fieldLabel>": ` as plain text onto the message, relying on substring
+   matching rather than real scoping. Whether that text prefix actually matches
+   `field.target`'s exact casing/value needs checking too — a second, smaller gap in the
+   same path.
+
+**So: BE-02 and BE-13's real extraction logic is not what I tested, and is not shown to be
+broken.** What's broken is that this environment transparently runs a much dumber
+fallback, with nothing in the UI or the response that says so — compare to BE-14's PO
+extraction, which surfaces a clean, visible `SecretNotFound`-style error in the same
+missing-credentials situation instead of silently answering with something that reads as
+a real (if unhelpfully vague) assistant response.
 
 ## Why it matters
 
-Case 3 and case 4 above should not plausibly fail this way — one is an unambiguous
-non-field-name parameter change on a field the box is already scoped to, the other is the
-box's own suggested example copied verbatim. If an operator's exact literal example
-prompt — the one thing the product itself tells them to try — doesn't work, the feature
-reads as broken rather than "needs a more specific prompt." This may be an environment gap
-(this sandbox may be missing the LLM credentials this box's extraction needs — BE-14's own
-report documented exactly this gap for PO extraction, "this sandbox has no
-ANTHROPIC_API_KEY/FOUNDRY_*/AWS_BEARER_TOKEN_BEDROCK set") rather than a logic bug; if so,
-the fix may be "wire real credentials into this environment," not a code change — but
-confirm which, since BE-02/BE-13 both claimed to verify this live and closed, so something
-has either regressed or their live verification didn't cover this environment/prompt
-shape.
+A missing-credentials environment should fail loudly and identically everywhere, the way
+BE-14's PO extraction does — not loudly in one feature and silently, indistinguishably
+from "the AI didn't understand you," in another. Anyone demoing or testing this product in
+an environment without real LLM credentials configured (this sandbox, and potentially
+others) will reasonably conclude the mapping/overview assistants are broken or poorly
+built, when the real extraction logic underneath has never actually been exercised at all.
 
 ## Recommended fix
 
-- First, confirm whether this environment currently has working LLM credentials for the
-  path `proposeFieldMappingChange` actually calls — if not, this ticket's real fix may
-  just be closing BE-14's already-known credentials gap once, for every LLM-backed feature
-  in this environment, not re-diagnosing it per ticket.
-- If credentials are present and the failure reproduces anyway, this is a real extraction
-  regression or an under-tested prompt shape — trace `proposeFieldMappingChange`'s
-  resolver and the extraction prompt itself against cases 3 and 4 above specifically (a
-  parameter-only change with no field name; the box's own placeholder text) and compare
-  against whatever prompts BE-02/BE-13's own test suites actually exercised — they may not
-  have covered either shape.
-- Whichever it is, the clarification response is identical, word-for-word, across clearly
-  different situations (case 1's "that field doesn't exist" vs. case 3's "that's not a
-  field-name request at all") — even once the underlying issue is fixed, consider whether
-  the clarification text should vary by situation, so a user can tell "I need to be more
-  specific" apart from "something is misconfigured."
+- Give `StubFieldMappingChatProposer`'s activation the same visible treatment BE-14's PO
+  extraction already has: either surface a clear "no LLM provider configured — showing a
+  limited offline fallback" state in the UI, or (preferably, for parity with every other
+  LLM-backed feature in this codebase) make the memory/dev profile fail the same clean,
+  visible way PO extraction does when no credentials are present, rather than silently
+  swapping in a different, much less capable implementation.
+- Separately, confirm whether `ui/src/data/mapping/api.ts`'s `chat()` should be passing a
+  real `field_id`/`connection_id` to `proposeFieldMappingChange` instead of (or in addition
+  to) the `Regarding "<fieldLabel>": ` text-prefix convention — the resolver already has an
+  `open_field_id` parameter built for exactly this, going unused from this call site today.
+- Once real LLM credentials exist in a test environment, re-verify the box's own
+  placeholder example and a parameter-only change request against the **real** proposer —
+  this ticket only proves the *stub's* limits, not the real extraction logic's.
 
 ## Acceptance criteria
 
-- [ ] Determined and documented whether this was a missing-credentials gap in this
-      environment or a real extraction bug — not left ambiguous.
-- [ ] The box's own placeholder example (`"Use a fixed value of EU for the sales
-      region"`) produces a real proposed change, not a clarification request.
-- [ ] A parameter-only change request with no field name (e.g. `"Round to 0 decimals
-      instead of 2"`) on a field the box is already scoped to produces a real proposed
-      change, not a clarification request.
-- [ ] A request naming a field that genuinely isn't in the schema (case 1) still correctly
-      asks for clarification — this ticket should not weaken that caution.
+- [ ] A missing-credentials environment produces the same kind of clear, visible signal
+      for the mapping/overview assistant boxes that it already does for PO extraction —
+      not a silent fallback that reads as a real but unhelpful answer.
+- [ ] Confirmed (with real credentials in some environment) that the box's own placeholder
+      example and an unambiguous parameter-only request both produce a real proposed
+      change from the actual Bedrock-backed proposer, not just from the stub.
+- [ ] `proposeFieldMappingChange`'s `field_id`/`connection_id` scoping is either wired from
+      the frontend's actual chat call or confirmed unnecessary now that the text-prefix
+      convention is understood — not left as dead, unused resolver surface.
