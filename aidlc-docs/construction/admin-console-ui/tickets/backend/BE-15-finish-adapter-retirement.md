@@ -4,6 +4,7 @@ title: "DECIDED: SAP stays read-only/MCP-only — finish adapter retirement with
 category: backend
 severity: Medium
 source: follow-up on the config-engine migration (commit dd6a97b); SAP question decided 2026-12-24
+status: Closed (commit 0d101ed)
 ---
 
 # Finish the ERP adapter retirement
