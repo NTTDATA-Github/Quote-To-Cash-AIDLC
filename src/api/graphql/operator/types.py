@@ -155,6 +155,10 @@ class ErpInstanceType:
     timeout_seconds: float | None
     type_version: int
     own_changes: list[OwnChangeType]
+    # BE-09: which subsidiary already routes to this connection, if any — a connection
+    # belongs to at most one (`subsidiary_routes_connection_uq`), so pickers can filter
+    # to unowned connections without a separate query per row.
+    owning_subsidiary_id: str | None
 
 
 @strawberry.type
@@ -271,11 +275,72 @@ class ResellerType:
 
 
 @strawberry.type
+class LocationType:
+    id: str
+    name: str
+
+
+@strawberry.type
+class SubsidiaryProblemType:
+    """One reason a subsidiary needs attention. `count` is set only for "held"."""
+
+    kind: str  # "held" | "waiting"
+    count: int | None = None
+
+
+@strawberry.type
 class SubsidiaryType:
     subsidiary_id: str
     name: str
     country: str
     language: str
+    # BE-09 additions, below.
+    time_zone: str
+    currency: str
+    location: LocationType | None
+    status: str  # "receiving" | "paused" — derived, see schema._subsidiary_status_and_problems
+    problems: list[SubsidiaryProblemType]
+    erp_route: ErpRouteType | None
+    # The one pending `subsidiary_move` request for this subsidiary, if any (BE-01's
+    # primitive, surfaced here so the UI's approval banner has real data — see
+    # schema._pending_moves).
+    pending_request: ApprovalRequestType | None
+
+
+@strawberry.type
+class ErpCompanyType:
+    """One ERP company already assigned to a connection (BE-09's "where its orders go"
+    picker). There is no live directory to browse: no adapter fetches a company list
+    from NetSuite/Odoo/SAP, and a connection belongs to at most one subsidiary
+    (`subsidiary_routes_connection_uq`), so this is always 0 or 1 item — the company the
+    connection's one subsidiary already uses, if any.
+
+    `channel`/`division` exist here for the form's SAP sales-area shape only and are
+    always None today: the real SAP adapter (`sap_adapter.fetch_partner_orders`) stamps
+    `erp_company_id` as `SalesOrganization` alone, and `QuoteService.find_subsidiary`
+    matches that string exactly, so encoding a channel/division into it would silently
+    break real inbound SAP order matching — this was deliberately not done, see BE-09's
+    report."""
+
+    id: str
+    channel: str | None
+    division: str | None
+    used_by_subsidiary_id: str
+    used_by_subsidiary_name: str
+
+
+@strawberry.type
+class ResellerUsageEntryType:
+    tenant_id: str
+    reseller_name: str
+    erp_customer_id: str | None
+    orders_30_days: int
+
+
+@strawberry.type
+class SubsidiaryResellerUsageType:
+    total: int
+    top: list[ResellerUsageEntryType]
 
 
 @strawberry.type

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
@@ -29,6 +29,7 @@ else:
 
 from src.modules.integration.conflicts.domain.categories import LABELS, ConflictCategory, classify
 from src.modules.integration.conflicts.domain.models import (
+    OPEN_STATUSES,
     ConflictClosed,
     ConflictExplanationUnavailable,
     ConflictNotFound,
@@ -108,6 +109,7 @@ from .types import (
     DeadLetterType,
     DocumentCheckType,
     DocumentViewType,
+    ErpCompanyType,
     ErpFieldType,
     ErpInstanceType,
     ErpRouteType,
@@ -119,6 +121,7 @@ from .types import (
     FieldTestResultType,
     HealthPointType,
     InvestigationType,
+    LocationType,
     MappingEntryType,
     MappingJobType,
     MoneyType,
@@ -139,6 +142,7 @@ from .types import (
     QuoteLineType,
     QuoteType,
     ResellerType,
+    ResellerUsageEntryType,
     ResendPurgeRecordType,
     RetryPolicyType,
     SampleFileInput,
@@ -149,6 +153,8 @@ from .types import (
     StatusRuleType,
     StatusTrialTraceType,
     StatusTrialType,
+    SubsidiaryProblemType,
+    SubsidiaryResellerUsageType,
     SubsidiaryType,
     SuggestedRequestType,
     UserType,
@@ -318,6 +324,9 @@ def _erp_instance_to_gql(ctx: GraphQLContext, erp_instance: ErpInstance) -> ErpI
         timeout_seconds=erp_instance.timeout_seconds,
         type_version=ctx.container.type_document_service.current_version(erp_instance.erp_type),
         own_changes=_own_changes_to_gql(ctx, erp_instance),
+        owning_subsidiary_id=ctx.container.quote_service.erp_instance_owner(
+            str(erp_instance.erp_instance_id)
+        ),
     )
 
 
@@ -485,12 +494,84 @@ def _reseller_to_gql(reseller: Reseller, endpoints: WebhookEndpointRepository) -
     )
 
 
-def _company_to_gql(company: Subsidiary) -> SubsidiaryType:
+def _held_order_counts(ctx: GraphQLContext) -> dict[str, int]:
+    """Open/in-review conflicts, joined by `order_id` to the order's subsidiary (conflicts
+    carry no subsidiary of their own) — one pass over both lists, reused across every row
+    of one `subsidiaries` query rather than redone per subsidiary."""
+    subsidiary_by_order = {
+        v.order_id: v.parties.subsidiary_id for v in ctx.container.projections.list_operator_views()
+    }
+    counts: dict[str, int] = {}
+    for conflict in ctx.container.conflicts.list():
+        if conflict.status not in OPEN_STATUSES:
+            continue
+        subsidiary_id = subsidiary_by_order.get(conflict.order_id)
+        if subsidiary_id:
+            counts[subsidiary_id] = counts.get(subsidiary_id, 0) + 1
+    return counts
+
+
+def _pending_moves(ctx: GraphQLContext) -> dict[str, ApprovalRequest]:
+    return {
+        r.subject_id: r
+        for r in ctx.container.approvals.list(kind="subsidiary_move", status=ApprovalStatus.PENDING)
+    }
+
+
+def _company_to_gql(
+    ctx: GraphQLContext,
+    company: Subsidiary,
+    held_counts: dict[str, int] | None = None,
+    pending_moves: dict[str, ApprovalRequest] | None = None,
+) -> SubsidiaryType:
+    held_counts = _held_order_counts(ctx) if held_counts is None else held_counts
+    pending_moves = _pending_moves(ctx) if pending_moves is None else pending_moves
+
+    erp_instance_id = ctx.container.quote_service.get_erp_route(company.subsidiary_id)
+    erp_instance = (
+        ctx.container.erp_instances.get(ErpInstanceId(erp_instance_id))
+        if erp_instance_id is not None
+        else None
+    )
+    # "paused": nothing pauses a subsidiary directly — only `pauseErpInstance` pauses the
+    # connection it routes through (BE-09 ticket text). "waiting": the connection can't
+    # take orders for some other reason; not raised again for a paused one, since that's
+    # already shown via `status`.
+    health = erp_instance.health if erp_instance is not None else None
+    status = "paused" if health == "paused" else "receiving"
+    problems: list[SubsidiaryProblemType] = []
+    held = held_counts.get(company.subsidiary_id, 0)
+    if held:
+        problems.append(SubsidiaryProblemType(kind="held", count=held))
+    if health in ("cant_sign_in", "unreachable", "not_live"):
+        problems.append(SubsidiaryProblemType(kind="waiting"))
+
+    pending = pending_moves.get(company.subsidiary_id)
     return SubsidiaryType(
         subsidiary_id=company.subsidiary_id,
         name=company.name,
         country=company.country,
         language=company.language,
+        time_zone=company.time_zone,
+        currency=company.currency,
+        location=(
+            LocationType(id=company.location_id, name=company.location_name)
+            if company.location_id is not None
+            else None
+        ),
+        status=status,
+        problems=problems,
+        erp_route=(
+            ErpRouteType(
+                erp_instance_id=erp_instance_id,
+                erp_company_id=ctx.container.quote_service.get_erp_company_id(
+                    company.subsidiary_id
+                ),
+            )
+            if erp_instance_id is not None
+            else None
+        ),
+        pending_request=_approval_to_gql(pending) if pending is not None else None,
     )
 
 
@@ -943,7 +1024,93 @@ class Query:
     def subsidiaries(self, info: Info[GraphQLContext, None]) -> list[SubsidiaryType]:
         ctx = info.context
         ctx.require_role(*BACK_OFFICE_ROLES)
-        return [_company_to_gql(c) for c in ctx.container.quote_service.list_subsidiaries()]
+        held_counts = _held_order_counts(ctx)
+        pending_moves = _pending_moves(ctx)
+        return [
+            _company_to_gql(ctx, c, held_counts, pending_moves)
+            for c in ctx.container.quote_service.list_subsidiaries()
+        ]
+
+    @strawberry.field
+    def subsidiary(
+        self, info: Info[GraphQLContext, None], subsidiary_id: str
+    ) -> SubsidiaryType | None:
+        ctx = info.context
+        ctx.require_role(*BACK_OFFICE_ROLES)
+        company = ctx.container.quote_service.get_subsidiary(subsidiary_id)
+        return _company_to_gql(ctx, company) if company is not None else None
+
+    @strawberry.field
+    def erp_instance_companies(
+        self, info: Info[GraphQLContext, None], erp_instance_id: str
+    ) -> list[ErpCompanyType]:
+        ctx = info.context
+        ctx.require_role(*BACK_OFFICE_ROLES)
+        owner_id = ctx.container.quote_service.erp_instance_owner(erp_instance_id)
+        if owner_id is None:
+            return []
+        owner = ctx.container.quote_service.get_subsidiary(owner_id)
+        if owner is None:
+            return []
+        return [
+            ErpCompanyType(
+                id=ctx.container.quote_service.get_erp_company_id(owner_id),
+                channel=None,
+                division=None,
+                used_by_subsidiary_id=owner.subsidiary_id,
+                used_by_subsidiary_name=owner.name,
+            )
+        ]
+
+    @strawberry.field
+    def subsidiary_reseller_usage(
+        self, info: Info[GraphQLContext, None], subsidiary_id: str, top: int = 3
+    ) -> SubsidiaryResellerUsageType:
+        """Every reseller that has ordered through this subsidiary, most orders in the
+        last 30 days first. `erpCustomerId` comes from that reseller's binding on the
+        subsidiary's own erp_instance, if any — null (not "0") means no binding, so orders
+        are held, not merely quiet."""
+        ctx = info.context
+        ctx.require_role(*BACK_OFFICE_ROLES)
+        erp_instance_id = ctx.container.quote_service.get_erp_route(subsidiary_id)
+        bindings_by_tenant = {
+            b.tenant_id: b.erp_customer_id
+            for b in ctx.container.bindings.list_all()
+            if str(b.erp_instance_id) == erp_instance_id
+        }
+        orders = [
+            o
+            for o in ctx.container.projections.list_operator_views()
+            if o.parties.subsidiary_id == subsidiary_id
+        ]
+        cutoff = datetime.now(UTC) - timedelta(days=30)
+        resellers_by_tenant = {str(r.tenant_id): r.name for r in ctx.container.resellers.list_all()}
+        counts_30d: dict[str, int] = {}
+        seen_tenants: set[str] = set()
+        for o in orders:
+            seen_tenants.add(o.tenant_id)
+            started = o.timeline[0].occurred_at if o.timeline else None
+            if started is None:
+                continue
+            try:
+                occurred = datetime.fromisoformat(started)
+            except ValueError:
+                continue
+            if occurred.tzinfo is None:
+                occurred = occurred.replace(tzinfo=UTC)
+            if occurred >= cutoff:
+                counts_30d[o.tenant_id] = counts_30d.get(o.tenant_id, 0) + 1
+        entries = [
+            ResellerUsageEntryType(
+                tenant_id=tenant_id,
+                reseller_name=resellers_by_tenant.get(tenant_id, tenant_id),
+                erp_customer_id=bindings_by_tenant.get(tenant_id),
+                orders_30_days=counts_30d.get(tenant_id, 0),
+            )
+            for tenant_id in seen_tenants
+        ]
+        entries.sort(key=lambda e: e.orders_30_days, reverse=True)
+        return SubsidiaryResellerUsageType(total=len(entries), top=entries[: max(top, 0)])
 
     @strawberry.field
     def erp_route(
@@ -1635,14 +1802,20 @@ class Mutation:
     # --- subsidiary + quotes (FR-B / FR-C) ---
     @strawberry.mutation
     def create_subsidiary(
-        self, info: Info[GraphQLContext, None], name: str, country: str, language: str
+        self,
+        info: Info[GraphQLContext, None],
+        name: str,
+        country: str,
+        language: str,
+        time_zone: str = "",
+        currency: str = "",
     ) -> SubsidiaryType:
         ctx = info.context
         ctx.require_role("INTEGRATION")
         company = ctx.container.quote_service.create_subsidiary(
-            name=name, country=country, language=language
+            name=name, country=country, language=language, time_zone=time_zone, currency=currency
         )
-        return _company_to_gql(company)
+        return _company_to_gql(ctx, company)
 
     @strawberry.mutation
     def rename_subsidiary(
@@ -1654,7 +1827,7 @@ class Mutation:
             company = ctx.container.quote_service.rename_subsidiary(subsidiary_id, name)
         except ValueError as e:
             raise Exception(str(e)) from e
-        return _company_to_gql(company)
+        return _company_to_gql(ctx, company)
 
     @strawberry.mutation
     def delete_subsidiary(self, info: Info[GraphQLContext, None], subsidiary_id: str) -> bool:
@@ -1729,7 +1902,7 @@ class Mutation:
         ctx.container.quote_service.set_erp_route(subsidiary_id, erp_instance_id, erp_company_id)
         company = ctx.container.quote_service.get_subsidiary(subsidiary_id)
         assert company is not None
-        return _company_to_gql(company)
+        return _company_to_gql(ctx, company)
 
     @strawberry.mutation
     def issue_quote(

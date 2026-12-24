@@ -47,6 +47,19 @@ def _issue(svc: QuoteService, *, valid_from: date, valid_until: date):
     )
 
 
+def test_create_subsidiary_stores_time_zone_and_currency() -> None:
+    svc = _service()
+    company = svc.create_subsidiary(
+        name="Dist", country="US", language="en", time_zone="America/Chicago", currency="USD"
+    )
+    assert company.time_zone == "America/Chicago"
+    assert company.currency == "USD"
+    stored = svc.get_subsidiary(company.subsidiary_id)
+    assert stored is not None
+    assert stored.time_zone == "America/Chicago"
+    assert stored.currency == "USD"
+
+
 def test_issued_quote_is_valid_inside_its_window() -> None:
     svc = _service()
     quote = _issue(svc, valid_from=date(2026, 1, 1), valid_until=date(2026, 12, 31))

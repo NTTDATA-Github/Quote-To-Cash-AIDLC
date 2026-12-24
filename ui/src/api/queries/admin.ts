@@ -15,6 +15,12 @@ export interface ErpInstance {
   // hasAdapter alone can't say, e.g. whether a mapping has already been approved and is
   // just waiting on adapter code to land.
   mappingStatus: string;
+  health: "working" | "cant_sign_in" | "unreachable" | "not_live" | "paused";
+  environment: string;
+  typeVersion: number;
+  // BE-09: which subsidiary already routes here, if any — a connection belongs to at
+  // most one subsidiary, so this is enough to offer only unowned connections in a picker.
+  owningSubsidiaryId: string | null;
 }
 
 export interface Binding {
@@ -102,7 +108,7 @@ export const ERP_TYPES_QUERY = /* GraphQL */ `
 
 export const ERP_INSTANCES_QUERY = /* GraphQL */ `
   query ErpInstances {
-    erpInstances { erpInstanceId erpType label baseUrl credentials authType status secretRef hasWebhookSecret hasAdapter mappingStatus }
+    erpInstances { erpInstanceId erpType label baseUrl credentials authType status secretRef hasWebhookSecret hasAdapter mappingStatus health environment typeVersion owningSubsidiaryId }
   }
 `;
 
@@ -115,6 +121,83 @@ export const BINDINGS_QUERY = /* GraphQL */ `
 export const SUBSIDIARIES_QUERY = /* GraphQL */ `
   query Subsidiaries {
     subsidiaries { subsidiaryId name country language }
+  }
+`;
+
+// BE-09: the richer subsidiary shape the Subsidiaries feature needs (the lean query
+// above stays as-is for Orders, which only ever reads id/name).
+export interface SubsidiaryProblem {
+  kind: "held" | "waiting";
+  count: number | null;
+}
+
+export interface SubsidiaryFull {
+  subsidiaryId: string;
+  name: string;
+  country: string;
+  language: string;
+  timeZone: string;
+  currency: string;
+  location: { id: string; name: string } | null;
+  status: "receiving" | "paused";
+  problems: SubsidiaryProblem[];
+  erpRoute: { erpInstanceId: string; erpCompanyId: string } | null;
+  pendingRequest: ApprovalRequest | null;
+}
+
+const SUBSIDIARY_FULL_FIELDS = /* GraphQL */ `
+  subsidiaryId
+  name
+  country
+  language
+  timeZone
+  currency
+  location { id name }
+  status
+  problems { kind count }
+  erpRoute { erpInstanceId erpCompanyId }
+  pendingRequest { approvalId kind subjectId payload status requestedBy requestedAt decidedBy decidedAt note }
+`;
+
+export const SUBSIDIARIES_FULL_QUERY = /* GraphQL */ `
+  query SubsidiariesFull {
+    subsidiaries { ${SUBSIDIARY_FULL_FIELDS} }
+  }
+`;
+
+export const SUBSIDIARY_QUERY = /* GraphQL */ `
+  query SubsidiaryDetail($subsidiaryId: String!) {
+    subsidiary(subsidiaryId: $subsidiaryId) { ${SUBSIDIARY_FULL_FIELDS} }
+  }
+`;
+
+export interface ErpCompany {
+  id: string;
+  channel: string | null;
+  division: string | null;
+  usedBySubsidiaryId: string;
+  usedBySubsidiaryName: string;
+}
+
+export const ERP_INSTANCE_COMPANIES_QUERY = /* GraphQL */ `
+  query ErpInstanceCompanies($erpInstanceId: String!) {
+    erpInstanceCompanies(erpInstanceId: $erpInstanceId) { id channel division usedBySubsidiaryId usedBySubsidiaryName }
+  }
+`;
+
+export interface ResellerUsageEntry {
+  tenantId: string;
+  resellerName: string;
+  erpCustomerId: string | null;
+  orders30Days: number;
+}
+
+export const SUBSIDIARY_RESELLER_USAGE_QUERY = /* GraphQL */ `
+  query SubsidiaryResellerUsage($subsidiaryId: String!, $top: Int) {
+    subsidiaryResellerUsage(subsidiaryId: $subsidiaryId, top: $top) {
+      total
+      top { tenantId resellerName erpCustomerId orders30Days }
+    }
   }
 `;
 
@@ -489,8 +572,8 @@ export const REMOVE_BINDING_MUTATION = /* GraphQL */ `
 `;
 
 export const CREATE_SUBSIDIARY_MUTATION = /* GraphQL */ `
-  mutation CreateSubsidiary($name: String!, $country: String!, $language: String!) {
-    createSubsidiary(name: $name, country: $country, language: $language) {
+  mutation CreateSubsidiary($name: String!, $country: String!, $language: String!, $timeZone: String, $currency: String) {
+    createSubsidiary(name: $name, country: $country, language: $language, timeZone: $timeZone, currency: $currency) {
       subsidiaryId
     }
   }
@@ -861,6 +944,9 @@ export interface ApprovalRequest {
   approvalId: string;
   kind: string;
   subjectId: string;
+  /** That `kind`'s own detail (e.g. `subsidiary_move`'s requested route), snake_case
+   * keys exactly as the backend's `ApprovalRequest.payload` stores them. */
+  payload: Record<string, unknown>;
   status: "PENDING" | "APPROVED" | "REJECTED";
   requestedBy: string;
   requestedAt: string;
@@ -875,6 +961,7 @@ export const PENDING_APPROVALS_QUERY = /* GraphQL */ `
       approvalId
       kind
       subjectId
+      payload
       status
       requestedBy
       requestedAt

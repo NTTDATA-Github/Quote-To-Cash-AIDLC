@@ -43,9 +43,22 @@ class QuoteService:
         self._routes = routes
 
     # --- subsidiary ---
-    def create_subsidiary(self, *, name: str, country: str, language: str) -> Subsidiary:
+    def create_subsidiary(
+        self,
+        *,
+        name: str,
+        country: str,
+        language: str,
+        time_zone: str = "",
+        currency: str = "",
+    ) -> Subsidiary:
         company = Subsidiary(
-            subsidiary_id=generate_id("oc"), name=name, country=country, language=language
+            subsidiary_id=generate_id("oc"),
+            name=name,
+            country=country,
+            language=language,
+            time_zone=time_zone,
+            currency=currency,
         )
         self._companies.add(company)
         return company

@@ -129,6 +129,9 @@ async function subsidiaryRef(subsidiaryId: Id): Promise<Omit<BuysFrom, "erpCusto
   const all = await subsidiariesApi.subsidiaries();
   const s = all.find((x) => x.id === subsidiaryId);
   if (!s) throw new NotFoundError("Subsidiary");
+  if (s.connectionId === null || s.connectionName === null) {
+    throw new RejectedError(`${s.name} has no ERP connection yet — set one up before adding resellers.`);
+  }
   return {
     subsidiaryId: s.id,
     subsidiaryName: s.name,

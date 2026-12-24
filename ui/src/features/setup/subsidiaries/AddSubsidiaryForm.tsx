@@ -49,6 +49,7 @@ export function AddSubsidiaryForm({
       country: "US",
       language: "en-US",
       timeZone: "America/New_York",
+      currency: "USD",
       connectionId: first?.id ?? "",
       companyId: firstFreeCompany(first),
       salesOrg: "",
@@ -69,8 +70,6 @@ export function AddSubsidiaryForm({
   const connectionId = watch("connectionId");
   const companyId = watch("companyId");
   const conn = connections.find((c) => c.id === connectionId);
-  const company = conn?.companies.find((co) => co.id === companyId);
-  const currency = conn?.companyKind === "list" ? (company?.currency ?? "") : (conn?.currency ?? "");
   const connectionField = register("connectionId");
 
   return (
@@ -116,8 +115,13 @@ export function AddSubsidiaryForm({
               ))}
             </Select>
           </Field>
-          <Field label="Currency" hint="Comes from the ERP company.">
-            <TextInput value={currency} readOnly />
+          <Field label="Currency" hint={errors.currency?.message}>
+            <TextInput
+              mono
+              maxLength={3}
+              aria-invalid={Boolean(errors.currency)}
+              {...register("currency")}
+            />
           </Field>
         </div>
       </fieldset>
@@ -139,6 +143,10 @@ export function AddSubsidiaryForm({
                 onChange={(e) => {
                   void connectionField.onChange(e);
                   setValue("companyId", firstFreeCompany(c));
+                  // SAP has no per-company currency to read (no list to read at all) —
+                  // the connection's own default is the best available hint. Editable
+                  // either way; this just seeds a sensible starting value.
+                  if (c.companyKind === "sap" && c.currency) setValue("currency", c.currency);
                 }}
               />
               <span className={styles.cardText}>
@@ -151,7 +159,7 @@ export function AddSubsidiaryForm({
         {errors.connectionId && <ErrorText>{errors.connectionId.message}</ErrorText>}
       </fieldset>
 
-      {conn?.companyKind === "list" && (
+      {conn?.companyKind === "list" && conn.companies.length > 0 && (
         <fieldset className={styles.fieldset}>
           <legend className={styles.legend}>ERP company</legend>
           <Caption as="p">
@@ -181,6 +189,18 @@ export function AddSubsidiaryForm({
             ))}
           </div>
           {errors.companyId && <ErrorText>{errors.companyId.message}</ErrorText>}
+        </fieldset>
+      )}
+
+      {conn?.companyKind === "list" && conn.companies.length === 0 && (
+        <fieldset className={styles.fieldset}>
+          <legend className={styles.legend}>ERP company</legend>
+          <Caption as="p">
+            {conn.erpShortName} has no company list we can read here, so type it.
+          </Caption>
+          <Field label={conn.companyLabel} hint={errors.companyId?.message}>
+            <TextInput mono aria-invalid={Boolean(errors.companyId)} {...register("companyId")} />
+          </Field>
         </fieldset>
       )}
 

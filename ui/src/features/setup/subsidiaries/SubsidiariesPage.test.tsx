@@ -122,6 +122,7 @@ describe("Subsidiaries list", () => {
     expect(within(dialog).getByText("Pick today or a later date.")).toBeInTheDocument();
 
     await user.selectOptions(within(dialog).getByRole("combobox", { name: /Move to/ }), "sap-eu");
+    await user.type(within(dialog).getByRole("textbox", { name: /Sales organization/ }), "1030");
     fireEvent.change(within(dialog).getByLabelText(/Switch-over date/), { target: { value: "2099-03-04" } });
     await user.click(within(dialog).getByRole("button", { name: "Send for approval" }));
 

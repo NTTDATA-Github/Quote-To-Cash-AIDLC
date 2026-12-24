@@ -14,5 +14,8 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     css: false,
+    // Pinned regardless of `.env` (which a dev session may point at `graphql` to work
+    // against the real backend) — tests exercise the fixture stores, not a live API.
+    env: { VITE_DATA_SOURCE: "fixtures" },
   },
 });

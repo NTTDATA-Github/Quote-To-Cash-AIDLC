@@ -65,9 +65,11 @@ export type SubsidiaryStatus = "receiving" | "paused";
 export interface SubsidiarySummary {
   id: Id;
   name: string;
-  connectionId: Id;
-  connectionName: string;
-  company: ErpCompanyRef;
+  /** Null until the subsidiary has an ERP route — `createSubsidiary` and `setErpRoute`
+   * are separate backend calls, so a freshly created subsidiary can briefly have none. */
+  connectionId: Id | null;
+  connectionName: string | null;
+  company: ErpCompanyRef | null;
   status: SubsidiaryStatus;
   problems: SubsidiaryProblem[];
 }
@@ -98,7 +100,7 @@ export interface SubsidiaryDetail extends SubsidiarySummary {
   timeZone: string;
   currency: string;
   location: { id: string; name: string } | null;
-  connection: ConnectionOption;
+  connection: ConnectionOption | null;
   /** Other subsidiaries on the same connection. */
   sharedWith: { id: Id; name: string }[];
   /** The ERP's own name for the company, when it could be checked. */
@@ -114,6 +116,18 @@ export interface AddSubsidiaryInput {
   country: string;
   language: string;
   timeZone: string;
+  /** Typed in, not derived: the real backend tracks no per-ERP-company currency to
+   * read it from (BE-09's report) — the fixture store still derives its own display
+   * value from the picked ERP company, for its own internal consistency. */
+  currency: string;
+  connectionId: Id;
+  company: ErpCompanyRef;
+}
+
+/** Sets a subsidiary's first ERP route — immediate, no approval (the backend only
+ * requires approval for *changing* an existing route). */
+export interface SetRouteInput {
+  subsidiaryId: Id;
   connectionId: Id;
   company: ErpCompanyRef;
 }
@@ -121,6 +135,9 @@ export interface AddSubsidiaryInput {
 export interface RequestMoveInput {
   subsidiaryId: Id;
   toConnectionId: Id;
+  /** Which ERP company the subsidiary uses on the new connection — required by the
+   * backend's `requestSubsidiaryMove` (BE-09: the fixture UI used to omit this). */
+  company: ErpCompanyRef;
   switchOverOn: string;
   note: string;
 }

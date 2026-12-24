@@ -41,6 +41,10 @@ subsidiaries_table = Table(
     Column("name", String, nullable=False),
     Column("country", String, nullable=False),
     Column("language", String, nullable=False),
+    Column("time_zone", String, nullable=False, server_default=""),
+    Column("currency", String, nullable=False, server_default=""),
+    Column("location_id", String, nullable=True),
+    Column("location_name", String, nullable=True),
 )
 
 subsidiary_routes_table = Table(
@@ -180,6 +184,10 @@ def _to_company(row: Row) -> Subsidiary:
         name=row.name,
         country=row.country,
         language=row.language,
+        time_zone=row.time_zone,
+        currency=row.currency,
+        location_id=row.location_id,
+        location_name=row.location_name,
     )
 
 
@@ -193,6 +201,10 @@ class PostgresSubsidiaryRepository:
             "name": company.name,
             "country": company.country,
             "language": company.language,
+            "time_zone": company.time_zone,
+            "currency": company.currency,
+            "location_id": company.location_id,
+            "location_name": company.location_name,
         }
         session = self._session_factory()
         try:

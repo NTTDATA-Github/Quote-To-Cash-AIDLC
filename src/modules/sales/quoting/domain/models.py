@@ -85,9 +85,18 @@ class Quote:
 class Subsidiary:
     """The subsidiary record (FR-C3): the company you are. Country and language live here
     so document numbers and email locale have a home. A plain record, not a profile
-    service."""
+    service.
+
+    `time_zone`/`currency`/`location` (BE-09) are genuine attributes of the subsidiary
+    itself, not derived — nothing else in the backend tracks an ERP company's currency or
+    a distribution-center concept, unlike the admin console's fixtures, which read
+    currency off the ERP company it routes to."""
 
     subsidiary_id: str
     name: str
     country: str
     language: str
+    time_zone: str = ""
+    currency: str = ""
+    location_id: str | None = None
+    location_name: str | None = None

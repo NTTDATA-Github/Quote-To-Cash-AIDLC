@@ -17,6 +17,11 @@ export function addSubsidiarySchema(connections: ConnectionOption[]) {
       country: z.string().min(1),
       language: z.string().min(1),
       timeZone: z.string().min(1),
+      currency: z
+        .string()
+        .trim()
+        .toUpperCase()
+        .regex(/^[A-Z]{3}$/, "3-letter code, e.g. USD"),
       connectionId: z.string().min(1, "Pick an ERP connection."),
       companyId: z.string(),
       salesOrg: z.string().trim().toUpperCase(),
@@ -30,13 +35,20 @@ export function addSubsidiarySchema(connections: ConnectionOption[]) {
         return;
       }
       if (c.companyKind === "list") {
-        const co = c.companies.find((x) => x.id === v.companyId);
-        if (!co || co.usedBy) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["companyId"],
-            message: "Pick an ERP company that no other subsidiary uses.",
-          });
+        // The real backend has no live company directory to pick from (BE-09's report)
+        // — `companies` is only ever populated for the fixture store, where this check
+        // still applies; otherwise it's free text, just required.
+        if (c.companies.length > 0) {
+          const co = c.companies.find((x) => x.id === v.companyId);
+          if (!co || co.usedBy) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["companyId"],
+              message: "Pick an ERP company that no other subsidiary uses.",
+            });
+          }
+        } else if (!v.companyId.trim()) {
+          ctx.addIssue({ code: "custom", path: ["companyId"], message: "Enter the ERP company ID." });
         }
         return;
       }
@@ -60,6 +72,7 @@ export function toAddInput(v: AddSubsidiaryFormValues, c: ConnectionOption): Add
     country: v.country,
     language: v.language,
     timeZone: v.timeZone,
+    currency: v.currency,
     connectionId: c.id,
     company:
       c.companyKind === "list"

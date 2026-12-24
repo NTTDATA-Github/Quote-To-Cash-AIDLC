@@ -17,6 +17,7 @@ import {
   TextInput,
 } from "@/components";
 import { subsidiariesApi } from "@/data/subsidiaries/api";
+import { usesGraphql } from "@/data/dataSource";
 import { keys, queries } from "@/data/subsidiaries/queries";
 import type { ResellerUse, SubsidiaryDetail } from "@/data/subsidiaries/types";
 import { ApprovalActions } from "@/features/approvals/ApprovalActions";
@@ -88,61 +89,67 @@ function Header({ s }: { s: SubsidiaryDetail }) {
 function WhereOrdersGo({ s }: { s: SubsidiaryDetail }) {
   const [changing, setChanging] = useState(false);
   const c = s.connection;
-  const health = HEALTH[c.health];
+  const health = c ? HEALTH[c.health] : null;
   return (
     <Panel title="Where its orders go">
-      <div className={styles.connectionBox}>
-        <span>
-          <Link
-            to="/setup/connections/$connectionId"
-            params={{ connectionId: c.id }}
-            className={styles.strong}
-          >
-            {c.name}
-          </Link>{" "}
-          · {c.environment}
-        </span>
-        <Badge tone={health.tone}>{health.label}</Badge>
-        {s.sharedWith.length > 0 && (
-          <span className={styles.pushRight}>
-            <Caption>
-              Also used by {joinNames(s.sharedWith.map((o) => o.name))}, each under its own ERP company
-            </Caption>
-          </span>
-        )}
-      </div>
-      <Facts
-        items={[
-          {
-            term: `ERP company (${c.companyLabel})`,
-            value: (
-              <>
-                <Code>{companyValue(s.company)}</Code>
-                {s.companyNameInErp && (
-                  <span className={styles.checked}>
-                    {" "}
-                    ✓ "{s.companyNameInErp}" in {c.erpShortName}
-                  </span>
-                )}
-              </>
-            ),
-          },
-          ...(s.location
-            ? [
-                {
-                  term: "Location",
-                  value: (
-                    <>
-                      <Code>{s.location.id}</Code> {s.location.name}
-                    </>
-                  ),
-                },
-              ]
-            : []),
-          { term: "Currency", value: s.currency },
-          { term: "Time zone", value: s.timeZone },
-        ]}
-      />
+      {c && health ? (
+        <>
+          <div className={styles.connectionBox}>
+            <span>
+              <Link
+                to="/setup/connections/$connectionId"
+                params={{ connectionId: c.id }}
+                className={styles.strong}
+              >
+                {c.name}
+              </Link>{" "}
+              · {c.environment}
+            </span>
+            <Badge tone={health.tone}>{health.label}</Badge>
+            {s.sharedWith.length > 0 && (
+              <span className={styles.pushRight}>
+                <Caption>
+                  Also used by {joinNames(s.sharedWith.map((o) => o.name))}, each under its own ERP company
+                </Caption>
+              </span>
+            )}
+          </div>
+          <Facts
+            items={[
+              {
+                term: `ERP company (${c.companyLabel})`,
+                value: (
+                  <>
+                    <Code>{companyValue(s.company)}</Code>
+                    {s.companyNameInErp && (
+                      <span className={styles.checked}>
+                        {" "}
+                        ✓ "{s.companyNameInErp}" in {c.erpShortName}
+                      </span>
+                    )}
+                  </>
+                ),
+              },
+              ...(s.location
+                ? [
+                    {
+                      term: "Location",
+                      value: (
+                        <>
+                          <Code>{s.location.id}</Code> {s.location.name}
+                        </>
+                      ),
+                    },
+                  ]
+                : []),
+              { term: "Currency", value: s.currency },
+              { term: "Time zone", value: s.timeZone },
+            ]}
+          />
+        </>
+      ) : (
+        <Caption as="p">No ERP connection yet — orders have nowhere to go.</Caption>
+      )}
       {s.pendingMove && (
         <p role="status">
           <Badge tone="progress">
@@ -151,11 +158,10 @@ function WhereOrdersGo({ s }: { s: SubsidiaryDetail }) {
           </Badge>
         </p>
       )}
-      {/* Real (BE-01), against the real `subsidiary_move` approval for this subsidiary's
-       * own id — this page's other data is still fixture (BE-09), so until a subsidiary is
-       * requested through the real `requestSubsidiaryMove` mutation this stays empty; it's
-       * not wired to the fixture `pendingMove` banner above on purpose (see the BE-01
-       * report). */}
+      {/* The real `subsidiary_move` approval for this subsidiary's own id (BE-01's
+       * primitive, BE-09 wired the real id through) — a different, real `ApprovalRequest`
+       * from the `pendingMove` banner above, which reads the same request's payload once
+       * the id matches (see `data/subsidiaries/api.ts`'s `toDetailGql`). */}
       <ApprovalActions kind="subsidiary_move" subjectId={s.id} />
       <Cluster gap="md">
         <Button
@@ -164,12 +170,14 @@ function WhereOrdersGo({ s }: { s: SubsidiaryDetail }) {
             setChanging(true);
           }}
         >
-          Change where orders go
+          {c ? "Change where orders go" : "Set up where orders go"}
         </Button>
-        <Caption>
-          A subsidiary uses one ERP connection at a time. Moving it needs approval; you pick a switch-over
-          date, and orders already in progress keep reading from the old connection.
-        </Caption>
+        {c && (
+          <Caption>
+            A subsidiary uses one ERP connection at a time. Moving it needs approval; you pick a switch-over
+            date, and orders already in progress keep reading from the old connection.
+          </Caption>
+        )}
       </Cluster>
       {changing && (
         <ChangeConnectionDialog
@@ -267,6 +275,16 @@ function Products({ s }: { s: SubsidiaryDetail }) {
   const next = unmatched[0];
   const others = s.sharedWith.length;
 
+  if (!s.connection) return null;
+
+  if (usesGraphql) {
+    return (
+      <Panel title="Products">
+        <Caption as="p">Product code matching isn't wired to the real backend yet.</Caption>
+      </Panel>
+    );
+  }
+
   return (
     <Panel title="Products">
       <Cluster gap="md">
@@ -348,6 +366,7 @@ function Products({ s }: { s: SubsidiaryDetail }) {
 
 function StatusTranslation({ s }: { s: SubsidiaryDetail }) {
   const c = s.connection;
+  if (!c) return null;
   const together = [s.name, ...s.sharedWith.map((o) => o.name)];
   return (
     <Panel title="Order status translation">

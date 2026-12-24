@@ -33,16 +33,18 @@ export interface ConnectionGroup {
   items: SubsidiarySummary[];
 }
 
-/** Groups by connection, keeping the order in which connections first appear. */
+/** Groups by connection, keeping the order in which connections first appear. An
+ * unrouted subsidiary (no `connectionId` yet) groups under its own "Not routed yet". */
 export function groupByConnection(list: SubsidiarySummary[]): ConnectionGroup[] {
   const groups = new Map<string, ConnectionGroup>();
   for (const s of list) {
-    const g = groups.get(s.connectionId);
+    const key = s.connectionId ?? "";
+    const g = groups.get(key);
     if (g) g.items.push(s);
     else
-      groups.set(s.connectionId, {
-        connectionId: s.connectionId,
-        connectionName: s.connectionName,
+      groups.set(key, {
+        connectionId: key,
+        connectionName: s.connectionName ?? "Not routed yet",
         items: [s],
       });
   }
@@ -50,13 +52,15 @@ export function groupByConnection(list: SubsidiarySummary[]): ConnectionGroup[] 
 }
 
 /** "ERP company 4", or for SAP "ERP company: sales org 1010, ch 20". */
-export function companyText(ref: ErpCompanyRef): string {
+export function companyText(ref: ErpCompanyRef | null): string {
+  if (ref === null) return "Not routed yet";
   if (ref.kind === "list") return `ERP company ${ref.companyId}`;
   return `ERP company: sales org ${ref.salesOrg}${ref.channel ? `, ch ${ref.channel}` : ""}`;
 }
 
 /** The full SAP sales area or the ERP company ID, for the detail view. */
-export function companyValue(ref: ErpCompanyRef): string {
+export function companyValue(ref: ErpCompanyRef | null): string {
+  if (ref === null) return "—";
   if (ref.kind === "list") return ref.companyId;
   return [
     `Sales org ${ref.salesOrg}`,
