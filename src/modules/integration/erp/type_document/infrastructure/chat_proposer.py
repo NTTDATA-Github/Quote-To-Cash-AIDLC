@@ -18,14 +18,20 @@ from ..domain.chat_proposal import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from ..application.ports import LlmClient
     from ..domain.chat_proposal import ChatProposalReply
     from ..domain.models import FieldMapping
 
 
 class LlmFieldMappingChatProposer:
-    def __init__(self, client: LlmClient) -> None:
-        self._client = client
+    def __init__(self, client_factory: Callable[[], LlmClient]) -> None:
+        # Built on first use, not here — same shape as LlmConflictExplainer: a provider
+        # that's misconfigured (e.g. MAPPING_LLM_PROVIDER=foundry with no FOUNDRY_ENDPOINT)
+        # fails the first chat message, not every request this process ever serves.
+        self._client_factory = client_factory
+        self._client: LlmClient | None = None
 
     def propose(
         self,
@@ -34,6 +40,8 @@ class LlmFieldMappingChatProposer:
         history: list[tuple[str, str]],
         open_field_id: str | None,
     ) -> ChatProposalReply:
+        if self._client is None:
+            self._client = self._client_factory()
         sources = available_source_fields(fields)
         system = build_system_prompt(fields, sources)
         user = build_user_prompt(message, history, open_field_id)

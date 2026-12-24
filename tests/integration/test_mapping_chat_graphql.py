@@ -68,7 +68,7 @@ def _context(
     fake_client: FakeLlmClient, roles: tuple[str, ...] = ("INTEGRATION",)
 ) -> GraphQLContext:
     container = build_container(_settings())
-    container.mapping_chat_proposer = LlmFieldMappingChatProposer(fake_client)
+    container.mapping_chat_proposer = LlmFieldMappingChatProposer(lambda: fake_client)
     return GraphQLContext(
         container=container, tenant_id="tnt_demo", roles=roles, username="test-operator"
     )

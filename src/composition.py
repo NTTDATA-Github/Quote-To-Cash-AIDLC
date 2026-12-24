@@ -1017,11 +1017,15 @@ def _build_memory_container(settings: Settings) -> Container:
     )
     adapter_for = _memory_erp_adapter(settings, type_document_service)
     mapping_chat_proposer: FieldMappingChatProposer = (
-        LlmFieldMappingChatProposer(_llm_client(settings, secrets))
+        LlmFieldMappingChatProposer(lambda: _llm_client(settings, secrets))
         if _any_llm_provider_configured(settings)
         else StubFieldMappingChatProposer()
     )
-    connection_override_proposer: ConnectionOverrideProposer = StubConnectionOverrideProposer()
+    connection_override_proposer: ConnectionOverrideProposer = (
+        LlmConnectionOverrideProposer(lambda: _llm_client(settings, secrets))
+        if _any_llm_provider_configured(settings)
+        else StubConnectionOverrideProposer()
+    )
     conflicts = ConflictService(
         InMemoryConflictRepository(),
         rules=InMemorySeverityRules(),
@@ -1617,10 +1621,10 @@ def _build_postgres_container(settings: Settings) -> Container:
         mapping_service, LlmSampleRequestSuggester(_llm_client(settings, secrets))
     )
     mapping_chat_proposer: FieldMappingChatProposer = LlmFieldMappingChatProposer(
-        _llm_client(settings, secrets)
+        lambda: _llm_client(settings, secrets)
     )
     connection_override_proposer: ConnectionOverrideProposer = LlmConnectionOverrideProposer(
-        _llm_client(settings, secrets)
+        lambda: _llm_client(settings, secrets)
     )
 
     return Container(
