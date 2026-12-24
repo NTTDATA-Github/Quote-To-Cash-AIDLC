@@ -4,6 +4,7 @@ title: Wire the revamped UI to the real backend (GraphQL client, sign-in, role g
 category: frontend
 severity: High
 source: schema-gap-analysis
+status: Closed (commit 852a1b3)
 ---
 
 # Wire the revamped UI to the real backend
@@ -58,3 +59,13 @@ need" into "the screen shows real data."
       backend's own `require_role` check (not just hidden in the nav).
 - [ ] The ported client reaches `src/api/app.py`'s `/graphql/operator` route in practice
       (verify against the running `scripts/local.sh` stack, not just by reading `.env`).
+
+## Closed
+
+Commit `852a1b3`. Ported `main`'s GraphQL client, Keycloak auth, and the `VITE_DATA_SOURCE`
+switch; added role-gated routing (`RequireRole`) and a login page; wired the Orders domain
+over as the first proof the switch works end to end. Verified against the running stack:
+real sign-in, real order data from `/graphql/operator`, and a role-gated route refused the
+same way the backend's own `require_role` check does. Every BE-0x ticket closed since has
+wired its own domain's `ui/src/data/*/api.ts` the same way, reusing this plumbing rather
+than redoing it.

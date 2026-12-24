@@ -89,7 +89,7 @@ read-only/MCP-only. These narrow what's left to build; the open items below refl
 | [FE-16](frontend/FE-16-dialog-focus-return.md) | No dialog returns focus to what opened it | Medium |
 | [FE-17](frontend/FE-17-wizard-step-mismatch.md) | Wizard allows continuing past unmatched products, then blocks go-live | Medium |
 | [FE-18](frontend/FE-18-assistant-nav-stub-cleanup.md) | "Assistant" nav stub and nested `<main>` | Low |
-| [FE-19](frontend/FE-19-wire-ui-to-real-backend.md) | Wire the revamped UI to the real backend | High |
+| [FE-19](frontend/FE-19-wire-ui-to-real-backend.md) | CLOSED — GraphQL client, Keycloak auth, VITE_DATA_SOURCE switch, role-gated routing | High |
 | [FE-20](frontend/FE-20-remove-product-matching-ui.md) | Remove the wizard's product-matching step and SubsidiaryDetail's products summary (no catalog, by decision) | Medium |
 
 ## Backend
