@@ -290,6 +290,58 @@
   font-size: 12px;
 }
 
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pickerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pickerRow > input {
+  flex: 1 1 220px;
+}
+
+.pickerOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 220px;
+  padding: 2px;
+  overflow-y: auto;
+}
+
+.pickerOption {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sunken);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pickerOption:hover,
+.pickerOption:focus-visible {
+  border-color: var(--brand);
+  background: var(--soft);
+}
+
+.sourcesRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
 .recipes {
   display: flex;
   flex-wrap: wrap;
