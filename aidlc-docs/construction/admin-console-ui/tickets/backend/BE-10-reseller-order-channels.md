@@ -22,6 +22,17 @@ below. [BE-14](BE-14-reseller-email-communication-loop.md) specifically needs
 `contactEmail` to exist before it can send anything — this part is not optional filler,
 it's a real dependency.
 
+## Decision (2026-12-24, second): one ERP connection per subsidiary, by design
+
+A subsidiary routes to exactly one ERP connection at a time — `set_erp_route` already
+enforces this (an `erp_instance_id` can't be claimed by a second, different subsidiary).
+Confirmed as the intended model, not an accidental constraint: supporting one ERP instance
+shared by multiple subsidiaries would complicate the product for a need that doesn't exist
+today. **This resolves the "customer-ID keying" mismatch below as moot, not pending** —
+there is no "more than one subsidiary routes through it" case to handle, so
+`BindingType`'s per-(reseller, erp_instance) keying is already correct for the model as
+decided. Dropped from this ticket's acceptance criteria.
+
 ## Area
 
 Resellers (`ui/src/data/resellers/types.ts`) vs. `ResellerType`/`register_reseller_webhook`
@@ -52,13 +63,8 @@ underlying service with `event_types=None` (every event). `ResellerDetail.update
 already accepts it, but the mutation itself needs the argument added before anything can
 pass it through.
 
-Two more structural mismatches worth flagging here:
-- **Customer-ID keying.** `BuysFrom.erpCustomerId` (`resellers/types.ts:28-35`) is keyed
-  per (reseller, **subsidiary**). `BindingType` (`types.py:214-219`) is keyed per
-  (tenant/reseller, **erp_instance**), with no `subsidiary_id` at all. If two subsidiaries
-  ever route through the same ERP instance, there's no field on `BindingType` to say which
-  subsidiary a given `erp_customer_id` belongs to — the UI's per-subsidiary model and the
-  backend's per-instance model aren't the same shape.
+One more structural mismatch worth flagging here (a customer-ID keying question that used
+to live here is now decided — see the one-ERP-per-subsidiary decision below):
 - **Quote shape.** `issueQuote` requires `end_customer_name`, `ship_to`, `valid_from`, and
   a list of priced `lines` (`schema.py:1298-1308`). The UI's `QuoteInput`
   (`resellers/types.ts:95-102`) has none of those — just `resellerId`, `subsidiaryId`, a
@@ -86,9 +92,8 @@ extension of it.
   of just `is_active`, plus a connection test.
 - Add an `event_types` argument to `registerResellerWebhook` so a reseller's chosen update
   types are passed through instead of the mutation always sending `None`.
-- Resolve the binding/customer-ID keying mismatch: either add `subsidiary_id` to
-  `BindingType`, or otherwise decide how one ERP instance serves correct per-subsidiary
-  customer IDs when more than one subsidiary routes through it.
+- Binding/customer-ID keying: decided above — no change needed, `BindingType` is already
+  correct for the one-connection-per-subsidiary model.
 - The quote shape mismatch (`QuoteInput` vs. `issueQuote`'s real multi-line/end-customer/
   ship-to shape) is a frontend-side scoping question once BE-14's UI exists, not a backend
   gap — `issueQuote` already supports the fuller range; the UI model just doesn't use it.
@@ -100,5 +105,5 @@ extension of it.
       detail beyond `is_active`.
 - [ ] `registerResellerWebhook` accepts an `event_types` argument, and a reseller's chosen
       update types are passed to it instead of always defaulting to every event.
-- [ ] Binding/customer-ID keying is resolved so one ERP instance can serve correct
-      per-subsidiary customer IDs when more than one subsidiary routes through it.
+- [x] Binding/customer-ID keying: decided — moot under the one-connection-per-subsidiary
+      model, no change needed.
