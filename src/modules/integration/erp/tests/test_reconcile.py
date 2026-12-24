@@ -114,3 +114,30 @@ def test_reconcile_passes_erp_invoices_to_the_sync() -> None:
     sweeper.run(_CONN, [erp_order_id])
 
     assert seen == [("ord_1", [invoice])]
+
+
+class _MixedDetailAdapter(StubErpAdapter):
+    """BE-12: `fetch_status_detail` returning a different `ok` for each order in one sweep
+    — `True`, then `None` (an order-level problem, says nothing about the connection), then
+    `False` (a real connection failure) — to prove `run()` records exactly once per sweep,
+    and that a single `False` wins over any number of `True`s/`None`s."""
+
+    def fetch_status_detail(self, target, erp_order_id):
+        return None, {"ok_1": True, "ok_2": None, "ok_3": False}[erp_order_id]
+
+
+def test_reconcile_records_one_check_per_sweep_and_a_failure_wins() -> None:
+    adapter = _MixedDetailAdapter()
+    locator = InMemoryOrderLocator()
+    calls: list[tuple[str, bool, str | None]] = []
+
+    sweeper = ReconcileSweeper(
+        erp_instances=FakeErpInstances(),
+        adapter_for=lambda _t: adapter,
+        locator=locator,
+        order_status=RecordingStatus(),
+        check_recorder=lambda eid, ok, note: calls.append((eid, ok, note)),
+    )
+    sweeper.run(_CONN, ["ok_1", "ok_2", "ok_3"])
+
+    assert calls == [(str(_CONN), False, "Status read failed")]

@@ -7,12 +7,15 @@ are the fast path; this guarantees eventual correctness.
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any
 
 # reuse the inbound status port shape (order_id, CanonicalStatus)
 from src.modules.sales.ordering.application.adapters import StatusApplyResult
 
 from ..domain.status_mapping import map_native_status
+
+log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -41,6 +44,7 @@ class ReconcileSweeper:
         divergences: DivergenceSink | None = None,
         value_divergences: ValueDivergenceSink | None = None,
         status_resolver: Callable[[str, str, dict[str, Any]], Any] | None = None,
+        check_recorder: Callable[[str, bool, str | None], None] | None = None,
     ) -> None:
         self._erp_instances = erp_instances
         self._adapter_for = adapter_for
@@ -51,6 +55,10 @@ class ReconcileSweeper:
         self._discover = discover
         self._divergences = divergences
         self._value_divergences = value_divergences
+        # BE-12: told whether this sweep's status read actually got an answer from the ERP,
+        # so the `reading` connection check reflects a real outcome — same shape/reasoning
+        # as `DeliveryHandler`'s own `check_recorder` for `sending`.
+        self._check_recorder = check_recorder
         # (erp_type, erp_instance_id, native_fields) -> CanonicalStatus | None. Defaults to
         # the hardcoded `STATUS_MAPPERS` registry, ignoring the connection id — BE-17 wires
         # in `TypeDocumentService.resolve_canonical_status` so an approved Status Rules
@@ -72,8 +80,22 @@ class ReconcileSweeper:
             return 0
         adapter = self._adapter_for(target.erp_type)
         applied = 0
+        # One `reading` outcome for the whole sweep (BE-12), not one DB write per order: a
+        # single connection-level failure (`ok=False`) wins over any number of successful
+        # reads, and an order whose read says nothing about the connection (`ok=None` — a
+        # `MappingError`, or a rejection specific to that one order) leaves the running
+        # outcome untouched rather than silently overwriting a real result.
+        read_ok: bool | None = None
         for erp_order_id in erp_order_ids:
-            native_fields = adapter.fetch_status(target, erp_order_id)
+            fetch_detail = getattr(adapter, "fetch_status_detail", None)
+            if fetch_detail is not None:
+                native_fields, ok = fetch_detail(target, erp_order_id)
+                if ok is False:
+                    read_ok = False
+                elif ok is True and read_ok is None:
+                    read_ok = True
+            else:
+                native_fields = adapter.fetch_status(target, erp_order_id)
             if native_fields is None:
                 continue
             order_id = self._locator.find_order(erp_instance_id, erp_order_id)
@@ -96,4 +118,10 @@ class ReconcileSweeper:
                 erp_order = fetch_order(target, erp_order_id) if fetch_order is not None else None
                 if erp_order is not None:
                     self._value_divergences.check(str(order_id), erp_order)
+        if self._check_recorder is not None and read_ok is not None:
+            try:
+                note = None if read_ok else "Status read failed"
+                self._check_recorder(str(erp_instance_id), read_ok, note)
+            except Exception:
+                log.exception("check_recorder failed for erp_instance %s", erp_instance_id)
         return applied

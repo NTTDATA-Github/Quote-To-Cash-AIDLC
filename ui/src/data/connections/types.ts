@@ -113,7 +113,10 @@ export interface ConnectionSubsidiary {
 
 // ---------- Sign-in and limits ----------
 
-export type SignInMethod = "oauth_client_credentials" | "password";
+// BE-12: `oauth_client_credentials` was dropped — the real `AuthType` enum deliberately
+// excludes it (a token-exchange handshake is "a separate, later strategy"), and no
+// connection in scope today needs it.
+export type SignInMethod = "password";
 
 export interface SecretInfo {
   savedAt: string;

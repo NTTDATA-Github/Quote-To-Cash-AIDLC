@@ -4,7 +4,7 @@ import type { Id } from "@/data/types";
 import { newId, oneOf } from "@/lib/ids";
 
 export const ENVIRONMENTS = ["sandbox", "production"] as const satisfies readonly Environment[];
-export const SIGN_IN_METHODS = ["oauth_client_credentials", "password"] as const;
+export const SIGN_IN_METHODS = ["password"] as const;
 
 const required = (message: string) => z.string().trim().min(1, message);
 
@@ -64,15 +64,6 @@ export const signInSchema = z
       .string()
       .refine((v) => isOptionalFutureDate(v, new Date()), "Pick a date that hasn't passed yet."),
     secretSaved: z.boolean().refine((v) => v, "Save and test sign-in before you continue."),
-  })
-  .superRefine((v, ctx) => {
-    if (v.method === "oauth_client_credentials" && !isHttpsUrl(v.loginUrl)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["loginUrl"],
-        message: "Enter the login address, starting with https://",
-      });
-    }
   });
 export type SignInValues = z.infer<typeof signInSchema>;
 
@@ -84,19 +75,14 @@ export const secretToTestSchema = z
 
 /** The sign-in details last tested; continuing with other details needs a new test. */
 export function signInChanged(values: SignInValues, draft: ConnectionDraft): boolean {
-  const tested = draft.signIn;
-  return (
-    values.method !== tested.method ||
-    values.appId !== tested.appId ||
-    (values.method === "oauth_client_credentials" && values.loginUrl !== tested.loginUrl)
-  );
+  return values.appId !== draft.signIn.appId;
 }
 
 export function toSignInPatch(values: SignInValues): DraftPatch {
   return {
     signIn: {
       method: values.method,
-      loginUrl: values.method === "password" ? "" : values.loginUrl,
+      loginUrl: "",
       appId: values.appId,
       secretExpiresOn: values.secretExpiresOn || null,
     },

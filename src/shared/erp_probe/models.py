@@ -26,8 +26,13 @@ class SampleRequestSpec:
 @dataclass(frozen=True)
 class ProbeSample:
     """One `SampleRequestSpec`'s outcome. Exactly one of `text`/`error` is set — a failed
-    request doesn't sink the others (see `GenericErpProbe.fetch_samples`)."""
+    request doesn't sink the others (see `GenericErpProbe.fetch_samples`).
+
+    `status_code` (BE-12) is set only on an HTTP-classified failure — 401/403 distinguishes
+    "reached the ERP, it rejected our credentials" (a `sign_in` problem) from any other
+    failure (a `reachable` problem), without `ErpInstanceService` parsing `error`'s text."""
 
     label: str
     text: str | None = None
     error: str | None = None
+    status_code: int | None = None

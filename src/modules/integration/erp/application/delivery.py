@@ -49,12 +49,18 @@ class DeliveryHandler:
         orders_cmd: OrderCommandPort,
         adapter_for: Callable[[str], ErpAdapter],
         failures: DeliveryFailureSink | None = None,
+        check_recorder: Callable[[str, bool, str | None], None] | None = None,
     ) -> None:
         self._erp_instances = erp_instances
         self._orders_read = orders_read
         self._orders_cmd = orders_cmd
         self._adapter_for = adapter_for
         self._failures = failures
+        # BE-12: told whether a real `submit` just succeeded or failed — (erp_instance_id,
+        # succeeded, note) — so the `sending` connection check reflects a real outcome
+        # without this handler ever firing one itself. Optional: without one, `sending`
+        # just stays `not_run` forever, same as today.
+        self._check_recorder = check_recorder
 
     def _reject(self, order_id: OrderId, reason_code: str, message: str) -> None:
         self._orders_cmd.reject(order_id, reason_code, message)
@@ -90,6 +96,17 @@ class DeliveryHandler:
             sorted(getattr(adapter, "capabilities", frozenset())),
         )
         result = adapter.submit(target, payload)
+        # Only a connection-level problem (unreachable, rejected auth, a classified HTTP
+        # error) counts against the connection's health — a rejected order (bad SKU,
+        # missing field) is a problem with that order, not with reaching the ERP, and
+        # recording it as `sending: failed` would mislead an operator into investigating
+        # the wrong thing. Never let a recorder error abort an otherwise-successful or
+        # otherwise-handled delivery (BE-12 advisor review).
+        if self._check_recorder is not None and (result.success or result.connection_problem):
+            try:
+                self._check_recorder(str(erp_instance_id), result.success, result.error)
+            except Exception:
+                log.exception("check_recorder failed for erp_instance %s", erp_instance_id)
         if result.success:
             assert result.erp_order_id is not None
             self._orders_cmd.send_to_erp(order_id, result.erp_order_id)

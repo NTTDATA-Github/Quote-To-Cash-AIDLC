@@ -92,6 +92,40 @@ class OperatorOrder:
 
 
 @strawberry.type
+class ConnectionCheckType:
+    """One of the four named checks (BE-12): sign_in | reachable | sending | reading."""
+
+    kind: str
+    outcome: str  # passed | failed | not_run
+    at: str | None
+    note: str | None
+    answer_ms: int | None
+
+
+@strawberry.type
+class SecretInfoType:
+    """Never the secret itself — only what was captured the moment it was saved (BE-12)."""
+
+    saved_at: str
+    saved_by: str
+    last4: str | None
+
+
+@strawberry.type
+class OwnChangeType:
+    """BE-12: a read projection of this connection's own `InstanceOverride` — one entry per
+    overridden field mapping/status rule, all sharing that override's own draft/live state
+    (there is no per-change approval, only a per-override one)."""
+
+    id: str
+    kind: str  # field_mapping | status_rule
+    description: str
+    state: str  # live | waiting_for_approval
+    updated_at: str
+    updated_by: str
+
+
+@strawberry.type
 class ErpInstanceType:
     erp_instance_id: str
     erp_type: str
@@ -111,6 +145,16 @@ class ErpInstanceType:
     # AWAITING_ADAPTER (already approved, waiting for the generated code to land), or
     # ADAPTER_READY (same fact as `hasAdapter`, spelled out for display).
     mapping_status: str
+    # BE-12 additions — see `ErpInstance.health`/`ErpInstanceService.run_checks` for how
+    # these are computed; `ownChanges`/`typeVersion` read the BE-08/17 type-document state.
+    health: str  # working | cant_sign_in | unreachable | paused (no "not_live" yet, see report)
+    checks: list[ConnectionCheckType]
+    secret_info: SecretInfoType | None
+    environment: str  # production | sandbox
+    since: str | None
+    timeout_seconds: float | None
+    type_version: int
+    own_changes: list[OwnChangeType]
 
 
 @strawberry.type

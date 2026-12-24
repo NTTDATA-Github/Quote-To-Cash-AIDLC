@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from src.shared.erp_probe import ProbeSample
     from src.shared.types import ErpInstanceId
 
-    from ..domain.models import ErpInstance
+    from ..domain.models import CheckKind, ConnectionCheck, ErpInstance
 
 
 class ErpInstanceRepository(Protocol):
@@ -18,6 +18,19 @@ class ErpInstanceRepository(Protocol):
     def remove(self, erp_instance_id: ErpInstanceId) -> None: ...
     def list_active(self) -> list[ErpInstance]: ...
     def list_all(self) -> list[ErpInstance]: ...
+    def update_checks(
+        self, erp_instance_id: ErpInstanceId, patch: dict[CheckKind, ConnectionCheck]
+    ) -> None:
+        """Merges `patch` onto whatever `checks` is stored right now — never a full
+        replace (BE-12): `run_checks`/`record_check` hold a erp_instance fetched before a
+        probe/delivery/reconcile that can take seconds, so writing back every field (or
+        even all four checks) from that now-possibly-stale snapshot would silently revert
+        a rename/pause/secret edit, or a `sending`/`reading` outcome recorded meanwhile, by
+        something else. A real implementation does this as one atomic merge (Postgres:
+        `checks || patch`), not read-then-write. Does nothing for a erp_instance that no
+        longer exists (same "a late report about a removed erp_instance is not worth
+        failing over" rule as `record_check` itself)."""
+        ...
 
 
 class NativeConnectionProbe(Protocol):

@@ -44,8 +44,8 @@ export const connectionFixtures: ConnectionDetail[] = [
     sapClient: "100",
     timeoutSeconds: 45,
     signIn: {
-      method: "oauth_client_credentials",
-      loginUrl: "https://eu-auth.example.com/oauth/token",
+      method: "password",
+      loginUrl: null,
       appId: "portal-eu-client",
       secret: {
         savedAt: "2025-12-02T10:00:00Z",
@@ -114,8 +114,8 @@ export const connectionFixtures: ConnectionDetail[] = [
     sapClient: "100",
     timeoutSeconds: 45,
     signIn: {
-      method: "oauth_client_credentials",
-      loginUrl: "https://us-auth.example.com/oauth/token",
+      method: "password",
+      loginUrl: null,
       appId: "portal-us-client",
       secret: {
         savedAt: "2025-05-19T09:00:00Z",
@@ -164,8 +164,8 @@ export const connectionFixtures: ConnectionDetail[] = [
     sapClient: null,
     timeoutSeconds: 30,
     signIn: {
-      method: "oauth_client_credentials",
-      loginUrl: "https://1234567.auth.example.com/oauth2/token",
+      method: "password",
+      loginUrl: null,
       appId: "portal-ns-main",
       secret: {
         savedAt: "2025-09-14T09:00:00Z",
@@ -214,8 +214,8 @@ export const connectionFixtures: ConnectionDetail[] = [
     sapClient: null,
     timeoutSeconds: 30,
     signIn: {
-      method: "oauth_client_credentials",
-      loginUrl: "https://7654321.auth.example.com/oauth2/token",
+      method: "password",
+      loginUrl: null,
       appId: "portal-ns-brightline",
       secret: {
         savedAt: "2025-10-03T09:00:00Z",
@@ -254,8 +254,8 @@ export const connectionFixtures: ConnectionDetail[] = [
     sapClient: null,
     timeoutSeconds: 30,
     signIn: {
-      method: "oauth_client_credentials",
-      loginUrl: "https://1234567-sb1.auth.example.com/oauth2/token",
+      method: "password",
+      loginUrl: null,
       appId: "portal-ns-sandbox",
       secret: null,
     },

@@ -7,10 +7,13 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from src.shared.types import ErpInstanceId
 
-    from ..domain.models import ErpInstance
+    from ..domain.models import CheckKind, ConnectionCheck, ErpInstance
 
 
 class InMemoryErpInstanceRepository:
+    """Stores the real `ErpInstance` object, so every BE-12 field (checks, secret_info,
+    environment, ...) round-trips unchanged — nothing here to keep in sync with the model."""
+
     def __init__(self) -> None:
         self._by_id: dict[ErpInstanceId, ErpInstance] = {}
 
@@ -22,6 +25,13 @@ class InMemoryErpInstanceRepository:
 
     def update(self, erp_instance: ErpInstance) -> None:
         self._by_id[erp_instance.erp_instance_id] = erp_instance
+
+    def update_checks(
+        self, erp_instance_id: ErpInstanceId, patch: dict[CheckKind, ConnectionCheck]
+    ) -> None:
+        erp_instance = self._by_id.get(erp_instance_id)
+        if erp_instance is not None:
+            erp_instance.checks = {**erp_instance.checks, **patch}
 
     def remove(self, erp_instance_id: ErpInstanceId) -> None:
         self._by_id.pop(erp_instance_id, None)

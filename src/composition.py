@@ -926,6 +926,13 @@ def _build_memory_container(settings: Settings) -> Container:
     subsidiary_routes = InMemorySubsidiaryRouteRepository()
     quote_service = QuoteService(quotes, subsidiaries, subsidiary_routes)
     secrets: SecretStore = EnvSecretStore()
+    # BE-12: lets `delivery`/`reconcile_sweeper` (below) push a real `sending`/`reading`
+    # check outcome after every real submit/status read. `StubErpProbe` is fine here even
+    # in "real" mode — `record_check` never calls the probe, only `run_checks` does, and
+    # that's reached through a fresh `ErpInstanceService` built per GraphQL request instead.
+    erp_instances_checks = ErpInstanceService(
+        erp_instances, BusFactPublisher(bus), secrets, StubErpProbe()
+    )
 
     projections = OrderProjectionStore()
     locator = InMemoryOrderLocator()
@@ -964,6 +971,9 @@ def _build_memory_container(settings: Settings) -> Container:
         orders_cmd=OrderCommandAdapter(repo),
         adapter_for=adapter_for,
         failures=OrderConflictRecorder(conflicts, projections),
+        check_recorder=lambda eid, ok, note: erp_instances_checks.record_check(
+            eid, "sending", "passed" if ok else "failed", note=note
+        ),
     )
     projector = OrderProjector(projections, locator=locator)
 
@@ -1066,6 +1076,9 @@ def _build_memory_container(settings: Settings) -> Container:
             conflicts, projections, OrderReaderAdapter(projections)
         ),
         status_resolver=type_document_service.resolve_canonical_status,
+        check_recorder=lambda eid, ok, note: erp_instances_checks.record_check(
+            eid, "reading", "passed" if ok else "failed", note=note
+        ),
     )
 
     container = Container(
@@ -1180,14 +1193,19 @@ def _native_erp_probe_for(settings: Settings) -> NativeConnectionProbe:
     def probe(
         erp_type: str, base_url: str, credentials: dict[str, str], secret: str
     ) -> ProbeSample | None:
-        test_connection = getattr(registry.get(erp_type), "test_connection", None)
-        if test_connection is None:
+        adapter = registry.get(erp_type)
+        test_connection_detail = getattr(adapter, "test_connection_detail", None)
+        if test_connection_detail is None:
             return None
         target = ErpTarget(
             erp_type=erp_type, base_url=base_url, credentials=credentials, secret=secret
         )
-        error = test_connection(target)
-        return ProbeSample(label="test", text=None if error else "connected", error=error)
+        # BE-12: the status code (when there is one) lets `ErpInstanceService` tell a
+        # sign-in rejection (401/403) from any other failure without parsing `error`'s text.
+        error, status_code = test_connection_detail(target)
+        return ProbeSample(
+            label="test", text=None if error else "connected", error=error, status_code=status_code
+        )
 
     return probe
 
@@ -1322,6 +1340,11 @@ def _build_postgres_container(settings: Settings) -> Container:
     quote_service = QuoteService(quotes, subsidiaries, subsidiary_routes)
     secrets: SecretStore = _resolve_secret_store(settings)
     identity = _resolve_identity_provider(settings)
+    # BE-12: see the memory profile's own `erp_instances_checks` for why `StubErpProbe` is
+    # fine here — this instance only ever calls `record_check`, never the probe.
+    erp_instances_checks = ErpInstanceService(
+        erp_instances, OutboxFactPublisher(session_factory), secrets, StubErpProbe()
+    )
 
     projections = PostgresOrderProjectionStore(session_factory)
     locator = PostgresOrderLocator(session_factory)
@@ -1358,6 +1381,9 @@ def _build_postgres_container(settings: Settings) -> Container:
         orders_cmd=OrderCommandAdapter(repo),
         adapter_for=adapter_for,
         failures=OrderConflictRecorder(conflicts, projections),
+        check_recorder=lambda eid, ok, note: erp_instances_checks.record_check(
+            eid, "sending", "passed" if ok else "failed", note=note
+        ),
     )
     projector = OrderProjector(projections, locator=locator)
 
@@ -1403,6 +1429,9 @@ def _build_postgres_container(settings: Settings) -> Container:
             conflicts, projections, OrderReaderAdapter(projections)
         ),
         status_resolver=type_document_service.resolve_canonical_status,
+        check_recorder=lambda eid, ok, note: erp_instances_checks.record_check(
+            eid, "reading", "passed" if ok else "failed", note=note
+        ),
     )
 
     webhook_endpoints = PostgresWebhookEndpointRepository(session_factory)

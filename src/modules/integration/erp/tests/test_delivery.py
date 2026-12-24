@@ -179,6 +179,86 @@ def test_transient_failure_is_reported_as_retryable_before_the_retry() -> None:
     assert sink.events == [("record", ("ord_1", "erp_unavailable", False))]
 
 
+def _adapter_returning(result: SubmissionResult) -> Any:
+    class _Adapter:
+        def submit(self, target: ErpTarget, payload: dict[str, Any]) -> SubmissionResult:
+            return result
+
+        def fetch_status(self, target: ErpTarget, erp_order_id: str) -> dict[str, str] | None:
+            return None
+
+        def cancel(self, target: ErpTarget, erp_order_id: str) -> SubmissionResult:
+            return SubmissionResult(success=False, terminal=True)
+
+    return _Adapter()
+
+
+def _handler_with_recorder(adapter: Any, recorder: Any) -> DeliveryHandler:
+    return DeliveryHandler(
+        erp_instances=FakeErpInstances(),
+        orders_read=FakeOrders(),
+        orders_cmd=RecordingCommands(),
+        adapter_for=lambda _erp_type: adapter,
+        check_recorder=recorder,
+    )
+
+
+def test_a_rejected_order_is_not_recorded_as_a_connection_problem() -> None:
+    """BE-12: a bad SKU/business rejection (`connection_problem=False`, the default) must
+    not flip the connection's health to unreachable."""
+    calls: list[tuple[str, bool, str | None]] = []
+    result = SubmissionResult(success=False, error="unknown SKU", terminal=True)
+    recorder = lambda eid, ok, note: calls.append((eid, ok, note))  # noqa: E731
+    _handler_with_recorder(_adapter_returning(result), recorder).handle(_ready_event())
+    assert calls == []
+
+
+def test_a_connection_level_rejection_is_recorded_as_sending_failed() -> None:
+    calls: list[tuple[str, bool, str | None]] = []
+    result = SubmissionResult(
+        success=False, error="HTTP 401", terminal=True, connection_problem=True
+    )
+    recorder = lambda eid, ok, note: calls.append((eid, ok, note))  # noqa: E731
+    _handler_with_recorder(_adapter_returning(result), recorder).handle(_ready_event())
+    assert calls == [("conn_1", False, "HTTP 401")]
+
+
+def test_a_transient_failure_is_recorded_too() -> None:
+    calls: list[tuple[str, bool, str | None]] = []
+    result = SubmissionResult(
+        success=False, error="cannot reach ERP", terminal=False, connection_problem=True
+    )
+    recorder = lambda eid, ok, note: calls.append((eid, ok, note))  # noqa: E731
+    with pytest.raises(DeliveryRetry):
+        _handler_with_recorder(_adapter_returning(result), recorder).handle(_ready_event())
+    assert calls == [("conn_1", False, "cannot reach ERP")]
+
+
+def test_a_success_is_recorded_as_sending_passed() -> None:
+    calls: list[tuple[str, bool, str | None]] = []
+    result = SubmissionResult(success=True, erp_order_id="SO-1")
+    recorder = lambda eid, ok, note: calls.append((eid, ok, note))  # noqa: E731
+    _handler_with_recorder(_adapter_returning(result), recorder).handle(_ready_event())
+    assert calls == [("conn_1", True, None)]
+
+
+def test_a_raising_recorder_does_not_break_an_otherwise_successful_delivery() -> None:
+    def _boom(*_args: Any) -> None:
+        raise RuntimeError("health store is down")
+
+    result = SubmissionResult(success=True, erp_order_id="SO-1")
+    cmds = RecordingCommands()
+    handler = DeliveryHandler(
+        erp_instances=FakeErpInstances(),
+        orders_read=FakeOrders(),
+        orders_cmd=cmds,
+        adapter_for=lambda _erp_type: _adapter_returning(result),
+        check_recorder=_boom,
+    )
+    handler.handle(_ready_event())  # must not raise
+    assert cmds.calls[0][0] == "send_to_erp"
+
+
 def test_successful_delivery_clears_the_order_in_the_failure_sink() -> None:
     sink = RecordingSink()
     _handler_with_sink(StubErpAdapter(), RecordingCommands(), sink).handle(_ready_event())

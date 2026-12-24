@@ -21,6 +21,7 @@ from src.modules.integration.webhooks_inbound.infrastructure.postgres import (  
     PostgresOrderLocator,
 )
 from src.modules.reference.erp_instances.domain.models import (  # noqa: E402
+    ConnectionCheck,
     ErpInstance,
     ErpInstanceStatus,
 )
@@ -123,6 +124,57 @@ def test_erp_instance_repository_update_persists_status_and_label() -> None:
     assert reloaded is not None
     assert reloaded.status is ErpInstanceStatus.PAUSED
     assert reloaded.label == "Renamed Odoo"
+
+
+def test_erp_instance_repository_roundtrip_with_be12_fields() -> None:
+    """The base roundtrip test above uses only `_make_erp_instance()`'s defaults — this
+    exercises the BE-12 columns (`secret_info`, `environment`, `timeout_seconds`) with
+    real, non-default values, including a JSONB `secret_info`."""
+    from src.modules.reference.erp_instances.domain.models import SecretInfo
+
+    repo = PostgresErpInstanceRepository(_factory)
+    conn = _make_erp_instance()
+    conn.secret_info = SecretInfo(
+        saved_at="2026-12-24T00:00:00+00:00", saved_by="pat", last4="z9z9"
+    )
+    conn.environment = "sandbox"
+    conn.timeout_seconds = 42.5
+    repo.update(conn)
+    reloaded = repo.get(conn.erp_instance_id)
+    assert reloaded == conn
+
+
+def test_erp_instance_repository_update_checks_writes_only_the_checks_column() -> None:
+    """BE-12: `update_checks` must not revert a concurrent edit to any other column — the
+    exact race a full `update(erp_instance)` from a stale snapshot would reintroduce."""
+    repo = PostgresErpInstanceRepository(_factory)
+    conn = _make_erp_instance()
+    conn.label = "Renamed while the check ran"
+    repo.update(conn)
+    repo.update_checks(
+        conn.erp_instance_id, {"sign_in": ConnectionCheck("sign_in", "passed", at="2026-12-24")}
+    )
+    reloaded = repo.get(conn.erp_instance_id)
+    assert reloaded is not None
+    assert reloaded.label == "Renamed while the check ran"
+    assert reloaded.checks["sign_in"].outcome == "passed"
+
+
+def test_erp_instance_repository_update_checks_merges_not_replaces() -> None:
+    """BE-12: two patches for different check kinds must both survive — the atomic
+    `checks || patch` merge, not a read-then-write of the whole column."""
+    repo = PostgresErpInstanceRepository(_factory)
+    conn = _make_erp_instance()
+    repo.update_checks(
+        conn.erp_instance_id, {"sign_in": ConnectionCheck("sign_in", "passed", at="2026-12-24")}
+    )
+    repo.update_checks(
+        conn.erp_instance_id, {"sending": ConnectionCheck("sending", "failed", at="2026-12-24")}
+    )
+    reloaded = repo.get(conn.erp_instance_id)
+    assert reloaded is not None
+    assert reloaded.checks["sign_in"].outcome == "passed"
+    assert reloaded.checks["sending"].outcome == "failed"
 
 
 def test_binding_repository_enforces_uniqueness_at_db() -> None:

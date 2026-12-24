@@ -87,6 +87,11 @@ class SubmissionResult:
     erp_order_id: str | None = None
     error: str | None = None
     terminal: bool = False  # True = permanent failure (do not retry)
+    # BE-12: True only for a transport/HTTP-classified failure (unreachable ERP, rejected
+    # auth, a 4xx/5xx the profile's own `errors` rules classified) — never for a rejected
+    # order (a bad SKU, a missing required field): that's a problem with this order, not
+    # with the connection, and must not flip the connection's health to "unreachable".
+    connection_problem: bool = False
 
 
 # The vocabulary a capability can name — not enforced (no gating logic reads this yet,

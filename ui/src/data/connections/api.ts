@@ -212,7 +212,7 @@ function newDraft(typeId: Id): ConnectionDraft {
     name: "",
     address: "",
     environment: null,
-    signIn: { method: "oauth_client_credentials", loginUrl: "", appId: "", secret: null, secretExpiresOn: null },
+    signIn: { method: "password", loginUrl: "", appId: "", secret: null, secretExpiresOn: null },
     subsidiaries: [],
     mapping: "standard",
     products: structuredClone(portalProductFixtures),
@@ -488,9 +488,6 @@ export const fixtureConnectionsApi: ConnectionsApi = {
   },
   testDraftSignIn: async ({ draftId, secret, ...signIn }) => {
     const draft = findDraft(draftId);
-    if (signIn.method === "oauth_client_credentials" && !signIn.loginUrl.startsWith("https://")) {
-      throw new RejectedError("The login address must start with https://");
-    }
     draft.signIn = { ...signIn, secret: savedSecret(secret, signIn.secretExpiresOn) };
     return respond(draft);
   },

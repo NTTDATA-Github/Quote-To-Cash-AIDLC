@@ -84,12 +84,12 @@ export function checkLabel(kind: CheckKind, erp: string): string {
   }
 }
 
-export function checkDetail(check: ConnectionCheck, method: SignInMethod, now: Date): string {
+export function checkDetail(check: ConnectionCheck, now: Date): string {
   if (check.note) return check.note;
   switch (check.kind) {
     case "sign_in":
       if (!check.at) return "Not tried yet";
-      return `${method === "password" ? "Signed in" : "Token fetched"} ${ago(check.at, now)}`;
+      return `Signed in ${ago(check.at, now)}`;
     case "reachable":
       return check.answerMs === undefined ? "Not tried yet" : `Answered in ${check.answerMs} ms`;
     case "sending":
@@ -114,7 +114,6 @@ export function changeCaption(change: OwnChange): string {
 }
 
 export const SIGN_IN_METHOD: Record<SignInMethod, string> = {
-  oauth_client_credentials: "OAuth 2.0 app login",
   password: "Username and password",
 };
 

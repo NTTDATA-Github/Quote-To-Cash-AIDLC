@@ -94,6 +94,7 @@ from .types import (
     ChatProposalReplyType,
     ConflictExplanationType,
     ConflictFieldType,
+    ConnectionCheckType,
     ConnectionOverrideReplyType,
     DeadLetterActionOutcomeType,
     DeadLetterClusterType,
@@ -123,6 +124,7 @@ from .types import (
     OrderEventType,
     OrderLineRequestInput,
     OverrideExampleCheckType,
+    OwnChangeType,
     ProbeSampleType,
     ProposedFieldChangeType,
     ProposedFieldOverrideType,
@@ -135,6 +137,7 @@ from .types import (
     SampleFileInput,
     SampleRequestInput,
     SaveDocumentResultType,
+    SecretInfoType,
     SeverityRuleType,
     StatusRuleType,
     StatusTrialTraceType,
@@ -147,8 +150,6 @@ from .types import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from strawberry.types import Info
 
     from src.modules.integration.erp.type_document.application.service import (
@@ -233,11 +234,50 @@ def _order_to_gql(view: OperatorOrderView) -> OperatorOrder:
     )
 
 
-def _erp_instance_to_gql(
-    erp_instance: ErpInstance,
-    has_adapter: Callable[[str], bool],
-    mapping_status: Callable[[ErpInstance], str],
-) -> ErpInstanceType:
+def _own_changes_to_gql(ctx: GraphQLContext, erp_instance: ErpInstance) -> list[OwnChangeType]:
+    """BE-12: `ownChanges` is a read projection of this connection's own `InstanceOverride`
+    (BE-08/17) — one entry per overridden field/status rule, all sharing that override's
+    single draft/live state (there is no per-change approval to read back separately)."""
+    override = ctx.container.type_document_service.get_instance_override(
+        str(erp_instance.erp_instance_id)
+    )
+    if override is None:
+        return []
+    state = "live" if override.status == "live" else "waiting_for_approval"
+    changes: list[OwnChangeType] = []
+    for field_id, mapping in override.content.field_overrides.items():
+        if mapping is not None:
+            description = f"{mapping.target}: {mapping.transform}"
+        else:
+            description = f"{field_id}: removed"
+        changes.append(
+            OwnChangeType(
+                id=field_id,
+                kind="field_mapping",
+                description=description,
+                state=state,
+                updated_at=override.updated_at,
+                updated_by=override.updated_by,
+            )
+        )
+    for rule_id, rule in override.content.status_rule_overrides.items():
+        description = f"{rule.name}: {rule.then}" if rule is not None else f"{rule_id}: removed"
+        changes.append(
+            OwnChangeType(
+                id=rule_id,
+                kind="status_rule",
+                description=description,
+                state=state,
+                updated_at=override.updated_at,
+                updated_by=override.updated_by,
+            )
+        )
+    return changes
+
+
+def _erp_instance_to_gql(ctx: GraphQLContext, erp_instance: ErpInstance) -> ErpInstanceType:
+    mapping_status = ctx.container.mapping_service.erp_instance_mapping_status
+    secret_info = erp_instance.secret_info
     return ErpInstanceType(
         erp_instance_id=str(erp_instance.erp_instance_id),
         erp_type=erp_instance.erp_type,
@@ -248,8 +288,29 @@ def _erp_instance_to_gql(
         status=erp_instance.status.value,
         secret_ref=erp_instance.secret_ref,
         has_webhook_secret=erp_instance.webhook_secret_ref is not None,
-        has_adapter=has_adapter(erp_instance.erp_type),
+        has_adapter=ctx.container.has_adapter(erp_instance.erp_type),
         mapping_status=mapping_status(erp_instance),
+        health=erp_instance.health,
+        checks=[
+            ConnectionCheckType(
+                kind=c.kind, outcome=c.outcome, at=c.at, note=c.note, answer_ms=c.answer_ms
+            )
+            for c in erp_instance.all_checks
+        ],
+        secret_info=(
+            SecretInfoType(
+                saved_at=secret_info.saved_at,
+                saved_by=secret_info.saved_by,
+                last4=secret_info.last4,
+            )
+            if secret_info is not None
+            else None
+        ),
+        environment=erp_instance.environment,
+        since=erp_instance.since,
+        timeout_seconds=erp_instance.timeout_seconds,
+        type_version=ctx.container.type_document_service.current_version(erp_instance.erp_type),
+        own_changes=_own_changes_to_gql(ctx, erp_instance),
     )
 
 
@@ -828,11 +889,7 @@ class Query:
         ctx = info.context
         ctx.require_role(*BACK_OFFICE_ROLES)
         erp_instances = ctx.container.erp_instances.list_all()
-        mapping_status = ctx.container.mapping_service.erp_instance_mapping_status
-        return [
-            _erp_instance_to_gql(c, ctx.container.has_adapter, mapping_status)
-            for c in erp_instances
-        ]
+        return [_erp_instance_to_gql(ctx, c) for c in erp_instances]
 
     @strawberry.field
     def bindings(self, info: Info[GraphQLContext, None]) -> list[BindingType]:
@@ -933,9 +990,8 @@ class Query:
         approved for it."""
         ctx = info.context
         ctx.require_role(*BACK_OFFICE_ROLES)
-        mapping_status = ctx.container.mapping_service.erp_instance_mapping_status
         return [
-            _erp_instance_to_gql(c, ctx.container.has_adapter, mapping_status)
+            _erp_instance_to_gql(ctx, c)
             for c in ctx.container.mapping_service.eligible_erp_instances()
         ]
 
@@ -1086,6 +1142,8 @@ class Mutation:
         credentials: JSON,
         auth: AuthConfigInput,
         webhook_secret_ref: str | None = None,
+        environment: str = "production",
+        timeout_seconds: float | None = None,
     ) -> ErpInstanceType:
         """`credentials` is the generic, adapter-interpreted bag (ADR-0012) — e.g. Odoo's
         `database`/`username`. `auth` is read only by the onboarding probe for a
@@ -1112,11 +1170,13 @@ class Mutation:
                 secret=auth.secret,
                 auth_type=auth.auth_type,
                 webhook_secret_ref=webhook_secret_ref,
+                environment="sandbox" if environment == "sandbox" else "production",
+                timeout_seconds=timeout_seconds,
+                saved_by=ctx.username,
             )
         except ValueError as e:
             raise Exception(str(e)) from e
-        mapping_status = ctx.container.mapping_service.erp_instance_mapping_status
-        return _erp_instance_to_gql(erp_instance, ctx.container.has_adapter, mapping_status)
+        return _erp_instance_to_gql(ctx, erp_instance)
 
     @strawberry.mutation
     def discover_orders(self, info: Info[GraphQLContext, None], erp_instance_id: str) -> int:
@@ -1375,8 +1435,11 @@ class Mutation:
         base_url: str,
         credentials: JSON,
         secret: str | None = None,
+        environment: str | None = None,
+        timeout_seconds: float | None = None,
     ) -> ErpInstanceType:
-        """Edits a saved erp_instance. A blank or missing `secret` keeps the stored one."""
+        """Edits a saved erp_instance. A blank or missing `secret` keeps the stored one;
+        a missing `environment`/`timeoutSeconds` leaves either unchanged."""
         ctx = info.context
         ctx.require_role("INTEGRATION")
         service = ErpInstanceService(
@@ -1392,11 +1455,15 @@ class Mutation:
                 base_url=base_url,
                 credentials={str(k): str(v) for k, v in dict(credentials).items()},
                 secret=secret or None,
+                environment="sandbox"
+                if environment == "sandbox"
+                else ("production" if environment == "production" else None),
+                timeout_seconds=timeout_seconds,
+                saved_by=ctx.username,
             )
         except ValueError as e:
             raise Exception(str(e)) from e
-        mapping_status = ctx.container.mapping_service.erp_instance_mapping_status
-        return _erp_instance_to_gql(erp_instance, ctx.container.has_adapter, mapping_status)
+        return _erp_instance_to_gql(ctx, erp_instance)
 
     @strawberry.mutation
     def pause_erp_instance(
@@ -1411,8 +1478,7 @@ class Mutation:
             ctx.container.erp_probe,
         )
         erp_instance = service.pause(ErpInstanceId(erp_instance_id))
-        mapping_status = ctx.container.mapping_service.erp_instance_mapping_status
-        return _erp_instance_to_gql(erp_instance, ctx.container.has_adapter, mapping_status)
+        return _erp_instance_to_gql(ctx, erp_instance)
 
     @strawberry.mutation
     def resume_erp_instance(
@@ -1427,8 +1493,7 @@ class Mutation:
             ctx.container.erp_probe,
         )
         erp_instance = service.resume(ErpInstanceId(erp_instance_id))
-        mapping_status = ctx.container.mapping_service.erp_instance_mapping_status
-        return _erp_instance_to_gql(erp_instance, ctx.container.has_adapter, mapping_status)
+        return _erp_instance_to_gql(ctx, erp_instance)
 
     @strawberry.mutation
     def rename_erp_instance(
@@ -1446,8 +1511,7 @@ class Mutation:
             erp_instance = service.rename(ErpInstanceId(erp_instance_id), label)
         except ValueError as e:
             raise Exception(str(e)) from e
-        mapping_status = ctx.container.mapping_service.erp_instance_mapping_status
-        return _erp_instance_to_gql(erp_instance, ctx.container.has_adapter, mapping_status)
+        return _erp_instance_to_gql(ctx, erp_instance)
 
     @strawberry.mutation
     def test_erp_endpoint(
@@ -1476,6 +1540,32 @@ class Mutation:
         except ErpInstanceNotFoundRef as e:
             raise Exception(str(e)) from e
         return _probe_sample_to_gql(sample)
+
+    @strawberry.mutation
+    def run_connection_checks(
+        self, info: Info[GraphQLContext, None], erp_instance_id: str
+    ) -> ErpInstanceType:
+        """BE-12: runs `sign_in`/`reachable` now (a live probe, same mechanism as
+        `testErpEndpoint`) and returns the erp_instance with all four named checks and the
+        health value they drive — `sending`/`reading` are never fired here, only read back
+        from whatever a real delivery/reconcile last reported (see `ErpInstanceService
+        .run_checks`)."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        service = ErpInstanceService(
+            ctx.container.erp_instances,
+            ctx.container.facts,
+            ctx.container.secrets,
+            ctx.container.erp_probe,
+            ctx.container.native_erp_probe,
+        )
+        try:
+            service.run_checks(ErpInstanceId(erp_instance_id))
+        except ErpInstanceNotFoundRef as e:
+            raise Exception(str(e)) from e
+        erp_instance = ctx.container.erp_instances.get(ErpInstanceId(erp_instance_id))
+        assert erp_instance is not None
+        return _erp_instance_to_gql(ctx, erp_instance)
 
     @strawberry.mutation
     def remove_binding(self, info: Info[GraphQLContext, None], binding_id: str) -> BindingType:

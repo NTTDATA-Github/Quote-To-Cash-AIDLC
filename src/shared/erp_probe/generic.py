@@ -124,7 +124,9 @@ class GenericErpProbe:
                 body = _complete_json_array(raw.decode("utf-8", errors="replace"))
                 content_type = response.headers.get("Content-Type")
         except urllib.error.HTTPError as exc:
-            return ProbeSample(label=spec.label, error=f"HTTP {exc.code}: {exc.reason}")
+            return ProbeSample(
+                label=spec.label, error=f"HTTP {exc.code}: {exc.reason}", status_code=exc.code
+            )
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             return ProbeSample(label=spec.label, error=f"cannot reach ERP: {exc}")
 

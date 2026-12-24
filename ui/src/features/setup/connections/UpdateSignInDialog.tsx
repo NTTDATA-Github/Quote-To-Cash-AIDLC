@@ -15,7 +15,7 @@ export function UpdateSignInDialog({ connection, onClose }: { connection: Connec
     handleSubmit,
     formState: { errors },
   } = useForm<SecretValues>({ resolver: zodResolver(secretSchema), defaultValues: { secret: "" } });
-  const label = connection.signIn.method === "password" ? "New password" : "New app secret";
+  const label = "New password";
   return (
     <Dialog
       title="Update sign-in"

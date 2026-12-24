@@ -102,7 +102,7 @@ function Checks({ connection }: { connection: ConnectionDetail }) {
                 <span className={styles.checkName}>{checkLabel(check.kind, connection.typeShortName)}</span>
                 <Badge tone={badge.tone}>{badge.label}</Badge>
               </div>
-              <Caption>{checkDetail(check, connection.signIn.method, now)}</Caption>
+              <Caption>{checkDetail(check, now)}</Caption>
             </li>
           );
         })}

@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Column, MetaData, String, Table, select
+from sqlalchemy import Column, Float, MetaData, String, Table, cast, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from src.shared.types import ErpInstanceId
 
-from ..domain.models import ErpInstance, ErpInstanceStatus
+from ..domain.models import ConnectionCheck, ErpInstance, ErpInstanceStatus, SecretInfo
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Row
@@ -30,10 +31,18 @@ erp_instances_table = Table(
     Column("status", String, nullable=False),
     Column("webhook_secret_ref", String),
     Column("auth_type", String, nullable=False, server_default="NONE"),
+    # BE-12:
+    Column("environment", String, nullable=False, server_default="production"),
+    Column("since", String),
+    Column("timeout_seconds", Float),
+    Column("secret_info", JSONB),  # {saved_at, saved_by, last4} or null — never the secret
+    Column("checks", JSONB, nullable=False, server_default="{}"),  # kind -> ConnectionCheck
 )
 
 
 def _to_model(row: Row) -> ErpInstance:
+    secret_info_row = row.secret_info
+    checks_row = row.checks or {}
     return ErpInstance(
         erp_instance_id=ErpInstanceId(row.erp_instance_id),
         erp_type=row.erp_type,
@@ -44,7 +53,16 @@ def _to_model(row: Row) -> ErpInstance:
         status=ErpInstanceStatus(row.status),
         webhook_secret_ref=row.webhook_secret_ref,
         auth_type=row.auth_type,
+        environment=row.environment,
+        since=row.since,
+        timeout_seconds=row.timeout_seconds,
+        secret_info=SecretInfo(**secret_info_row) if secret_info_row else None,
+        checks={kind: ConnectionCheck(**record) for kind, record in checks_row.items()},
     )
+
+
+def _checks_json(erp_instance: ErpInstance) -> dict:
+    return {kind: asdict(record) for kind, record in erp_instance.checks.items()}
 
 
 class PostgresErpInstanceRepository:
@@ -64,6 +82,11 @@ class PostgresErpInstanceRepository:
             "status": erp_instance.status.value,
             "webhook_secret_ref": erp_instance.webhook_secret_ref,
             "auth_type": erp_instance.auth_type,
+            "environment": erp_instance.environment,
+            "since": erp_instance.since,
+            "timeout_seconds": erp_instance.timeout_seconds,
+            "secret_info": asdict(erp_instance.secret_info) if erp_instance.secret_info else None,
+            "checks": _checks_json(erp_instance),
         }
         session = self._session_factory()
         try:
@@ -106,7 +129,34 @@ class PostgresErpInstanceRepository:
                     status=erp_instance.status.value,
                     webhook_secret_ref=erp_instance.webhook_secret_ref,
                     auth_type=erp_instance.auth_type,
+                    environment=erp_instance.environment,
+                    since=erp_instance.since,
+                    timeout_seconds=erp_instance.timeout_seconds,
+                    secret_info=(
+                        asdict(erp_instance.secret_info) if erp_instance.secret_info else None
+                    ),
+                    checks=_checks_json(erp_instance),
                 )
+            )
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+    def update_checks(self, erp_instance_id: ErpInstanceId, patch: dict) -> None:
+        """An atomic JSONB merge (BE-12) — see the port's docstring: `checks || patch` at
+        the database, never a read-then-write, so a concurrent `record_check`/`run_checks`
+        for a *different* check kind on the same erp_instance can never be lost to this one
+        overwriting the whole column from a stale snapshot."""
+        patch_json = {kind: asdict(record) for kind, record in patch.items()}
+        session = self._session_factory()
+        try:
+            session.execute(
+                erp_instances_table.update()
+                .where(erp_instances_table.c.erp_instance_id == str(erp_instance_id))
+                .values(checks=erp_instances_table.c.checks.op("||")(cast(patch_json, JSONB)))
             )
             session.commit()
         except Exception:

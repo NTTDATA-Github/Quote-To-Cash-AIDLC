@@ -154,10 +154,15 @@ class _AccessDenied(ProfileHttpError):
     """The uid used for this call was rejected — `OdooJsonRpcSender.call` retries it once
     with a fresh login. A `ProfileHttpError` subclass (not a bare signal) so that if the
     retry is *also* denied, it still surfaces as the terminal failure the old adapter
-    would have raised, instead of an exception `engine_adapter` doesn't catch."""
+    would have raised, instead of an exception `engine_adapter` doesn't catch.
+
+    `status_code=401` (BE-12): Odoo's JSON-RPC reports a bad login inside an HTTP 200
+    envelope, with no real HTTP status to read — without a synthetic one here, the
+    `sign_in` vs `reachable` check classification (which reads `status_code`) would
+    never see an Odoo credential failure as anything but "unreachable"."""
 
     def __init__(self, message: str) -> None:
-        super().__init__(message, terminal=True)
+        super().__init__(message, terminal=True, status_code=401)
 
 
 class OdooJsonRpcSender:
@@ -225,7 +230,10 @@ class OdooJsonRpcSender:
             base_url, "common", "authenticate", [database, username, target.secret, {}], timeout
         )
         if not uid:
-            raise ProfileHttpError("authentication failed", terminal=True)
+            # `status_code=401` (BE-12): same reasoning as `_AccessDenied` above — Odoo's
+            # own HTTP response is a plain 200 either way, so this is the only place a bad
+            # password can be told apart from a genuinely unreachable server.
+            raise ProfileHttpError("authentication failed", terminal=True, status_code=401)
         self._uid_cache[key] = uid
         return uid
 
@@ -253,7 +261,7 @@ class OdooJsonRpcSender:
                 parsed = json.loads(response.read())
         except urllib.error.HTTPError as exc:
             raise ProfileHttpError(
-                f"HTTP {exc.code}", terminal=not (500 <= exc.code < 600)
+                f"HTTP {exc.code}", terminal=not (500 <= exc.code < 600), status_code=exc.code
             ) from exc
         except TimeoutError as exc:
             raise TransportError(str(exc), kind="TIMEOUT") from exc

@@ -255,6 +255,193 @@ def test_update_raises_for_an_unknown_erp_instance() -> None:
         )
 
 
+class _FailingProbe:
+    """A fake `ErpProbe` that always answers the one failure the test asks for — lets
+    `run_checks`'s classification (sign_in vs. reachable) be tested without a real probe."""
+
+    def __init__(self, error: str, status_code: int | None) -> None:
+        self._error = error
+        self._status_code = status_code
+
+    def fetch_samples(self, *, base_url, auth, secret_ref, requests):
+        from src.shared.erp_probe import ProbeSample
+
+        return [
+            ProbeSample(label=r.label, error=self._error, status_code=self._status_code)
+            for r in requests
+        ]
+
+
+def _service_with(probe) -> ErpInstanceService:
+    return ErpInstanceService(
+        InMemoryErpInstanceRepository(), CollectingFactPublisher(), EnvSecretStore(), probe
+    )
+
+
+def test_run_checks_all_pass_gives_working_health() -> None:
+    svc = _service()  # StubErpProbe never fails
+    conn = _registered(svc)
+    checks = svc.run_checks(conn.erp_instance_id)
+    by_kind = {c.kind: c for c in checks}
+    assert by_kind["sign_in"].outcome == "passed"
+    assert by_kind["reachable"].outcome == "passed"
+    assert by_kind["sending"].outcome == "not_run"
+    assert by_kind["reading"].outcome == "not_run"
+    assert svc.get(conn.erp_instance_id).health == "working"  # type: ignore[union-attr]
+
+
+def test_run_checks_classifies_401_as_sign_in_failure_not_reachable() -> None:
+    svc = _service_with(_FailingProbe("HTTP 401: Unauthorized", 401))
+    conn = _registered(svc)
+    by_kind = {c.kind: c for c in svc.run_checks(conn.erp_instance_id)}
+    assert by_kind["sign_in"].outcome == "failed"
+    assert by_kind["reachable"].outcome == "passed"  # we did reach the ERP
+    assert svc.get(conn.erp_instance_id).health == "cant_sign_in"  # type: ignore[union-attr]
+
+
+def test_run_checks_classifies_a_network_failure_as_unreachable_not_sign_in() -> None:
+    svc = _service_with(_FailingProbe("cannot reach ERP: timed out", None))
+    conn = _registered(svc)
+    by_kind = {c.kind: c for c in svc.run_checks(conn.erp_instance_id)}
+    assert by_kind["reachable"].outcome == "failed"
+    assert by_kind["sign_in"].outcome == "not_run"  # never proven either way
+    assert svc.get(conn.erp_instance_id).health == "unreachable"  # type: ignore[union-attr]
+
+
+def test_run_checks_without_a_secret_is_not_run_not_failed() -> None:
+    # No `auth_type` override needed: ODOO's catalog entry (`erp_catalog.py`) has a
+    # `TARGET_SECRET` field regardless of what `auth_type` this erp_instance was given —
+    # `needs_secret`/`is_live` read the catalog, not `auth_type`, for a cataloged ERP type.
+    svc = _service_with(_FailingProbe("should never be called", None))
+    conn = _registered(svc, secret=None)
+    by_kind = {c.kind: c for c in svc.run_checks(conn.erp_instance_id)}
+    assert by_kind["sign_in"].outcome == "not_run"
+    assert by_kind["reachable"].outcome == "not_run"
+    assert conn.health == "not_live"
+
+
+def test_needs_secret_reads_the_catalog_not_auth_type_for_a_cataloged_erp() -> None:
+    """NetSuite's own catalog entry is honestly `auth_type="NONE"` (it signs every request
+    itself via OAuth1) but still has a `TARGET_SECRET` field — `needs_secret` must say
+    `True` for it anyway, or a NetSuite erp_instance with no secret would never show
+    `not_live`."""
+    svc = _service()
+    conn = svc.register(
+        erp_type="NETSUITE",
+        label="NetSuite",
+        base_url="https://1234567.suitetalk.api.netsuite.com",
+        credentials={"account_id": "1234567"},
+        secret=None,
+    )
+    assert conn.auth_type == "NONE"
+    assert conn.needs_secret is True
+    assert conn.health == "not_live"
+
+
+def test_paused_health_overrides_a_failed_check() -> None:
+    svc = _service_with(_FailingProbe("HTTP 401: Unauthorized", 401))
+    conn = _registered(svc)
+    svc.run_checks(conn.erp_instance_id)
+    svc.pause(conn.erp_instance_id)
+    assert svc.get(conn.erp_instance_id).health == "paused"  # type: ignore[union-attr]
+
+
+def test_record_check_updates_sending_or_reading_and_ignores_an_unknown_instance() -> None:
+    svc = _service()
+    conn = _registered(svc)
+    svc.record_check(conn.erp_instance_id, "sending", "passed")
+    checks = svc.get(conn.erp_instance_id).checks  # type: ignore[union-attr]
+    assert checks["sending"].outcome == "passed"
+    assert checks["sending"].at is not None
+    svc.record_check(ErpInstanceId("inst_missing"), "sending", "failed")  # must not raise
+
+
+def test_register_captures_secret_metadata_never_the_secret() -> None:
+    svc = _service()
+    conn = svc.register(
+        erp_type="ODOO",
+        label="Odoo EU-1",
+        base_url="http://odoo:8069",
+        credentials={},
+        secret="raw-secret-eu1",
+        saved_by="pat",
+    )
+    assert conn.secret_info is not None
+    assert conn.secret_info.saved_by == "pat"
+    assert conn.secret_info.last4 == "raw-secret-eu1"[-4:]
+
+
+def test_register_omits_last4_for_a_short_secret() -> None:
+    conn = _service().register(
+        erp_type="ODOO", label="Odoo", base_url="http://odoo:8069", credentials={}, secret="abc"
+    )
+    assert conn.secret_info is not None
+    assert conn.secret_info.last4 is None
+
+
+def test_register_sets_environment_and_since_update_keeps_them_unless_given() -> None:
+    # Not cataloged and `auth_type="NONE"` (the default): `needs_secret` falls back to
+    # `auth_type`, so this erp_instance is live immediately with no secret at all.
+    svc = _service()
+    conn = svc.register(
+        erp_type="A_CUSTOM_ERP",
+        label="Custom",
+        base_url="http://custom.example.com",
+        credentials={},
+        secret=None,
+        environment="sandbox",
+    )
+    assert conn.environment == "sandbox"
+    assert conn.since is not None
+    updated = svc.update(
+        conn.erp_instance_id,
+        label="Custom",
+        base_url="http://custom.example.com",
+        credentials={},
+        secret=None,
+    )
+    assert updated.environment == "sandbox"  # omitted on update -> unchanged
+    assert updated.since == conn.since  # since is set once, at registration
+
+
+def test_health_is_not_live_until_a_secret_is_saved_for_an_auth_type_that_needs_one() -> None:
+    svc = _service()
+    conn = svc.register(
+        erp_type="ODOO",
+        label="Odoo",
+        base_url="http://odoo:8069",
+        credentials={},
+        secret=None,
+        auth_type="BASIC",
+    )
+    assert conn.health == "not_live"
+    updated = svc.update(
+        conn.erp_instance_id,
+        label="Odoo",
+        base_url="http://odoo:8069",
+        credentials={},
+        secret="now-set",
+    )
+    assert updated.health == "working"
+
+
+def test_update_with_a_new_secret_clears_a_stale_sign_in_failure() -> None:
+    svc = _service_with(_FailingProbe("HTTP 401: Unauthorized", 401))
+    conn = _registered(svc)
+    svc.run_checks(conn.erp_instance_id)
+    assert svc.get(conn.erp_instance_id).health == "cant_sign_in"  # type: ignore[union-attr]
+    updated = svc.update(
+        conn.erp_instance_id,
+        label="Odoo EU-1",
+        base_url="http://odoo:8069",
+        credentials={},
+        secret="a-corrected-secret",
+    )
+    assert "sign_in" not in updated.checks
+    assert "reachable" not in updated.checks
+    assert updated.health == "working"
+
+
 def test_odoo_catalog_entry_asks_for_exactly_what_registration_needs() -> None:
     spec = find_erp("ODOO")
     assert spec is not None

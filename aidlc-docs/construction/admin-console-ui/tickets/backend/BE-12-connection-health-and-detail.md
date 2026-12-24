@@ -104,19 +104,93 @@ resolved before those.
 
 ## Acceptance criteria
 
-- [ ] `ErpInstanceType` (or a successor type) exposes a computed health value matching the
+- [x] `ErpInstanceType` (or a successor type) exposes a computed health value matching the
       UI's five states, backed by real check results.
-- [ ] The four named checks (sign_in, reachable, sending, reading) can each be run and
+- [x] The four named checks (sign_in, reachable, sending, reading) can each be run and
       their last result/timestamp read back.
-- [ ] Secret metadata (saved by, saved at, last 4 characters) is exposed without exposing
+- [x] Secret metadata (saved by, saved at, last 4 characters) is exposed without exposing
       the secret itself.
-- [ ] `environment` (production/sandbox) is exposed on the connection.
+- [x] `environment` (production/sandbox) is exposed on the connection.
 - [ ] Dry run reuses the POC engine's preview logic (tracked jointly with BE-08).
 - [ ] The Request Tester can build and show an origin-tagged request for any operation
       against any connection, in preview or live mode, reusing `live.py`'s tracking.
 - [x] `oauth_client_credentials` sign-in: decided — removed from the UI, not added to the backend.
 - [ ] Sign-in invite: a teammate can be emailed a link to complete sign-in on an in-progress
       connection.
+
+## Resolution (2026-12-24): Slice 1 closed; dry run, Request Tester, sign-in invite not started
+
+Five of the eight criteria are done and verified (unit tests, a Postgres integration pass,
+and a live run against this project's own Odoo container through the real GraphQL
+mutations — `registerErpInstance`/`runConnectionChecks`/`updateErpInstance`, memory
+profile, in-process; not over HTTP or in a browser). The other three — dry run, the
+Request Tester, and sign-in invite — are real, separate features with no code written yet
+(see "Not done" below); closing this ticket now rather than leaving it open-ended, since
+the UI for all three is still 100% fixture-backed (confirmed: `fixtureConnectionsApi`/
+`fixtureTesterApi`), so there is nothing to wire them against yet. Tracked as follow-up,
+not silently dropped.
+
+**Health, checks, secrets, environment (done):**
+- `ErpInstance.health` (`reference/erp_instances/domain/models.py`) is a derived property —
+  `paused` > `not_live` > a failed `sign_in` (`cant_sign_in`) > a failed
+  `reachable`/`sending`/`reading` (`unreachable`) > `working` — same precedence as the UI's
+  own fixture rules (`connections/rules.ts.deriveHealth`).
+- `ErpInstance.is_live`/`needs_secret`: whether a connection can go live is read from the
+  real onboarding catalog (`erp_catalog.py`'s `TARGET_SECRET` field), not from `auth_type`
+  alone — NetSuite's catalog entry is honestly `auth_type="NONE"` (it signs every request
+  itself via OAuth1) but still needs a secret; a non-cataloged erp_type falls back to
+  `auth_type`. `since` is set once, the first time a connection becomes live.
+- `sign_in`/`reachable` are run on demand (`runConnectionChecks` → `ErpInstanceService
+  .run_checks`, a live probe against the real ERP). `sending`/`reading` are never fired on
+  demand — they're a passive readout of the most recent real delivery/reconcile outcome,
+  wired through `check_recorder` callbacks in `DeliveryHandler`/`ReconcileSweeper`. `
+  ErpInstance.all_checks` always returns all four, in a fixed order, defaulting a
+  never-run kind to `not_run` (GraphQL's `checks` list previously returned an empty list
+  for a never-checked connection — fixed).
+- `update_checks` on the repository (`memory.py`/`postgres.py`) takes a *patch*, not the
+  whole `checks` dict, and merges it — atomically at the Postgres layer (`checks || patch`
+  JSONB, not a read-then-write) — so a slow `run_checks` probe can never silently clobber a
+  `sending`/`reading` outcome a concurrent delivery/reconcile just recorded. Correcting a
+  connection's secret also clears any *failed* `sending`/`reading` entry (not just
+  `sign_in`/`reachable`), so health doesn't stay stuck on `unreachable` until the next
+  delivery happens to succeed.
+- A failure only counts against the connection's health when it actually says something
+  about the connection (`_is_connection_problem`: unreachable, a rejected auth 401/403, or
+  a classified transient/5xx) — never for an ordinary rejected order (bad SKU, a missing
+  field), and never when a `check_recorder` callback itself raises (logged, not propagated;
+  delivery/reconcile still complete normally either way).
+- `SecretInfo` (`saved_at`, `saved_by`, `last4`, never the secret) is captured on
+  `register`/`update`; `environment` (`production`/`sandbox`) is a plain stored field.
+- Migration `0031_erp_instance_health_fields` adds the Postgres columns; ran against a real
+  Postgres container in this session (confirmed at `head`), plus two round-trip/merge tests
+  (`tests/integration/test_postgres_adapters.py`) against it.
+
+**`oauth_client_credentials` (done):** removed from the UI's `SignInMethod` (now a single
+`"password"` value) and every place that branched on it (the wizard's method selector and
+"Login address" field, `schemas.ts`'s oauth-only validation, `wording.ts`'s method-specific
+copy, five fixture connections, the "Update sign-in" dialog's label) — 8 files, `tsc`/
+`eslint`/`vitest` clean on all of them, and the Connect wizard's sign-in step and a
+connection's detail/update-sign-in dialog checked live in the browser (fixture backend).
+
+**Not done — flagged as follow-up, not silently dropped:**
+- **Dry run** and the **Request Tester**: genuinely new features (building a profile-driven
+  preview/live request and showing it with origin-tagged fields), not a schema-shape gap
+  like the rest of this ticket. No backend code exists for either yet — needs its own
+  ticket (new `DryRunResultType`/tester mutations, extracting `prepare_step` from
+  `config_engine/application/executor.py`, reusing `OrderReaderAdapter.read_payload` and
+  `poc/backend/app/engine/live.py`'s origin-tracking).
+- **Sign-in invite**: entirely new — no token/email infrastructure exists anywhere in this
+  codebase today (the wizard's "Invite" button already calls a fixture
+  `sendSignInInvite`/`InviteBox`, but there is no real mutation, token table, or mailer
+  behind it).
+- **`timeout_seconds`**: stored and exposed (this ticket's own scope), but not yet enforced
+  at any real per-request timeout call site in `config_engine` — a separate, small
+  follow-up once Slice 2 touches that code anyway.
+- **`requestLimit`/`polling`**: UI-only operational configuration with no backend field at
+  all — out of this ticket's acceptance criteria on purpose (see "Recommended fix" above);
+  needs its own ticket if it's ever meant to do anything.
+- The UI side of all three (Connections/Request Tester pages) is still 100% fixture-backed
+  — wiring it to the real backend, once built, is its own frontend ticket regardless.
 
 ## Related
 

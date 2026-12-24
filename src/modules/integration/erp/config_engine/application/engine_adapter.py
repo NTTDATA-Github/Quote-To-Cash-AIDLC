@@ -35,6 +35,22 @@ def _terminal(exc: Exception) -> bool:
     return True if isinstance(exc, MappingError) else getattr(exc, "terminal", True)
 
 
+_SIGN_IN_STATUSES = (401, 403)
+
+
+def _is_connection_problem(exc: Exception) -> bool:
+    """BE-12: whether `exc` says something about *the connection* (unreachable, rejected
+    auth, a classified 4xx/5xx) rather than about one order (a bad SKU, a missing field,
+    an ERP business-rule rejection). `MappingError` is always about this order/mapping,
+    never the connection. A `ProfileHttpError` counts only when it's transient (a network
+    bounce, a 5xx) or an auth rejection (401/403) — a terminal, non-auth `ProfileHttpError`
+    (Odoo's own validation errors arrive this way, inside an HTTP 200 JSON-RPC envelope,
+    `status_code=None`) is an order-level rejection, same as a `MappingError`."""
+    return isinstance(exc, ProfileHttpError) and (
+        not exc.terminal or exc.status_code in _SIGN_IN_STATUSES
+    )
+
+
 class ConfigEngineAdapter:
     def __init__(
         self,
@@ -63,6 +79,7 @@ class ConfigEngineAdapter:
         # SAP has no `test_connection`), not a method that always answers something.
         if "test_connection" in profile.operations:
             self.test_connection = self._test_connection
+            self.test_connection_detail = self._test_connection_detail
         if "fetch_order" in profile.operations:
             self.fetch_order = self._fetch_order
 
@@ -162,7 +179,10 @@ class ConfigEngineAdapter:
             profile = self._profile(target.erp_instance_id)
             if profile is None:
                 return SubmissionResult(
-                    success=False, error=f"no ERP profile for '{self._erp_type}'", terminal=True
+                    success=False,
+                    error=f"no ERP profile for '{self._erp_type}'",
+                    terminal=True,
+                    connection_problem=True,
                 )
             root = dict(order_payload)
             root["lines"] = normalize_order_lines(order_payload)
@@ -180,7 +200,12 @@ class ConfigEngineAdapter:
             self._resolve_lines(profile, scope, target, root["lines"])
             result, saved = self._run(profile, "submit", scope, target)
         except (MappingError, ProfileHttpError, HoldForReview) as exc:
-            return SubmissionResult(success=False, error=str(exc), terminal=_terminal(exc))
+            return SubmissionResult(
+                success=False,
+                error=str(exc),
+                terminal=_terminal(exc),
+                connection_problem=_is_connection_problem(exc),
+            )
         erp_order_id = result.get("erp_order_id") if isinstance(result, dict) else None
         if not erp_order_id:
             # Odoo's own shape: create returns a bare id, then a second step reads back its
@@ -199,14 +224,35 @@ class ConfigEngineAdapter:
         return SubmissionResult(success=True, erp_order_id=str(erp_order_id))
 
     def fetch_status(self, target: ErpTarget, erp_order_id: str) -> dict[str, str] | None:
+        fields, _ok = self._fetch_status_result(target, erp_order_id)
+        return fields
+
+    def fetch_status_detail(
+        self, target: ErpTarget, erp_order_id: str
+    ) -> tuple[dict[str, str] | None, bool | None]:
+        """Same read as `fetch_status`, plus `ok` (BE-12): `False` only for a genuine
+        connection-level problem (no profile, or an exception `_is_connection_problem`
+        recognizes as one) — an ordinary "no matching record yet" (a step's own
+        `not_found_ok`, which never raises) is `ok=True` with `fields=None`, same as
+        `fetch_status` already treats it. `None` means this read says nothing about the
+        *connection* (e.g. a `MappingError`, or an order-level rejection on this one
+        order) — the caller must not record anything for `None`, the same "don't guess"
+        rule `run_checks` applies to an unproven `sign_in`. Lets `ReconcileSweeper` feed
+        the real `reading` connection check without ever treating `fetch_status`'s
+        already-overloaded `None` result, or one bad order, as a connection failure."""
+        return self._fetch_status_result(target, erp_order_id)
+
+    def _fetch_status_result(
+        self, target: ErpTarget, erp_order_id: str
+    ) -> tuple[dict[str, str] | None, bool | None]:
         profile = self._profile()
         if profile is None:
-            return None
+            return None, False
         scope = self._scope(profile, target, {"erp_order_id": erp_order_id})
         try:
             result, _saved = self._run(profile, "fetch_status", scope, target)
-        except (MappingError, ProfileHttpError):
-            return None
+        except (MappingError, ProfileHttpError) as exc:
+            return None, (False if _is_connection_problem(exc) else None)
         if isinstance(result, dict) and "records" in result:
             # A profile whose server can't be trusted to filter server-side (SAP's mock
             # ignores `$filter`) reads every record and picks the matching one client-side
@@ -214,10 +260,11 @@ class ConfigEngineAdapter:
             records = result.get("records") or []
             result = records[0] if records else None
         if not isinstance(result, dict) or not result:
-            return None
+            return None, True
         # Odoo's JSON-RPC sends an unset field as `false`, never `null` — both mean "no
         # value", same as the original adapter's own `str(x or "")`.
-        return {k: ("" if v in (None, False) else str(v)) for k, v in result.items()}
+        fields = {k: ("" if v in (None, False) else str(v)) for k, v in result.items()}
+        return fields, True
 
     def cancel(self, target: ErpTarget, erp_order_id: str) -> SubmissionResult:
         profile = self._profile()
@@ -247,6 +294,24 @@ class ConfigEngineAdapter:
         except (MappingError, ProfileHttpError) as exc:
             return str(exc)
         return None
+
+    def _test_connection_detail(self, target: ErpTarget) -> tuple[str | None, int | None]:
+        """Same check as `_test_connection`, but also returns the HTTP status behind a
+        failure (BE-12), so a caller (the connection-health probe) can tell "rejected our
+        credentials" (401/403) from any other failure without parsing the message text.
+        A second method, not `_test_connection` itself, so every existing caller of the
+        plain `str | None` form keeps working unchanged."""
+        profile = self._profile()
+        if profile is None:
+            return f"no ERP profile for '{self._erp_type}'", None
+        scope = self._scope(profile, target, {})
+        try:
+            self._run(profile, "test_connection", scope, target)
+        except ProfileHttpError as exc:
+            return str(exc), exc.status_code
+        except MappingError as exc:
+            return str(exc), None
+        return None, None
 
     def _fetch_order(self, target: ErpTarget, erp_order_id: str) -> ErpPartnerOrder | None:
         """Bound onto the instance only when the profile defines a `fetch_order` operation

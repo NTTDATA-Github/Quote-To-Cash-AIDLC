@@ -51,3 +51,11 @@ class DemoRejectingAdapter:
 
     def cancel(self, target: ErpTarget, erp_order_id: str) -> SubmissionResult:
         return self._inner.cancel(target, erp_order_id)
+
+    def __getattr__(self, name: str) -> Any:
+        # Forwards anything not explicitly wrapped above (BE-12: `test_connection`,
+        # `test_connection_detail`, `fetch_status_detail`, `fetch_order`, ...) — without
+        # this, every `getattr(adapter, "...", None)` capability check elsewhere
+        # (composition.py, reconcile.py) would silently see "not supported" for a demo-
+        # wrapped adapter, even when the real one underneath supports it.
+        return getattr(self._inner, name)

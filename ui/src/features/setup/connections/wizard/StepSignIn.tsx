@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
-import { useForm, useWatch } from "react-hook-form";
-import { Button, ErrorText, Field, Select, TextInput } from "@/components";
+import { useForm } from "react-hook-form";
+import { Button, ErrorText, Field, TextInput } from "@/components";
 import { connectionsApi } from "@/data/connections/api";
 import type { ConnectionDraft } from "@/data/connections/types";
 import { formatDay } from "@/lib/format";
@@ -27,7 +27,6 @@ export function StepSignIn({ draft, type }: StepProps) {
   const test = useMutation({ mutationFn: connectionsApi.testDraftSignIn, gcTime: 0 });
   const {
     register,
-    control,
     handleSubmit,
     trigger,
     getValues,
@@ -46,13 +45,10 @@ export function StepSignIn({ draft, type }: StepProps) {
       secretSaved: draft.signIn.secret !== null,
     },
   });
-  const method = useWatch({ control, name: "method" });
-  const isApp = method === "oauth_client_credentials";
   const saved = savedText(draft, type.shortName);
 
   const saveAndTest = async () => {
-    const fields = isApp ? (["loginUrl", "appId", "secretExpiresOn"] as const) : (["appId", "secretExpiresOn"] as const);
-    const ok = await trigger([...fields]);
+    const ok = await trigger(["appId", "secretExpiresOn"]);
     const values = getValues();
     const secret = secretToTestSchema.safeParse(values.secret);
     if (!secret.success) {
@@ -94,29 +90,13 @@ export function StepSignIn({ draft, type }: StepProps) {
         <h1 className={styles.stepTitle}>How should we sign in?</h1>
         <p className={styles.stepIntro}>We sign in as a dedicated integration user, never as a person.</p>
       </div>
-      <Field label="Sign-in method" hint={`Your ${type.shortName} team will know which one is set up.`}>
-        <Select className={styles.big} {...register("method")}>
-          <option value="oauth_client_credentials">App login (recommended for {type.shortName})</option>
-          <option value="password">Username and password</option>
-        </Select>
-      </Field>
-      {isApp && (
-        <Field label="Login address" hint={errors.loginUrl?.message}>
-          <TextInput
-            className={styles.big}
-            type="url"
-            aria-invalid={Boolean(errors.loginUrl)}
-            {...register("loginUrl")}
-          />
-        </Field>
-      )}
-      <Field label={isApp ? "App ID" : "User name"} hint={errors.appId?.message}>
+      <Field label="User name" hint={errors.appId?.message}>
         <TextInput className={styles.big} aria-invalid={Boolean(errors.appId)} {...register("appId")} />
       </Field>
       <div className={styles.group}>
         <div className={styles.inline}>
           <Field
-            label={isApp ? "App secret" : "Password"}
+            label="Password"
             hint={
               errors.secret?.message ??
               "It goes straight into a secure vault. Once saved, nobody can view it, including our support team. You can only replace it."

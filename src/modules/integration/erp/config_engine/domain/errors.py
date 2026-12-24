@@ -23,14 +23,24 @@ Classification = Literal["terminal", "transient"]
 
 class ProfileHttpError(Exception):
     """Raised by the executor for any non-2xx response not otherwise handled (e.g. by a
-    step's `not_found_ok`). `message`/`terminal` map directly onto `SubmissionResult`."""
+    step's `not_found_ok`). `message`/`terminal` map directly onto `SubmissionResult`.
+
+    `status_code` (BE-12) is the raw HTTP status, kept alongside `message` so a caller that
+    needs to classify the failure (401/403 vs. anything else — see `ConnectionCheck`) can
+    read it directly instead of parsing `message`'s text."""
 
     def __init__(
-        self, message: str, *, terminal: bool, reseller_message: str | None = None
+        self,
+        message: str,
+        *,
+        terminal: bool,
+        reseller_message: str | None = None,
+        status_code: int | None = None,
     ) -> None:
         super().__init__(message)
         self.terminal = terminal
         self.reseller_message = reseller_message
+        self.status_code = status_code
 
 
 # A handful of REST error-body shapes real ERPs actually use, tried in order — not a
@@ -50,12 +60,15 @@ def classify_status(errors: ErrorRules, status: int, body: Any) -> ProfileHttpEr
                 rule.reseller_message or f"HTTP {status}: the ERP rejected the request",
                 terminal=rule.then == "terminal",
                 reseller_message=rule.reseller_message,
+                status_code=status,
             )
     terminal = not (
         status in errors.transient or (500 <= status < 600 and "5XX" in errors.transient)
     )
     message = _message(body)
-    return ProfileHttpError(message if message else f"HTTP {status}", terminal=terminal)
+    return ProfileHttpError(
+        message if message else f"HTTP {status}", terminal=terminal, status_code=status
+    )
 
 
 def _message(body: Any) -> str | None:
