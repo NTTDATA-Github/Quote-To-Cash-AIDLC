@@ -4,6 +4,7 @@ title: Build a shared approve/reject UI (mocked) for pending drafts and moves
 category: Frontend
 severity: High
 source: UX Audit §2
+status: Closed (commit 0d3a657) — built real, not mocked; found already done while auditing the backlog (2026-12-25)
 ---
 
 # Build a shared approve/reject UI (mocked) for pending drafts and moves
@@ -24,3 +25,18 @@ Design and build one shared approve/reject UI pattern, used by both surfaces, fo
 - [ ] A subsidiary's pending connection move can be approved or rejected from its detail page
 - [ ] Both use one shared component/pattern, not two bespoke ones
 - [ ] Clearly flagged as needing real authorization (BE-01) before this ships to production use
+
+## Resolution (2026-12-25)
+
+Already built, by the BE-01 session (commit `0d3a657`), ahead of this audit — not caught at
+the time because the BE-01 session closed BE-01 itself but never circled back to mark this
+UX-audit ticket closed. One shared `ApprovalActions` component (`ui/src/features/approvals/`)
+mounted on both surfaces exactly as scoped — `ErpTypeOverviewPage.tsx` (`kind="erp_type_draft"`)
+and `SubsidiaryDetailView.tsx` (`kind="subsidiary_move"`) — wired to the real
+`pendingApprovals`/`approveRequest`/`rejectRequest` GraphQL surface, not the mock store the
+ticket itself called for: by the time this got built, BE-01's real authorization had already
+landed, so there was no reason to build a mock only to replace it immediately after. Both
+kinds have real backend appliers (`src/composition.py`'s `_approval_appliers`) — approving an
+ERP type draft actually calls `TypeDocumentService.approve_version`, approving a subsidiary
+move actually calls `QuoteService.set_erp_route`. Confirmed via `ApprovalActions.test.tsx`
+(4/4 passing) and by reading both appliers directly.
