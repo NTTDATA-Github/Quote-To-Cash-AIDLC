@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { Dialog, NavList, NavListLink, TabLink, TabNav } from "@/components";
+import { BrandMark, Dialog, NavList, NavListLink, TabLink, TabNav } from "@/components";
 import { queries } from "@/data/queries";
 import { ProfileMenu } from "./ProfileMenu";
 import { SearchBox } from "./SearchBox";
@@ -27,24 +27,7 @@ export function TopBar({ inSetup }: { inSetup: boolean }) {
     <header className={styles.bar}>
       <div className={styles.row}>
         <Link to="/conflicts" className={styles.brand}>
-          <span className={styles.logo} aria-hidden="true">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M8 7h11l-3-3M16 17H5l3 3" />
-            </svg>
-          </span>
-          <span className={styles.brandText}>
-            <span className={styles.brandName}>Order-to-Cash</span>
-            <span className={styles.brandSub}>Admin console</span>
-          </span>
+          <BrandMark />
         </Link>
 
         <nav aria-label="Main" className={styles.mainNav}>

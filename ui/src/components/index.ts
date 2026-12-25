@@ -1,5 +1,6 @@
 export { AssistantPrompt } from "./AssistantPrompt/AssistantPrompt";
 export { Badge, type Tone } from "./Badge/Badge";
+export { BrandMark } from "./BrandMark/BrandMark";
 export { Button, ButtonLink, type ButtonVariant } from "./Button/Button";
 export { EmptyState } from "./EmptyState/EmptyState";
 export { ErrorState } from "./ErrorState/ErrorState";
