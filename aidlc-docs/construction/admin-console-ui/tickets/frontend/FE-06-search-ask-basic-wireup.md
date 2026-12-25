@@ -4,6 +4,7 @@ title: "\"Search or ask\" box does nothing at all"
 category: Frontend
 severity: High
 source: UX Audit §8
+status: Closed (commit c8ce15c)
 ---
 
 # "Search or ask" box does nothing at all

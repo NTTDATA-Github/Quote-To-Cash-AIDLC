@@ -4,6 +4,7 @@ title: Real search/ask backend for the top nav box
 category: Backend
 severity: Medium
 source: UX Audit §8
+status: Closed, scoped to literal search (commit c8ce15c) — "ask" deliberately deferred, see Resolution
 ---
 
 # Real search/ask backend for the top nav box
