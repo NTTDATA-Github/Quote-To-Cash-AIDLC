@@ -44,6 +44,7 @@ from .relay_runner import RelayRunner
 from .scheduler import ReconcileScheduler
 
 if TYPE_CHECKING:
+    from datetime import datetime
     from types import FrameType
 
     from sqlalchemy.orm import Session, sessionmaker
@@ -106,14 +107,17 @@ def _dedupe(consumer: str, session_factory: sessionmaker[Session], handler):
 
 
 def _open_orders_provider(session_factory: sessionmaker[Session]):
+    """`created_at` (BE-20) is what `ReconcileScheduler` splits an erp_instance's open
+    orders into the fresh/stale polling tiers by — not itself new state, just a column
+    this query didn't need before."""
     placeholders = ", ".join(f"'{s}'" for s in _TERMINAL_STATES)
 
-    def provider(erp_instance_id: ErpInstanceId) -> list[str]:
+    def provider(erp_instance_id: ErpInstanceId) -> list[tuple[str, datetime]]:
         session = session_factory()
         try:
             rows = session.execute(
                 text(
-                    f"SELECT erp_order_id FROM orders "
+                    f"SELECT erp_order_id, created_at FROM orders "
                     f"WHERE owning_erp_instance_id = :cid AND erp_order_id IS NOT NULL "
                     f"AND state NOT IN ({placeholders})"
                 ),
@@ -121,7 +125,7 @@ def _open_orders_provider(session_factory: sessionmaker[Session]):
             ).all()
         finally:
             session.close()
-        return [row[0] for row in rows]
+        return [(row[0], row[1]) for row in rows]
 
     return provider
 
@@ -199,9 +203,9 @@ def main() -> None:  # pragma: no cover - process entrypoint
     if "reconcile" in roles:
         scheduler = ReconcileScheduler(
             container.reconcile_sweeper,
-            erp_instances_provider=lambda: [
-                c.erp_instance_id for c in container.erp_instances.list_active()
-            ],
+            # BE-20: the full `ErpInstance`, not just its id — `ReconcileScheduler` reads
+            # each connection's own `polling` config off it to decide whether it's due.
+            erp_instances_provider=container.erp_instances.list_active,
             open_orders_provider=_open_orders_provider(session_factory),
             interval_seconds=settings.reconcile_interval_seconds,
             lock=PostgresErpInstanceLock(session_factory),

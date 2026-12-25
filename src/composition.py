@@ -207,7 +207,7 @@ from src.shared.persistence.engine import get_session_factory
 from src.shared.persistence.event_store import PostgresEventStore
 from src.shared.secrets import EnvSecretStore, SecretNotFound, SecretStore
 from src.shared.secrets.azure import KeyVaultSecretStore
-from src.shared.types import OrderId, TenantId, generate_id
+from src.shared.types import ErpInstanceId, OrderId, TenantId, generate_id
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -249,7 +249,6 @@ if TYPE_CHECKING:
         SubsidiaryRepository,
         SubsidiaryRouteRepository,
     )
-    from src.shared.types import ErpInstanceId
 
 
 log = logging.getLogger(__name__)
@@ -1059,6 +1058,7 @@ def _build_memory_container(settings: Settings) -> Container:
         check_recorder=lambda eid, ok, note: erp_instances_checks.record_check(
             eid, "sending", "passed" if ok else "failed", note=note
         ),
+        request_tracker=lambda eid: erp_instances_checks.track_request(ErpInstanceId(eid)),
     )
     projector = OrderProjector(projections, locator=locator)
 
@@ -1166,6 +1166,7 @@ def _build_memory_container(settings: Settings) -> Container:
         check_recorder=lambda eid, ok, note: erp_instances_checks.record_check(
             eid, "reading", "passed" if ok else "failed", note=note
         ),
+        request_tracker=lambda eid: erp_instances_checks.track_request(ErpInstanceId(eid)),
     )
 
     container = Container(
@@ -1539,6 +1540,7 @@ def _build_postgres_container(settings: Settings) -> Container:
         check_recorder=lambda eid, ok, note: erp_instances_checks.record_check(
             eid, "sending", "passed" if ok else "failed", note=note
         ),
+        request_tracker=lambda eid: erp_instances_checks.track_request(ErpInstanceId(eid)),
     )
     projector = OrderProjector(projections, locator=locator)
 
@@ -1587,6 +1589,7 @@ def _build_postgres_container(settings: Settings) -> Container:
         check_recorder=lambda eid, ok, note: erp_instances_checks.record_check(
             eid, "reading", "passed" if ok else "failed", note=note
         ),
+        request_tracker=lambda eid: erp_instances_checks.track_request(ErpInstanceId(eid)),
     )
 
     webhook_endpoints = PostgresWebhookEndpointRepository(session_factory)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from src.modules.integration.erp.application.ports import (
     ErpInvoice,
     ErpShipment,
@@ -12,6 +14,9 @@ from src.modules.integration.erp.infrastructure.stub_adapter import StubErpAdapt
 from src.modules.integration.webhooks_inbound.infrastructure.memory import InMemoryOrderLocator
 from src.modules.sales.ordering.application.adapters import StatusApplyResult
 from src.shared.types import ErpInstanceId, OrderId
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 _CONN = ErpInstanceId("conn_1")
 
@@ -143,3 +148,45 @@ def test_reconcile_records_one_check_per_sweep_and_a_failure_wins() -> None:
     sweeper.run(_CONN, ["ok_1", "ok_2", "ok_3"])
 
     assert calls == [(str(_CONN), False, "Status read failed")]
+
+
+def test_request_tracker_wraps_each_orders_real_adapter_calls() -> None:
+    """BE-20: held once per order in the sweep, around that order's own real adapter
+    calls — not once for the whole sweep."""
+    adapter = StubErpAdapter()
+    target = FakeErpInstances().resolve(_CONN)
+    assert target is not None
+    erp_order_id_1 = adapter.submit(target, {}).erp_order_id
+    erp_order_id_2 = adapter.submit(target, {}).erp_order_id
+    assert erp_order_id_1 is not None
+    assert erp_order_id_2 is not None
+
+    locator = InMemoryOrderLocator()
+    locator.record(_CONN, erp_order_id_1, OrderId("ord_1"))
+    locator.record(_CONN, erp_order_id_2, OrderId("ord_2"))
+
+    from contextlib import contextmanager
+
+    tracked: list[str] = []
+
+    @contextmanager
+    def tracker(erp_instance_id: str) -> Iterator[None]:
+        tracked.append(f"enter:{erp_instance_id}")
+        yield
+        tracked.append(f"exit:{erp_instance_id}")
+
+    sweeper = ReconcileSweeper(
+        erp_instances=FakeErpInstances(),
+        adapter_for=lambda _t: adapter,
+        locator=locator,
+        order_status=RecordingStatus(),
+        request_tracker=tracker,
+    )
+    sweeper.run(_CONN, [erp_order_id_1, erp_order_id_2])
+
+    assert tracked == [
+        f"enter:{_CONN}",
+        f"exit:{_CONN}",
+        f"enter:{_CONN}",
+        f"exit:{_CONN}",
+    ]

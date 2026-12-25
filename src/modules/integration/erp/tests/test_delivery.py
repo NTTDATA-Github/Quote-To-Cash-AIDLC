@@ -11,6 +11,8 @@ from src.modules.integration.erp.infrastructure.stub_adapter import StubErpAdapt
 from src.shared.eventsourcing import StoredEvent
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from src.shared.types import ErpInstanceId, OrderId
 
 
@@ -127,6 +129,46 @@ def test_missing_payload_retries_without_rejecting() -> None:
     with pytest.raises(DeliveryRetry):
         handler.handle(_ready_event())
     assert cmds.calls == []
+
+
+def test_request_tracker_wraps_exactly_the_real_submit_call() -> None:
+    """BE-20: held for exactly the duration of the real `submit` call — in use while it
+    runs, released once it returns, even on a terminal failure."""
+    in_use: list[int] = []
+
+    class _RecordingAdapter:
+        def submit(self, target: ErpTarget, payload: dict[str, Any]) -> SubmissionResult:
+            in_use.append(1)  # the tracker was held while this ran
+            return SubmissionResult(success=True, erp_order_id="erp_1")
+
+        def fetch_status(self, target: ErpTarget, erp_order_id: str) -> dict[str, str] | None:
+            return None
+
+        def cancel(self, target: ErpTarget, erp_order_id: str) -> SubmissionResult:
+            return SubmissionResult(success=False)
+
+    from contextlib import contextmanager
+
+    tracked: list[str] = []
+
+    @contextmanager
+    def tracker(erp_instance_id: str) -> Iterator[None]:
+        tracked.append(f"enter:{erp_instance_id}")
+        yield
+        tracked.append(f"exit:{erp_instance_id}")
+
+    adapter: Any = _RecordingAdapter()
+    cmds = RecordingCommands()
+    handler = DeliveryHandler(
+        erp_instances=FakeErpInstances(),
+        orders_read=FakeOrders(),
+        orders_cmd=cmds,
+        adapter_for=lambda _erp_type: adapter,
+        request_tracker=tracker,
+    )
+    handler.handle(_ready_event(erp_instance_id="conn_1"))
+    assert tracked == ["enter:conn_1", "exit:conn_1"]
+    assert in_use == [1]
 
 
 class RecordingSink:

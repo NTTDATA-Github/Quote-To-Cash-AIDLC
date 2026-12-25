@@ -172,6 +172,7 @@ from .types import (
     OrderPageType,
     OverrideExampleCheckType,
     OwnChangeType,
+    PollingConfigType,
     PreparedRequestType,
     ProbeSampleType,
     ProposedFieldChangeType,
@@ -181,6 +182,7 @@ from .types import (
     QuoteLineInput,
     QuoteLineType,
     QuoteType,
+    RequestLimitType,
     RequestPartType,
     ResellerType,
     ResellerUsageEntryType,
@@ -447,6 +449,20 @@ def _own_changes_to_gql(ctx: GraphQLContext, erp_instance: ErpInstance) -> list[
     return changes
 
 
+# Same terminal states `worker/main.py`'s `_open_orders_provider` sweeps around — an
+# order in one of these will never be read by `ReconcileSweeper` again, so it isn't "open"
+# for BE-20's `polling.openOrders` either.
+_TERMINAL_ORDER_STATES = frozenset({"CLOSED", "CANCELLED", "REJECTED"})
+
+
+def _open_order_count(ctx: GraphQLContext, erp_instance_id: str) -> int:
+    return sum(
+        1
+        for v in ctx.container.projections.list_operator_views()
+        if v.owning_erp_instance_id == erp_instance_id and v.status not in _TERMINAL_ORDER_STATES
+    )
+
+
 def _erp_instance_to_gql(ctx: GraphQLContext, erp_instance: ErpInstance) -> ErpInstanceType:
     mapping_status = ctx.container.mapping_service.erp_instance_mapping_status
     secret_info = erp_instance.secret_info
@@ -485,6 +501,16 @@ def _erp_instance_to_gql(ctx: GraphQLContext, erp_instance: ErpInstance) -> ErpI
         own_changes=_own_changes_to_gql(ctx, erp_instance),
         owning_subsidiary_id=ctx.container.quote_service.erp_instance_owner(
             str(erp_instance.erp_instance_id)
+        ),
+        request_limit=RequestLimitType(
+            max_concurrent=erp_instance.request_limit, in_use=erp_instance.in_use_requests
+        ),
+        polling=PollingConfigType(
+            open_orders=_open_order_count(ctx, str(erp_instance.erp_instance_id)),
+            batch_size=erp_instance.polling.batch_size,
+            every_minutes=erp_instance.polling.every_minutes,
+            older_than_days=erp_instance.polling.older_than_days,
+            older_every_hours=erp_instance.polling.older_every_hours,
         ),
     )
 
@@ -2629,6 +2655,26 @@ class Mutation:
         )
         try:
             erp_instance = service.rename(ErpInstanceId(erp_instance_id), label)
+        except ValueError as e:
+            raise Exception(str(e)) from e
+        return _erp_instance_to_gql(ctx, erp_instance)
+
+    @strawberry.mutation
+    def set_request_limit(
+        self, info: Info[GraphQLContext, None], erp_instance_id: str, max_concurrent: int
+    ) -> ErpInstanceType:
+        """BE-20: the max concurrent requests this connection allows (1-20, same range the
+        UI's own form validates)."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        service = ErpInstanceService(
+            ctx.container.erp_instances,
+            ctx.container.facts,
+            ctx.container.secrets,
+            ctx.container.erp_probe,
+        )
+        try:
+            erp_instance = service.set_request_limit(ErpInstanceId(erp_instance_id), max_concurrent)
         except ValueError as e:
             raise Exception(str(e)) from e
         return _erp_instance_to_gql(ctx, erp_instance)

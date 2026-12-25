@@ -10,6 +10,7 @@ payload, submits via the ERP adapter, and drives the order aggregate:
 from __future__ import annotations
 
 import logging
+from contextlib import AbstractContextManager, nullcontext
 from typing import TYPE_CHECKING, Protocol
 
 from src.shared.types import ErpInstanceId, OrderId
@@ -50,6 +51,7 @@ class DeliveryHandler:
         adapter_for: Callable[[str], ErpAdapter],
         failures: DeliveryFailureSink | None = None,
         check_recorder: Callable[[str, bool, str | None], None] | None = None,
+        request_tracker: Callable[[str], AbstractContextManager[None]] | None = None,
     ) -> None:
         self._erp_instances = erp_instances
         self._orders_read = orders_read
@@ -61,6 +63,11 @@ class DeliveryHandler:
         # without this handler ever firing one itself. Optional: without one, `sending`
         # just stays `not_run` forever, same as today.
         self._check_recorder = check_recorder
+        # BE-20: held for exactly the duration of the real `submit` call below, so
+        # `ErpInstance.in_use_requests` (the connection's real-time "requests in use")
+        # reflects an actual in-flight request, never a value derived any other way.
+        # Optional: without one, `in_use_requests` just stays 0.
+        self._request_tracker = request_tracker
 
     def _reject(self, order_id: OrderId, reason_code: str, message: str) -> None:
         self._orders_cmd.reject(order_id, reason_code, message)
@@ -95,7 +102,11 @@ class DeliveryHandler:
             target.erp_type,
             sorted(getattr(adapter, "capabilities", frozenset())),
         )
-        result = adapter.submit(target, payload)
+        tracker = (
+            self._request_tracker(str(erp_instance_id)) if self._request_tracker else nullcontext()
+        )
+        with tracker:
+            result = adapter.submit(target, payload)
         # Only a connection-level problem (unreachable, rejected auth, a classified HTTP
         # error) counts against the connection's health — a rejected order (bad SKU,
         # missing field) is a problem with that order, not with reaching the ERP, and
