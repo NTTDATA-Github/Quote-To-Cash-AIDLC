@@ -694,6 +694,14 @@ export const CONFLICT_GROUPS_QUERY = /* GraphQL */ `
   }
 `;
 
+// BE-22: the Resolved tab's history view - same shape as an open group, but sourced
+// from conflicts already closed (RESOLVED or DISMISSED) within a trailing window.
+export const RESOLVED_CONFLICT_GROUPS_QUERY = /* GraphQL */ `
+  query ResolvedConflictGroups($sinceDays: Int) {
+    resolvedConflictGroups(sinceDays: $sinceDays) { ${CONFLICT_GROUP_FIELDS} }
+  }
+`;
+
 export const CONNECTION_INCIDENTS_QUERY = /* GraphQL */ `
   query ConnectionIncidents {
     connectionIncidents {

@@ -617,6 +617,15 @@ def _conflict_to_gql(conflict: OrderConflict) -> OrderConflictType:
     )
 
 
+# BE-22: the Resolved tab's own notion of "closed" — a conflict that was manually
+# resolved or dismissed, or that closed itself on a later successful retry
+# (`ConflictService.close_for_order`, still `RESOLVED`). Not `OPEN_STATUSES`'
+# complement spelled out by hand just to avoid importing `ConflictStatus`'s full
+# member list somewhere new — this is the actual, named set `resolvedConflictGroups`
+# means by "resolved".
+_CLOSED_STATUSES = frozenset({ConflictStatus.RESOLVED, ConflictStatus.DISMISSED})
+
+
 def _owning_info(ctx: GraphQLContext) -> dict[str, tuple[str, str]]:
     """order_id -> (subsidiary_id, owning_erp_instance_id), one pass over every order
     projection — the same join `_held_order_counts` already does, reused across every
@@ -1461,6 +1470,34 @@ class Query:
         pending = _conflicts_pending_approval(ctx)
         groups = group_open_conflicts(conflicts, lambda order_id: owning.get(order_id, ("", "")))
         return [_conflict_group_to_gql(g, pending) for g in groups]
+
+    @strawberry.field
+    def resolved_conflict_groups(
+        self, info: Info[GraphQLContext, None], since_days: int = 30
+    ) -> list[ConflictGroupType]:
+        """BE-22: the Resolved tab's history view. `conflictGroups` only ever aggregates
+        *open* conflicts (BE-06's own acceptance criteria); once every conflict in a group
+        is resolved or dismissed the group simply stops appearing there, leaving nothing
+        for Resolved to show against the real backend. This is that missing query: the
+        same cause-grouping (`group_open_conflicts` groups whatever list it's given, open
+        or not) over conflicts already closed (RESOLVED or DISMISSED) within a trailing
+        window, so the list never grows unbounded. A reporting/audit view only — every
+        individual resolution is already recorded on the order's own history (BE-06);
+        nothing here is a new source of truth."""
+        ctx = info.context
+        ctx.require_role(*BACK_OFFICE_ROLES)
+        conflict_service = ctx.container.conflicts
+        cutoff = datetime.now(UTC) - timedelta(days=since_days)
+        conflicts = [
+            c
+            for c in conflict_service.list()
+            if c.status in _CLOSED_STATUSES
+            and c.resolved_at is not None
+            and c.resolved_at >= cutoff
+        ]
+        owning = _owning_info(ctx)
+        groups = group_open_conflicts(conflicts, lambda order_id: owning.get(order_id, ("", "")))
+        return [_conflict_group_to_gql(g, {}) for g in groups]
 
     @strawberry.field
     def connection_incidents(

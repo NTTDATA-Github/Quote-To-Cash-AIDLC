@@ -9,11 +9,14 @@ code from doing.
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from src.api.graphql.context import GraphQLContext
 from src.api.graphql.operator.schema import build_operator_schema
 from src.composition import build_container
+from src.modules.integration.conflicts.application.service import ConflictService
+from src.modules.integration.conflicts.domain.models import Resolution
 from src.modules.reference.erp_instances.application.service import ErpInstanceService
 from src.modules.sales.ordering.domain.models import OrderLine
 from src.shared.config import Settings, get_settings
@@ -322,6 +325,84 @@ def test_connection_incidents_counts_orders_blocked_behind_an_unhealthy_connecti
     assert incident["erpInstanceId"] == str(instance.erp_instance_id)
     assert incident["health"] == "cant_sign_in"
     assert incident["waitingOrders"] == 1
+
+
+def test_resolved_conflict_groups_shows_a_resolution_history_conflict_groups_cannot() -> None:
+    """BE-22: once every conflict in a group is resolved, `conflictGroups` (open-only,
+    BE-06) stops showing it at all - the history view needs its own query over the same
+    grouping logic, applied to closed conflicts instead."""
+    container = build_container(_settings())
+    ctx = _context(container)
+    order_1 = _submit_order(container, subsidiary_id="sub_1", erp_instance_id="conn_1")
+    order_2 = _submit_order(container, subsidiary_id="sub_1", erp_instance_id="conn_1")
+    cnf_1 = _fail_delivery(container, order_1, reason_code="erp_rejected", reason="on hold")
+    cnf_2 = _fail_delivery(container, order_2, reason_code="erp_rejected", reason="on hold")
+    container.conflicts.resolve(
+        cnf_1.conflict_id, resolution=Resolution.ACCEPT_ERP, note="confirmed", performed_by="alice"
+    )
+    container.conflicts.resolve(
+        cnf_2.conflict_id, resolution=Resolution.DISMISS, note="duplicate", performed_by="alice"
+    )
+
+    open_groups = _SCHEMA.execute_sync("{ conflictGroups { orderCount } }", context_value=ctx)
+    assert not open_groups.errors, open_groups.errors
+    assert open_groups.data["conflictGroups"] == []
+
+    resolved = _SCHEMA.execute_sync(
+        """
+        { resolvedConflictGroups {
+            groupId category subsidiaryId erpInstanceId orderCount conflictIds
+            waitingForApproval
+        } }
+        """,
+        context_value=ctx,
+    )
+    assert not resolved.errors, resolved.errors
+    [group] = resolved.data["resolvedConflictGroups"]
+    assert group["orderCount"] == 2
+    assert group["waitingForApproval"] is False
+    assert {cnf_1.conflict_id, cnf_2.conflict_id} == set(group["conflictIds"])
+
+
+def test_resolved_conflict_groups_excludes_conflicts_still_open() -> None:
+    container = build_container(_settings())
+    ctx = _context(container)
+    order_id = _submit_order(container, subsidiary_id="sub_1", erp_instance_id="conn_1")
+    _fail_delivery(container, order_id, reason_code="erp_rejected", reason="on hold")
+
+    result = _SCHEMA.execute_sync(
+        "{ resolvedConflictGroups { orderCount } }", context_value=ctx
+    )
+    assert not result.errors, result.errors
+    assert result.data["resolvedConflictGroups"] == []
+
+
+def test_resolved_conflict_groups_respects_the_since_days_window() -> None:
+    container = build_container(_settings())
+    ctx = _context(container)
+    order_id = _submit_order(container, subsidiary_id="sub_1", erp_instance_id="conn_1")
+    conflict = _fail_delivery(container, order_id, reason_code="erp_rejected", reason="on hold")
+
+    long_ago = datetime.now(UTC) - timedelta(days=90)
+    # Shares the same underlying repository as `container.conflicts` - a second service
+    # instance is the simplest way to resolve a conflict with a clock under test control,
+    # without reaching into the repository's own storage directly.
+    backdated = ConflictService(container.conflicts._repo, clock=lambda: long_ago)
+    backdated.resolve(
+        conflict.conflict_id, resolution=Resolution.ACCEPT_ERP, note="old", performed_by="alice"
+    )
+
+    default_window = _SCHEMA.execute_sync(
+        "{ resolvedConflictGroups { orderCount } }", context_value=ctx
+    )
+    assert not default_window.errors, default_window.errors
+    assert default_window.data["resolvedConflictGroups"] == []
+
+    wide_window = _SCHEMA.execute_sync(
+        "{ resolvedConflictGroups(sinceDays: 365) { orderCount } }", context_value=ctx
+    )
+    assert not wide_window.errors, wide_window.errors
+    assert len(wide_window.data["resolvedConflictGroups"]) == 1
 
 
 def test_connection_incidents_excludes_a_healthy_connection() -> None:
