@@ -67,3 +67,67 @@ largest gap between "the wizard looks complete" and "the wizard is complete."
 - [ ] The new connection can immediately be used in the Request Tester and in real
       order delivery, with no further manual step.
 - [ ] A failed dry-run check still blocks "Go live", unchanged from today.
+
+## Resolution (2026-12-24)
+
+Added `createConnectionFromDraft(draftId)` (`src/api/graphql/operator/schema.py`) rather
+than the literal `createConnectionFromDraft(erpType, name, address, environment,
+credentials)` the ticket sketched — BE-05 landed first in the same pass, so the draft
+itself (not the client) is now the source of truth for those fields. It:
+
+1. Loads the draft (BE-05); `Exception` with a clear message if it's gone.
+2. Requires `name`/`address`/`environment` to be set (same message `goLive` already gave).
+3. Re-checks adapter availability the same way `dryRunConnectionDraft` (BE-18) does —
+   `'sap-s4' isn't supported yet.` for a type with no registered adapter, server-side,
+   not trusted from an earlier client-side dry run.
+4. Requires a tested secret (`resolve_secret`) — "Go live sends real orders from now on"
+   is enforced, not just said.
+5. Calls `ErpInstanceService.register(...)` — **the same register/secret-store path every
+   other connection goes through**, not a second one invented for the wizard, per the
+   ticket's own instruction. `auth_type` comes from `ERP_CATALOG` (`"BASIC"` for Odoo,
+   `"NONE"` for NetSuite, matching its real OAuth1/native-probe design), not a UI picker —
+   the wizard only ever collects a password.
+6. Deletes the draft — "go live" is terminal.
+
+`ui/src/data/connections/api.ts`'s `goLive` now calls this mutation and maps the real,
+persisted `ErpInstance` it returns straight to `ConnectionDetail` (`realInstanceToDetail`).
+`store.connections.push(detail)` is gone.
+
+**Companion scope** (the ticket's own "if so, that's this ticket's natural companion, not
+separate scope"): `/setup/connections`' list and detail were indeed still fixture-only.
+`connections()`/`connection(id)` now check the fixture demo set first (so the 6 existing
+fixture connections and `OwnChanges.test.tsx` are untouched), then fall back to the real
+`erpInstances` query for any ID not in that set — which is exactly every connection "Go
+live" creates. The fallback swallows a network/GraphQL failure (returns nothing extra)
+rather than breaking the whole list, since most of this app still runs on fixtures alone
+with no backend reachable at all, and the handful of real connections this adds are never
+the only way to see this list.
+
+**Confirmed, not assumed**, that the new connection needs no further wiring to be usable:
+the Request Tester and order delivery resolvers already read the same
+`ctx.container.erp_instances` repository `ErpInstanceService.register` writes into
+(`grep -n "erp_instances.get(" src/api/graphql/operator/schema.py` — same calls used by
+`dryRunConnectionDraft`'s sibling, the Request Tester's `listOperations`/`previewRequest`/
+`runRequestLive`, and order delivery).
+
+**Deliberately out of scope**, called out rather than silently skipped:
+- Per-ERP-type credential fields beyond the sign-in app ID/secret (e.g. Odoo's
+  `database`) — a pre-existing gap equally true for every connection already, not
+  something this ticket's acceptance criteria ask to fix.
+- Wiring the draft's `subsidiaries` into real subsidiary routing (`setErpRoute`) at
+  go-live time — the real backend's routing model is subsidiary-initiated
+  (`subsidiary_routes_connection_uq`), not connection-initiated, an architecture mismatch
+  none of this pass's five tickets ask to resolve.
+- `requestLimit`/`polling` on a real connection — no backend model exists for either
+  (confirmed by search); a freshly go-live'd connection gets the same defaults a brand
+  new connection always started with. Pausing, replacing the sign-in secret, or editing
+  own-changes on a *real* connection through this admin console is equally unwired — only
+  creating one and seeing it (list, detail, Request Tester, order delivery) was asked for.
+
+Added `tests/integration/test_be25_golive_graphql.py` (go-live is refused without a
+tested secret; go-live persists a real `ErpInstance`, deletes the draft, and the instance
+is still there on a brand-new query against the same container — the literal "reload"
+acceptance criterion) and frontend coverage in `ui/src/data/connections/api.test.ts`.
+
+`pytest src tests -q`: 804 passed, 4 skipped (791 + 13 new, 0 regressions).
+`npm run check`: clean.

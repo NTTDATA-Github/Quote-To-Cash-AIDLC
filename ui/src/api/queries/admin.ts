@@ -1400,6 +1400,195 @@ export const DRY_RUN_CONNECTION_DRAFT_MUTATION = /* GraphQL */ `
   }
 `;
 
+// --- BE-05: Connect wizard draft persistence; BE-25: "Go live" ---
+
+export interface ConnectionDraftReply {
+  draftId: string;
+  typeId: string;
+  reachedStep: number;
+  name: string;
+  address: string;
+  environment: string | null;
+  signIn: { method: string; loginUrl: string; appId: string; secretExpiresOn: string | null };
+  secretInfo: { savedAt: string; savedBy: string; last4: string | null } | null;
+  subsidiaries: { id: string; name: string; erpCompany: Record<string, unknown> }[];
+  mapping: string;
+}
+
+const CONNECTION_DRAFT_FIELDS = /* GraphQL */ `
+  draftId
+  typeId
+  reachedStep
+  name
+  address
+  environment
+  signIn
+  secretInfo { savedAt savedBy last4 }
+  subsidiaries
+  mapping
+`;
+
+export const CONNECTION_DRAFT_QUERY = /* GraphQL */ `
+  query ConnectionDraft($draftId: String!) {
+    connectionDraft(draftId: $draftId) { ${CONNECTION_DRAFT_FIELDS} }
+  }
+`;
+
+export const CREATE_CONNECTION_DRAFT_MUTATION = /* GraphQL */ `
+  mutation CreateConnectionDraft($typeId: String!) {
+    createConnectionDraft(typeId: $typeId) { ${CONNECTION_DRAFT_FIELDS} }
+  }
+`;
+
+export const SAVE_CONNECTION_DRAFT_MUTATION = /* GraphQL */ `
+  mutation SaveConnectionDraft(
+    $draftId: String!
+    $patch: ConnectionDraftPatchInput!
+    $reachedStep: Int!
+  ) {
+    saveConnectionDraft(draftId: $draftId, patch: $patch, reachedStep: $reachedStep) {
+      ${CONNECTION_DRAFT_FIELDS}
+    }
+  }
+`;
+
+export const DELETE_CONNECTION_DRAFT_MUTATION = /* GraphQL */ `
+  mutation DeleteConnectionDraft($draftId: String!) {
+    deleteConnectionDraft(draftId: $draftId)
+  }
+`;
+
+export const TEST_CONNECTION_DRAFT_SIGN_IN_MUTATION = /* GraphQL */ `
+  mutation TestConnectionDraftSignIn(
+    $draftId: String!
+    $method: String!
+    $loginUrl: String!
+    $appId: String!
+    $secret: String!
+    $secretExpiresOn: String
+  ) {
+    testConnectionDraftSignIn(
+      draftId: $draftId
+      method: $method
+      loginUrl: $loginUrl
+      appId: $appId
+      secret: $secret
+      secretExpiresOn: $secretExpiresOn
+    ) {
+      ${CONNECTION_DRAFT_FIELDS}
+    }
+  }
+`;
+
+export const CREATE_CONNECTION_FROM_DRAFT_MUTATION = /* GraphQL */ `
+  mutation CreateConnectionFromDraft($draftId: String!) {
+    createConnectionFromDraft(draftId: $draftId) {
+      erpInstanceId
+      erpType
+      label
+      baseUrl
+      credentials
+      authType
+      status
+      environment
+      since
+      timeoutSeconds
+      health
+      checks {
+        kind
+        outcome
+        at
+        note
+        answerMs
+      }
+      secretInfo {
+        savedAt
+        savedBy
+        last4
+      }
+      ownChanges {
+        id
+        kind
+        description
+        state
+        updatedAt
+        updatedBy
+      }
+      typeVersion
+    }
+  }
+`;
+
+export interface ConnectionInstanceReply {
+  erpInstanceId: string;
+  erpType: string;
+  label: string;
+  baseUrl: string;
+  credentials: Record<string, string>;
+  authType: string;
+  status: string;
+  environment: string;
+  since: string | null;
+  timeoutSeconds: number | null;
+  health: string;
+  checks: {
+    kind: string;
+    outcome: string;
+    at: string | null;
+    note: string | null;
+    answerMs: number | null;
+  }[];
+  secretInfo: { savedAt: string; savedBy: string; last4: string | null } | null;
+  ownChanges: {
+    id: string;
+    kind: string;
+    description: string;
+    state: string;
+    updatedAt: string;
+    updatedBy: string;
+  }[];
+  typeVersion: number;
+}
+
+export const CONNECTION_INSTANCES_QUERY = /* GraphQL */ `
+  query ConnectionInstances {
+    erpInstances {
+      erpInstanceId
+      erpType
+      label
+      baseUrl
+      credentials
+      authType
+      status
+      environment
+      since
+      timeoutSeconds
+      health
+      checks {
+        kind
+        outcome
+        at
+        note
+        answerMs
+      }
+      secretInfo {
+        savedAt
+        savedBy
+        last4
+      }
+      ownChanges {
+        id
+        kind
+        description
+        state
+        updatedAt
+        updatedBy
+      }
+      typeVersion
+    }
+  }
+`;
+
 export interface TesterOperationReply {
   id: string;
   method: string;
