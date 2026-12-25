@@ -115,6 +115,7 @@ build it first, the rest draw from it.
 | [FE-18](frontend/FE-18-assistant-nav-stub-cleanup.md) | "Assistant" nav stub and nested `<main>` | Low |
 | [FE-19](frontend/FE-19-wire-ui-to-real-backend.md) | CLOSED — GraphQL client, Keycloak auth, VITE_DATA_SOURCE switch, role-gated routing | High |
 | [FE-20](frontend/FE-20-remove-product-matching-ui.md) | Remove the wizard's product-matching step and SubsidiaryDetail's products summary (no catalog, by decision) | Medium |
+| [FE-21](frontend/FE-21-wizard-assistant-entry-points.md) | Connect wizard has no assistant entry point at its highest-friction steps | Medium |
 
 ## Backend
 
