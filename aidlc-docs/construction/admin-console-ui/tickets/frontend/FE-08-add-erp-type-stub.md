@@ -4,6 +4,7 @@ title: Build the already-designed "add ERP type with the assistant" flow
 category: Frontend
 severity: Medium
 source: UX Audit §10
+status: Closed (commit d2cac55)
 ---
 
 # Build the already-designed "add ERP type with the assistant" flow
