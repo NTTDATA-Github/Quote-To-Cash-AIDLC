@@ -10,6 +10,7 @@ import { statusRuleFixtures } from "./fixtures/statusRules";
 import { newId } from "@/lib/ids";
 import { NotFoundError, RejectedError, respond } from "./client";
 import type {
+  AssistantDraft,
   ConsoleCounts,
   CurrentUser,
   ErpTypeDetail,
@@ -38,6 +39,8 @@ export interface Api {
   consoleCounts: () => Promise<ConsoleCounts>;
   erpTypes: () => Promise<ErpTypeSummary[]>;
   erpType: (id: Id) => Promise<ErpTypeDetail>;
+  /** The one assistant draft awaiting review (FE-08) — a type that has never gone live. */
+  erpTypeAssistantDraft: () => Promise<AssistantDraft>;
 
   statusRules: (ref: StatusRulesRef) => Promise<StatusRuleSet>;
   /** Evaluates rules (saved or not) against values, like the engine does for a real answer. */
@@ -99,6 +102,7 @@ export const fixtureApi: Api = {
   consoleCounts: () => respond(erpFx.consoleCounts),
   erpTypes: () => respond(erpFx.erpTypes),
   erpType: async (id) => respond(typeDetail(id)),
+  erpTypeAssistantDraft: () => respond(erpFx.erpTypeAssistantDraft),
 
   statusRules: async (ref) => respond(statusSet(ref)),
   tryStatusRules: async ({ rules, values }) => respond(evaluateStatusRules(rules, values)),
