@@ -4,7 +4,7 @@ title: Top nav has no real mobile pattern — it wraps instead of collapsing
 category: Polish
 severity: High
 source: UI/UX polish-pass audit (2026-12-24), observed directly at 375px width
-status: Closed (commit 767e104)
+status: Closed (commit a2400ae)
 ---
 
 # Top nav has no real mobile pattern — it wraps instead of collapsing
