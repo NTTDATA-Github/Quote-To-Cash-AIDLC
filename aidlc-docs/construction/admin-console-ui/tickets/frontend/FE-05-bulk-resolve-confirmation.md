@@ -4,6 +4,7 @@ title: Bulk conflict resolutions have no confirmation step
 category: Frontend
 severity: High
 source: UX Audit §7
+status: Closed (commit 4228a81)
 ---
 
 # Bulk conflict resolutions have no confirmation step
