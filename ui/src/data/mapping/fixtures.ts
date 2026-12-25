@@ -187,7 +187,7 @@ const sapRead: FieldMapping[] = [
     target: "Tracking number",
     technicalName: "shipment.tracking_number",
     transform: "unset",
-    formula: [w("Pick the SAP field that holds the tracking number, or describe it below.")],
+    formula: [w("Pick the SAP field that holds the tracking number, or ask the assistant to map it.")],
     sampleResult: "Resellers see no tracking number",
   }),
 ];
@@ -406,7 +406,7 @@ const netsuite: FieldMapping[] = [
     target: "Tracking number",
     technicalName: "shipment.tracking_number",
     transform: "unset",
-    formula: [w("Pick the NetSuite field that holds the tracking number, or describe it below.")],
+    formula: [w("Pick the NetSuite field that holds the tracking number, or ask the assistant to map it.")],
     sampleResult: "Resellers see no tracking number",
   }),
 ];

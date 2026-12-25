@@ -7,15 +7,18 @@ interface PanelProps {
   actions?: ReactNode;
   /** Remove padding, for panels whose content is a full-width list. */
   flush?: boolean;
+  /** The one consistent accent treatment for every AI-assisted box (PL-04) — a tinted
+   * background and border in the `--acc`/`--accs` tokens, distinct from an ordinary panel. */
+  accent?: boolean;
   children: ReactNode;
 }
 
 /** A titled card section. The title labels the section for assistive technology. */
-export function Panel({ title, actions, flush, children }: PanelProps) {
+export function Panel({ title, actions, flush, accent, children }: PanelProps) {
   const titleId = useId();
   return (
     <section
-      className={clsx(styles.panel, flush && styles.flush)}
+      className={clsx(styles.panel, flush && styles.flush, accent && styles.accent)}
       aria-labelledby={title ? titleId : undefined}
     >
       {(title ?? actions) && (
