@@ -1,4 +1,4 @@
-import { Badge, Caption, NavList, NavListLink } from "@/components";
+import { Badge, Button, Caption, EmptyState, NavList, NavListLink } from "@/components";
 import type { OrderPage } from "@/data/orders/types";
 import styles from "./Orders.module.css";
 import type { OrdersSearch } from "./search";
@@ -10,16 +10,29 @@ interface OrderListProps {
   /** The order shown on the right, when the route doesn't name one. */
   impliedCurrentId: string | undefined;
   onPage: (page: number) => void;
+  /** Set when at least one filter is active; clears them all. */
+  onClearFilters: (() => void) | undefined;
 }
 
-export function OrderList({ data, search, impliedCurrentId, onPage }: OrderListProps) {
+export function OrderList({ data, search, impliedCurrentId, onPage, onClearFilters }: OrderListProps) {
   const { items, page, pageSize, total } = data;
   const lastPage = Math.max(1, Math.ceil(total / pageSize));
 
   return (
     <>
       {items.length === 0 ? (
-        <Caption as="p">No orders match these filters.</Caption>
+        <EmptyState
+          heading="No orders match these filters."
+          action={
+            onClearFilters && (
+              <Button size="small" onClick={onClearFilters}>
+                Clear filters
+              </Button>
+            )
+          }
+        >
+          Try a different range, status, or search.
+        </EmptyState>
       ) : (
         <NavList label="Orders">
           {items.map((o) => {

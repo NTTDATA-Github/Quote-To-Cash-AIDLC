@@ -2,31 +2,40 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { ErrorState } from "../ErrorState/ErrorState";
 import { Page } from "../Layout/Layout";
 import { PageHeader } from "../PageHeader/PageHeader";
 import { Panel } from "../Panel/Panel";
-import { Caption, Code, ErrorText } from "../Text/Text";
+import { Caption, Code } from "../Text/Text";
 
 /** Loading and error states for a query; renders children once data is there. */
 export function QueryState<T>({
   query,
+  skeleton,
   children,
 }: {
   query: UseQueryResult<T>;
+  /** Shown in place of the default "Loading…" caption while the query is pending, e.g. a `TableSkeleton` or `CardSkeleton`. */
+  skeleton?: ReactNode;
   children: (data: T) => ReactNode;
 }) {
   if (query.isPending) {
     return (
-      <Caption as="p">
-        <span role="status">Loading…</span>
-      </Caption>
+      skeleton ?? (
+        <Caption as="p">
+          <span role="status">Loading…</span>
+        </Caption>
+      )
     );
   }
   if (query.isError) {
     return (
-      <p role="alert">
-        <ErrorText>Couldn't load this. {query.error.message}</ErrorText>
-      </p>
+      <ErrorState
+        detail={query.error.message}
+        onRetry={() => {
+          void query.refetch();
+        }}
+      />
     );
   }
   return <>{children(query.data)}</>;

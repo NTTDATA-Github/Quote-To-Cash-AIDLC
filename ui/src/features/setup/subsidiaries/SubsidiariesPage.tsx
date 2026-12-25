@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { ButtonLink, Caption, Dialog, Page, PageHeader, Panel, QueryState } from "@/components";
+import { ButtonLink, Dialog, EmptyState, Page, PageHeader, Panel, QueryState } from "@/components";
 import { queries } from "@/data/subsidiaries/queries";
 import type { SubsidiarySummary } from "@/data/subsidiaries/types";
 import { AddSubsidiaryForm } from "./AddSubsidiaryForm";
@@ -46,8 +46,17 @@ function ListAndDetail({ list, selectedId }: { list: SubsidiarySummary[]; select
         shownId ? (
           <DetailPane id={shownId} />
         ) : (
-          <Panel title="No subsidiaries yet">
-            <Caption as="p">Add the first company in your group to start receiving orders.</Caption>
+          <Panel>
+            <EmptyState
+              heading="No subsidiaries yet"
+              action={
+                <ButtonLink to="/setup/subsidiaries/new" variant="primary">
+                  Add subsidiary
+                </ButtonLink>
+              }
+            >
+              Add the first company in your group to start receiving orders.
+            </EmptyState>
           </Panel>
         )
       }
