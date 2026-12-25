@@ -4,6 +4,7 @@ title: "approveConnectionOverride has the same self-approval/no-reject hole BE-0
 category: backend
 severity: Low
 source: flagged by the BE-01 session (2026-12-24) — not one of BE-01's two named kinds, so left out of that ticket's scope
+status: Closed (commit 9a7fb4a)
 ---
 
 ## Problem

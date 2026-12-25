@@ -4,6 +4,7 @@ title: A connection's field-mapping override draft clobbers its live override on
 category: backend
 severity: High
 source: BE-17's own "Known gaps left for later" section, flagged there but never given its own ticket — surfaced again during the production-readiness pass (2026-12-25)
+status: Closed (commit 9a7fb4a)
 ---
 
 # Saving an override draft overwrites the live override outright
