@@ -4,6 +4,7 @@ title: "DECIDED: no product catalog — redesign the wizard/subsidiary UI instea
 category: backend
 severity: Medium
 source: schema-gap-analysis (ui/src/data/connections/types.ts, subsidiaries/types.ts vs backend); decided 2026-12-24
+status: Closed — no backend work needed; the actual work (FE-20) is closed
 ---
 
 ## Decision (2026-12-24)

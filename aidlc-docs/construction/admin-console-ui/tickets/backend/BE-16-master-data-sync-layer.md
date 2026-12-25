@@ -4,6 +4,9 @@ title: "DECIDED (products): no general sync layer being built — customer/price
 category: backend
 severity: Medium
 source: conversation follow-up (master data vs. O2C flow terms); decided (products only) 2026-12-24
+status: Open — products resolved (no catalog, see BE-11/FE-20); customer/price-list/UOM-tax
+  sub-questions remain genuinely unresolved, need a product/architecture decision before
+  any code gets written for them. Not part of the admin-console UI ticket backlog's scope.
 ---
 
 # No master-data-sync layer

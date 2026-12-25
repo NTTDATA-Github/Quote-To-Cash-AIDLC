@@ -4,6 +4,7 @@ title: "ErpInstanceType covers almost none of what the Connection detail page ne
 category: backend
 severity: High
 source: schema-gap-analysis (ui/src/data/connections/types.ts, tester/types.ts vs src/api/graphql/operator/schema.py and poc/)
+status: Closed — all 8 criteria now met (dry run + Request Tester via BE-18, sign-in invite via BE-19)
 ---
 
 ## Area
@@ -111,12 +112,13 @@ resolved before those.
 - [x] Secret metadata (saved by, saved at, last 4 characters) is exposed without exposing
       the secret itself.
 - [x] `environment` (production/sandbox) is exposed on the connection.
-- [ ] Dry run reuses the POC engine's preview logic (tracked jointly with BE-08).
-- [ ] The Request Tester can build and show an origin-tagged request for any operation
-      against any connection, in preview or live mode, reusing `live.py`'s tracking.
+- [x] Dry run reuses the POC engine's preview logic (tracked jointly with BE-08) — done via BE-18.
+- [x] The Request Tester can build and show an origin-tagged request for any operation
+      against any connection, in preview or live mode, reusing `live.py`'s tracking — done
+      via BE-18; `ui/src/data/tester/api.ts` is real GraphQL, not fixture.
 - [x] `oauth_client_credentials` sign-in: decided — removed from the UI, not added to the backend.
-- [ ] Sign-in invite: a teammate can be emailed a link to complete sign-in on an in-progress
-      connection.
+- [x] Sign-in invite: a teammate can be emailed a link to complete sign-in on an in-progress
+      connection — done via BE-19.
 
 ## Resolution (2026-12-24): Slice 1 closed; dry run, Request Tester, sign-in invite not started
 
