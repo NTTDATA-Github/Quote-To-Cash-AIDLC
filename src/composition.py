@@ -993,7 +993,7 @@ def _build_memory_container(settings: Settings) -> Container:
     quotes = InMemoryQuoteRepository()
     subsidiaries = InMemorySubsidiaryRepository()
     subsidiary_routes = InMemorySubsidiaryRouteRepository()
-    quote_service = QuoteService(quotes, subsidiaries, subsidiary_routes)
+    quote_service = QuoteService(quotes, subsidiaries, subsidiary_routes, resellers)
     secrets: SecretStore = EnvSecretStore()
     email_sender = _email_sender(settings)
     po_extraction = POExtractionService(
@@ -1484,7 +1484,7 @@ def _build_postgres_container(settings: Settings) -> Container:
     quotes = PostgresQuoteRepository(session_factory)
     subsidiaries = PostgresSubsidiaryRepository(session_factory)
     subsidiary_routes = PostgresSubsidiaryRouteRepository(session_factory)
-    quote_service = QuoteService(quotes, subsidiaries, subsidiary_routes)
+    quote_service = QuoteService(quotes, subsidiaries, subsidiary_routes, resellers)
     secrets: SecretStore = _resolve_secret_store(settings)
     email_sender = _email_sender(settings)
     po_extraction = POExtractionService(

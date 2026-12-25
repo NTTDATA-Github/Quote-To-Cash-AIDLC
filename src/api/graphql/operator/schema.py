@@ -114,6 +114,7 @@ from src.modules.sales.quoting.domain.errors import (
     PriceNotQuoted,
     QuoteNotFound,
     QuoteNotValid,
+    ResellerPaused,
 )
 from src.modules.sales.quoting.domain.models import EndCustomer, QuoteLine
 from src.shared.erp_auth import AuthType
@@ -2851,7 +2852,7 @@ class Mutation:
                 valid_until=date.fromisoformat(valid_until),
                 lines=quote_lines,
             )
-        except (ValueError, NoErpRouteConfigured) as e:
+        except (ValueError, NoErpRouteConfigured, ResellerPaused) as e:
             raise Exception(str(e)) from e
         return _quote_to_gql(quote)
 
@@ -2875,7 +2876,7 @@ class Mutation:
                 client_reference=client_reference,
                 lines=[(line.product_key, Decimal(str(line.quantity))) for line in lines],
             )
-        except (QuoteNotFound, QuoteNotValid, PriceNotQuoted) as e:
+        except (QuoteNotFound, QuoteNotValid, PriceNotQuoted, ResellerPaused) as e:
             raise Exception(str(e)) from e
         ctx.container.drain()
         # memory profile: drain() ran the projector inline, so the view is there already.

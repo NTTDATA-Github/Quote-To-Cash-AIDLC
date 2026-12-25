@@ -29,6 +29,13 @@ class SubsidiaryRepository(Protocol):
     def list_all(self) -> list[Subsidiary]: ...
 
 
+class ResellerStatusReader(Protocol):
+    """Only `.get(tenant_id).status` is used (BE-23) — kept this narrow so quoting
+    doesn't need to import tenancy's `ResellerRepository` directly."""
+
+    def get(self, tenant_id: TenantId) -> object | None: ...  # duck-typed: .status
+
+
 class SubsidiaryRouteRepository(Protocol):
     """One subsidiary uses one erp_instance, and one erp_instance belongs to one subsidiary."""
 

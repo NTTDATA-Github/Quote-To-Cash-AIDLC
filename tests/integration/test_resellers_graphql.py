@@ -112,6 +112,88 @@ def test_renaming_a_reseller_does_not_reset_its_status_or_contact_email() -> Non
     }
 
 
+def test_issue_quote_and_submit_order_refuse_a_paused_reseller() -> None:
+    """BE-23: `Reseller.status` must measurably stop new business, not just flip a label
+    — through the real GraphQL mutations an operator actually uses, full composition
+    wiring included (not just the service-level unit test)."""
+    container = build_container(_settings())
+    ctx = _context(container)
+    container.resellers.upsert(TenantId("tnt_demo"), "Acme Resellers")
+    company = container.quote_service.create_subsidiary(name="Dist", country="US", language="en")
+    container.quote_service.set_erp_route(company.subsidiary_id, "conn_odoo_us")
+
+    # Issue one quote while still active, so submitOrder's own refusal (against an
+    # already-issued quote) is tested independently of issueQuote's.
+    issued = _SCHEMA.execute_sync(
+        f"""
+        mutation {{
+            issueQuote(
+                tenantId: "tnt_demo", subsidiaryId: "{company.subsidiary_id}",
+                endCustomerName: "Downstream", shipTo: "1 Main St", currency: "USD",
+                validFrom: "2026-01-01", validUntil: "2026-12-31",
+                lines: [{{productKey: "ANVIL", name: "Anvil", unitPrice: 10.0}}]
+            ) {{ quoteId }}
+        }}
+        """,
+        context_value=ctx,
+    )
+    assert not issued.errors, issued.errors
+    quote_id = issued.data["issueQuote"]["quoteId"]
+
+    paused = _SCHEMA.execute_sync(
+        'mutation { pauseReseller(tenantId: "tnt_demo") { status } }', context_value=ctx
+    )
+    assert paused.data["pauseReseller"]["status"] == "paused"
+
+    refused_quote = _SCHEMA.execute_sync(
+        f"""
+        mutation {{
+            issueQuote(
+                tenantId: "tnt_demo", subsidiaryId: "{company.subsidiary_id}",
+                endCustomerName: "Downstream", shipTo: "1 Main St", currency: "USD",
+                validFrom: "2026-01-01", validUntil: "2026-12-31",
+                lines: [{{productKey: "ANVIL", name: "Anvil", unitPrice: 10.0}}]
+            ) {{ quoteId }}
+        }}
+        """,
+        context_value=ctx,
+    )
+    assert refused_quote.errors, "issueQuote must refuse a paused reseller"
+    assert "paused" in str(refused_quote.errors[0])
+
+    refused_order = _SCHEMA.execute_sync(
+        f"""
+        mutation {{
+            submitOrder(
+                quoteId: "{quote_id}", clientReference: "PO-1",
+                lines: [{{productKey: "ANVIL", quantity: 1}}]
+            ) {{ orderId }}
+        }}
+        """,
+        context_value=ctx,
+    )
+    assert refused_order.errors, "submitOrder must refuse against a paused reseller's quote"
+    assert "paused" in str(refused_order.errors[0])
+
+    # Resuming lifts both refusals straight away — no residual state leaks through.
+    resumed = _SCHEMA.execute_sync(
+        'mutation { resumeReseller(tenantId: "tnt_demo") { status } }', context_value=ctx
+    )
+    assert resumed.data["resumeReseller"]["status"] == "active"
+    allowed_order = _SCHEMA.execute_sync(
+        f"""
+        mutation {{
+            submitOrder(
+                quoteId: "{quote_id}", clientReference: "PO-1",
+                lines: [{{productKey: "ANVIL", quantity: 1}}]
+            ) {{ orderId }}
+        }}
+        """,
+        context_value=ctx,
+    )
+    assert not allowed_order.errors, allowed_order.errors
+
+
 def test_webhook_endpoint_exposes_health_beyond_is_active() -> None:
     container = build_container(_settings())
     ctx = _context(container)

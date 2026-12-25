@@ -5,11 +5,13 @@ from decimal import Decimal
 
 import pytest
 
+from src.modules.reference.tenancy.infrastructure.memory import InMemoryResellerRepository
 from src.modules.sales.quoting.application.service import QuoteService
 from src.modules.sales.quoting.domain.errors import (
     NoErpRouteConfigured,
     QuoteNotFound,
     QuoteNotValid,
+    ResellerPaused,
 )
 from src.modules.sales.quoting.domain.models import EndCustomer, QuoteLine, QuoteStatus
 from src.modules.sales.quoting.infrastructure.memory import (
@@ -21,11 +23,12 @@ from src.shared.money import Money
 from src.shared.types import TenantId
 
 
-def _service() -> QuoteService:
+def _service(*, resellers: InMemoryResellerRepository | None = None) -> QuoteService:
     return QuoteService(
         InMemoryQuoteRepository(),
         InMemorySubsidiaryRepository(),
         InMemorySubsidiaryRouteRepository(),
+        resellers,
     )
 
 
@@ -179,6 +182,57 @@ def test_require_valid_quote_rejects_missing_or_unusable_quotes() -> None:
     svc.mark_accepted(quote.quote_id)
     with pytest.raises(QuoteNotValid):
         svc.require_valid_quote(quote.quote_id, on=date(2026, 6, 1))  # already used
+
+
+def test_issue_quote_refuses_a_paused_reseller() -> None:
+    """BE-23: pausing a reseller blocks new business, not just a cosmetic label."""
+    resellers = InMemoryResellerRepository()
+    resellers.upsert(TenantId("tnt_a"), "Acme Reseller")
+    reseller = resellers.get(TenantId("tnt_a"))
+    assert reseller is not None
+    reseller.status = "paused"
+    resellers.update(reseller)
+    svc = _service(resellers=resellers)
+    company = svc.create_subsidiary(name="Dist", country="US", language="en")
+    svc.set_erp_route(company.subsidiary_id, "conn_odoo_us")
+
+    with pytest.raises(ResellerPaused):
+        svc.issue_quote(
+            tenant_id=TenantId("tnt_a"),
+            subsidiary_id=company.subsidiary_id,
+            end_customer=EndCustomer(name="x", ship_to="y"),
+            currency="USD",
+            valid_from=date(2026, 1, 1),
+            valid_until=date(2026, 12, 31),
+            lines=[QuoteLine(product_key="ANVIL", unit_price=Money(Decimal("10"), "USD"))],
+        )
+
+
+def test_issue_quote_allows_an_active_or_unregistered_reseller() -> None:
+    """No reseller row at all (never registered through a binding/rename) is treated the
+    same as "active" — this check must not become a second way to be refused that an
+    unrelated reseller record doesn't even exist for."""
+    resellers = InMemoryResellerRepository()
+    svc = _service(resellers=resellers)
+    quote = _issue(svc, valid_from=date(2026, 1, 1), valid_until=date(2026, 12, 31))
+    assert quote.status is QuoteStatus.ISSUED
+
+
+def test_require_valid_quote_refuses_once_the_reseller_is_paused() -> None:
+    """BE-23: `submitOrder` goes through `require_valid_quote` — a quote issued while the
+    reseller was active still can't be ordered against once they're paused."""
+    resellers = InMemoryResellerRepository()
+    resellers.upsert(TenantId("tnt_a"), "Acme Reseller")
+    svc = _service(resellers=resellers)
+    quote = _issue(svc, valid_from=date(2026, 1, 1), valid_until=date(2026, 12, 31))
+
+    reseller = resellers.get(TenantId("tnt_a"))
+    assert reseller is not None
+    reseller.status = "paused"
+    resellers.update(reseller)
+
+    with pytest.raises(ResellerPaused):
+        svc.require_valid_quote(quote.quote_id, on=date(2026, 6, 1))
 
 
 def test_render_quote_email_includes_quote_id_lines_and_window() -> None:

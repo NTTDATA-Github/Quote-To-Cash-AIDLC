@@ -40,3 +40,14 @@ class NoErpRouteConfigured(Exception):
     def __init__(self, subsidiary_id: str) -> None:
         super().__init__(f"subsidiary '{subsidiary_id}' has no active ERP route")
         self.subsidiary_id = subsidiary_id
+
+
+class ResellerPaused(Exception):
+    """A paused reseller (`pauseReseller`) is refused new business (BE-23): no new quote
+    can be issued to them, and no order can be placed against any of their quotes, until
+    an operator resumes them. Orders already placed before the pause are unaffected —
+    this blocks new work, not delivery of what's already in flight."""
+
+    def __init__(self, tenant_id: str) -> None:
+        super().__init__(f"reseller '{tenant_id}' is paused — resume it first")
+        self.tenant_id = tenant_id
