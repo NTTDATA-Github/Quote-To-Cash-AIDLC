@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { clsx } from "clsx";
+import { Check } from "lucide-react";
 import { WIZARD_STEPS, type WizardStep } from "./search";
 import { STEP_INFO, stepMark } from "./steps";
 import styles from "./Wizard.module.css";
@@ -25,7 +26,7 @@ export function StepList({ current, reached, draftId, typeName }: StepListProps)
           const content = (
             <>
               <span className={clsx(styles.dot, styles[mark])} aria-hidden="true">
-                {mark === "done" ? "✓" : n}
+                {mark === "done" ? <Check size={14} /> : n}
               </span>
               <span className={styles.stepText}>
                 <span className={styles.stepLabel}>{info.label}</span>

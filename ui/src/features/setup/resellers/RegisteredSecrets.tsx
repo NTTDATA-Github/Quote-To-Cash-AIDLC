@@ -1,3 +1,4 @@
+import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Button, Code, Label } from "@/components";
 import type { RegisteredReseller } from "@/data/resellers/types";
@@ -45,7 +46,8 @@ export function RegisteredSecrets({ result, onDone }: { result: RegisteredResell
   return (
     <div className={styles.done}>
       <p className={styles.warning} role="note">
-        ▲ This is the only time you can see them. We keep only a fingerprint, so if they are lost you have to
+        <TriangleAlert aria-hidden="true" size={14} className={styles.warningIcon} />
+        This is the only time you can see them. We keep only a fingerprint, so if they are lost you have to
         create new ones.
       </p>
       {result.apiKey && <SecretRow label="API key" value={result.apiKey} />}

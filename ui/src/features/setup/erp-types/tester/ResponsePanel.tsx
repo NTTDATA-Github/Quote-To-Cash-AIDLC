@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { clsx } from "clsx";
+import { Check } from "lucide-react";
 import { useId, useState } from "react";
 import { Badge, Button, ButtonLink, CodeBlock, ErrorText } from "@/components";
 import { testerApi } from "@/data/tester/api";
@@ -131,7 +132,8 @@ export function ResponsePanel({ refWithMode, result, blocked, runError, emptyTex
           </div>
           {save.data && (
             <p role="status" className={styles.savedNote}>
-              ✓ Saved as a test example: {save.data.name}. It runs again on every change.
+              <Check aria-hidden="true" size={14} className={styles.savedIcon} />
+              Saved as a test example: {save.data.name}. It runs again on every change.
             </p>
           )}
           {save.isError && (

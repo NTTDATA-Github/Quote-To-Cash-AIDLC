@@ -410,3 +410,9 @@
 .savedNote {
   font-weight: 600;
 }
+
+.savedIcon {
+  margin-right: 4px;
+  vertical-align: text-top;
+  color: var(--sf);
+}

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { clsx } from "clsx";
+import { CircleX } from "lucide-react";
 import { useId, useState } from "react";
 import {
   Badge,
@@ -44,7 +45,10 @@ const ALL = "";
 function IncidentBanner({ incident }: { incident: ConnectionIncident }) {
   return (
     <div role="alert" className={styles.incident}>
-      <span className={styles.incidentTitle}>✕ {incident.connection.name} can't sign in.</span>
+      <span className={styles.incidentTitle}>
+        <CircleX aria-hidden="true" size={16} className={styles.incidentIcon} />
+        {incident.connection.name} can't sign in.
+      </span>
       <span className={styles.incidentText}>
         {incident.waitingOrders} orders are waiting, none lost. They aren't listed here because they need one
         fix, not {incident.waitingOrders} decisions.

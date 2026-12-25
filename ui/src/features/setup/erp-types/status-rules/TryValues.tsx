@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Check, X } from "lucide-react";
 import { useState } from "react";
 import { Badge, Caption, Code, Panel, TextInput } from "@/components";
 import { queries } from "@/data/queries";
@@ -6,10 +7,10 @@ import type { RuleTraceOutcome, StatusField, StatusRule } from "@/data/types";
 import { OUTCOME } from "../wording";
 import styles from "./StatusRules.module.css";
 
-const TRACE_TEXT: Record<RuleTraceOutcome, string> = {
-  matched: "✓ matches, wins",
-  no_match: "✕ no match",
-  not_checked: "not checked",
+const TRACE: Record<RuleTraceOutcome, { icon: typeof Check | null; text: string }> = {
+  matched: { icon: Check, text: "matches, wins" },
+  no_match: { icon: X, text: "no match" },
+  not_checked: { icon: null, text: "not checked" },
 };
 
 /** Type the values an ERP could send and see which rule wins, before saving anything. */
@@ -32,7 +33,7 @@ export function TryValues({
       <div className={styles.inputs}>
         {fields.map((f) => (
           <label key={f.key} className={styles.input}>
-            <Code>{f.erpField}</Code>
+            <Code tone="field">{f.erpField}</Code>
             <TextInput
               mono
               maxLength={40}
@@ -60,11 +61,15 @@ export function TryValues({
           <ol className={styles.trace} aria-label="How the rules were checked">
             {result.trace.map((t) => {
               const rule = rules.find((r) => r.id === t.ruleId);
+              const { icon: Icon, text } = TRACE[t.outcome];
               return (
                 <li key={t.ruleId} className={t.outcome === "matched" ? styles.traceWin : styles.traceRow}>
                   <code>{rule ? rules.indexOf(rule) + 1 : "?"}</code>
                   <span>{rule?.name}</span>
-                  <span>{TRACE_TEXT[t.outcome]}</span>
+                  <span className={styles.traceOutcome}>
+                    {Icon && <Icon aria-hidden="true" size={12} />}
+                    {text}
+                  </span>
                 </li>
               );
             })}

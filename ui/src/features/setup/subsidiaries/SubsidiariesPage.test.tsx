@@ -23,7 +23,7 @@ describe("Subsidiaries list", () => {
     expect(items.map((i) => i.textContent?.split("ERP company")[0])).toEqual([
       "NetSuite 1234567",
       "NetSuite Distribution",
-      "Meridian Wholesale Group▲2 held",
+      "Meridian Wholesale Group2 held",
       "Cascade Trading Partners",
       "NetSuite 7654321",
       "Brightline Wholesale Co.",
@@ -31,7 +31,7 @@ describe("Subsidiaries list", () => {
       "Northwind EU",
       "Northwind Nordics",
       "Northwind SAP, US",
-      "Northwind US✕Waiting",
+      "Northwind USWaiting",
       "Northstar Odoo",
       "Northstar Distribution",
     ]);
@@ -88,7 +88,7 @@ describe("Subsidiaries list", () => {
       "Also used by NetSuite Distribution and Cascade Trading Partners, each under its own ERP company",
     );
     expect(where).toHaveTextContent(
-      'ERP company (NetSuite subsidiary ID)4 ✓ "Meridian Wholesale Group" in NetSuite',
+      'ERP company (NetSuite subsidiary ID)4"Meridian Wholesale Group" in NetSuite',
     );
     expect(where).toHaveTextContent("Location12 Dallas DC");
     expect(where).toHaveTextContent("CurrencyUSD");
@@ -147,7 +147,7 @@ describe("Subsidiaries list", () => {
     expect(rows.map((r) => r.textContent)).toEqual([
       "Summit Retail Partners10511214",
       "CDW1058796",
-      "Contoso Retail▲ Not set, orders held0",
+      "Contoso RetailNot set, orders held0",
     ]);
     expect(panel).toHaveTextContent("Top 3 of 46 by orders in the last 30 days.");
     expect(within(panel).getByRole("link", { name: "Add reseller" })).toHaveAttribute(
@@ -194,7 +194,7 @@ describe("Add subsidiary", () => {
     expect(router.state.location.pathname).toMatch(/^\/setup\/subsidiaries\/sub-/);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Where its orders go" })).toHaveTextContent(
-      '✓ "Harbor Supply Co." in NetSuite',
+      '"Harbor Supply Co." in NetSuite',
     );
   });
 

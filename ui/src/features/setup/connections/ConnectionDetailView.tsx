@@ -130,20 +130,20 @@ function ErpCompanyText({ company }: { company: ErpCompany }) {
     case "sap_sales_area":
       return (
         <>
-          Sales org <Code>{company.salesOrg}</Code> · channel <Code>{company.channel}</Code> · division{" "}
-          <Code>{company.division}</Code>
+          Sales org <Code tone="value">{company.salesOrg}</Code> · channel{" "}
+          <Code tone="value">{company.channel}</Code> · division <Code tone="value">{company.division}</Code>
         </>
       );
     case "netsuite_subsidiary":
       return (
         <>
-          Subsidiary ID <Code>{company.subsidiaryId}</Code>
+          Subsidiary ID <Code tone="value">{company.subsidiaryId}</Code>
         </>
       );
     case "odoo_company":
       return (
         <>
-          Company ID <Code>{company.companyId}</Code>
+          Company ID <Code tone="value">{company.companyId}</Code>
         </>
       );
   }

@@ -54,3 +54,59 @@ functional one, especially for a data-dense, table-heavy admin console like this
       comes from one consistent icon set at consistent sizing.
 - [ ] Every data table has a visible row-hover state.
 - [ ] Tables whose content can exceed the viewport height have a sticky header.
+
+## Resolution (2026-12-25)
+
+**Icon library:** added `lucide-react` as a real dependency. It was the only candidate
+considered seriously — consistent 24x24 stroke-based grid, tree-shakeable (each icon is
+its own import, no runtime CSS or icon font), and already a near-default choice for apps
+built with this stack. All icons render at the library's default `strokeWidth` (2) so the
+whole app shares one stroke weight; only `size` varies with context (12px inside an
+already-colored pill/badge, 14px inside a 24–28px circular dot, 16px standalone before
+text, 24px for the full-panel `ErrorState` icon).
+
+**Glyphs replaced** (ad hoc Unicode → lucide icon, by tone/meaning): success/checkmark →
+`Check`, danger/X → `X` (plain) or `CircleX` (standalone, no circle already drawn around
+it), warning/triangle → `TriangleAlert`, neutral → `Circle`, progress → `CircleDot`.
+Replaced in: `Badge`'s `GLYPH` map and the order `Timeline`'s own copy of it (now a single
+shared `TONE_ICON` map exported from `Badge.tsx`, so every tone renders the same icon
+everywhere); `ErrorState`'s panel icon; the Conflicts "can't sign in" incident banner; the
+connection wizard's step-list "done" mark, sign-in success mark, and dry-run
+passed/warning/failed checklist; a connection's own-change proposal checks; Status Rules'
+"Try values" rule trace ("matches, wins" / "no match"); and the plain-prose status lines
+in Subsidiaries/Resellers ("Not set, orders held", the registered-secrets warning, the
+"✓ company name in ERP" confirmation, and the tester's "saved as a test example" note).
+
+**Sparkle icon:** replaced `SparkleIcon`'s bespoke SVG path with lucide's `Sparkles`,
+keeping the component's name, API, and the assistant-accent colour (PL-04) unchanged, so
+the three AI-assistant boxes now draw from the same icon set as everything else instead of
+being a deliberate one-off. (There is no separate "Assistant" nav item in the current
+build — the ticket's nav-sparkle example refers to these three boxes.)
+
+**Row hover:** `Table`'s shared `tbody tr:hover` rule (PL-02) already covered every
+`<table>` in the app — there is only one literal `<table>` element, inside the shared
+`Table` component itself, so no other screen needed that fix. The one ad hoc "table" built
+without it — Field Mapping's field list (a header row + clickable rows laid out with CSS
+grid, not a real `<table>`) — now has the same hover background and transition.
+
+**Sticky headers:** added an optional `stickyHeader` prop to `Table` (scrollable body,
+`max-height: 60vh`, header `position: sticky`), turned on for Orders' "Lines" table and
+the subsidiary detail "Resellers" table. Field Mapping's field list got the equivalent
+treatment by hand, since it isn't built on `Table`.
+
+**Pill pattern extension:** the app already had a shared `Code` component with
+pill-styled tones (`field`, `value`) that mirror Field Mapping's own pattern — these were
+introduced for Status Rules' condition editor, not invented here. Extended that existing
+vocabulary to two more spots showing the same kind of data as plain monospace text: Status
+Rules' "Try values" ERP field labels now use the `field` pill (matching the condition
+list in the same feature), and a connection's ERP company identifiers (sales
+org/channel/division, subsidiary ID, company ID) now use the `value` pill instead of bare
+`<code>`. Deliberately left everything else (aggregated strings like Subsidiaries'
+`companyValue`, and the many other bare `<Code>` ids throughout the app) as plain
+monospace text — turning every technical identifier in the app into a pill would be the
+"going overboard" the ticket explicitly warns against; these two were picked because they
+sit beside, or directly parallel, an existing pill in a sibling screen of the same feature.
+
+**Deliberately out of scope:** the `▸`/`▾` disclosure-triangle markers on `<details>`
+summaries (`ErrorState`, `CopyId`) are an expand/collapse affordance, not a status icon,
+and weren't touched.

@@ -26,10 +26,10 @@ describe("ERP types list", () => {
     );
   });
 
-  it("badges carry a glyph as well as a word", async () => {
+  it("badges carry an icon as well as a word", async () => {
     renderApp("/setup/erp-types");
     const badge = await screen.findByText("Draft v2 for approval");
-    expect(badge).toHaveTextContent("◐");
+    expect(badge.querySelector("svg")).toBeInTheDocument();
   });
 
   it("marks Setup and the ERP types tab as current", async () => {

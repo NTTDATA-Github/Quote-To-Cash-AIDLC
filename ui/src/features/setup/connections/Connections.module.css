@@ -273,10 +273,14 @@
 }
 
 .ok {
+  display: inline-flex;
+  vertical-align: middle;
   color: var(--sf);
 }
 
 .bad {
+  display: inline-flex;
+  vertical-align: middle;
   color: var(--df);
 }
 

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { useId, useState, type ReactNode } from "react";
-import { Badge, Button, Code, CodeBlock, ErrorText, type Tone } from "@/components";
+import { Badge, Button, Code, CodeBlock, ErrorText, TONE_ICON, type Tone } from "@/components";
 import { ordersApi } from "@/data/orders/api";
 import { orderKeys } from "@/data/orders/queries";
 import type { Delivery, OrderDetail, OrderEvent } from "@/data/orders/types";
@@ -15,14 +15,6 @@ const TONE_CLASS: Record<Tone, string | undefined> = {
   warning: styles.toneWarning,
   neutral: styles.toneNeutral,
   progress: styles.toneProgress,
-};
-
-const GLYPH: Record<Tone, string> = {
-  success: "✓",
-  danger: "✕",
-  warning: "▲",
-  neutral: "·",
-  progress: "◐",
 };
 
 function eventTone(e: OrderEvent): Tone {
@@ -255,10 +247,11 @@ export function Timeline({ order }: { order: OrderDetail }) {
       {order.events.map((event) => {
         const tone = eventTone(event);
         const { title, when, body } = eventContent({ event, order });
+        const Icon = TONE_ICON[tone];
         return (
           <li key={event.id} className={styles.event}>
             <span className={clsx(styles.dot, TONE_CLASS[tone])} aria-hidden="true">
-              {GLYPH[tone]}
+              <Icon size={14} />
             </span>
             <div className={styles.eventBody}>
               <div className={styles.eventHead}>

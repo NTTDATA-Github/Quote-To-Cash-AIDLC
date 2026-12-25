@@ -34,11 +34,18 @@
 }
 
 .checked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
   color: var(--sf);
   font-size: 12px;
 }
 
 .warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--wf);
 }
 

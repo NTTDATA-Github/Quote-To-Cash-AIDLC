@@ -18,7 +18,15 @@
 }
 
 .incidentTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-weight: 600;
+}
+
+.incidentIcon {
+  flex: none;
+  color: var(--df);
 }
 
 .incidentText {

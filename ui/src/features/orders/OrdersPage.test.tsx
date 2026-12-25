@@ -38,7 +38,7 @@ describe("Orders", () => {
     const { list } = await openOrders();
     const first = rows(list)[0]!;
     expect(first).toHaveTextContent("CDW-PO-10422");
-    expect(first).toHaveTextContent("✓Confirmed");
+    expect(first).toHaveTextContent("Confirmed");
     expect(first).toHaveTextContent("Summit Retail · NetSuite Distribution");
     expect(first).toHaveAttribute("aria-current", "page");
 

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { Check, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import {
   Badge,
@@ -121,8 +122,10 @@ function WhereOrdersGo({ s }: { s: SubsidiaryDetail }) {
                     <Code>{companyValue(s.company)}</Code>
                     {s.companyNameInErp && (
                       <span className={styles.checked}>
-                        {" "}
-                        ✓ "{s.companyNameInErp}" in {c.erpShortName}
+                        <Check aria-hidden="true" size={12} />
+                        <span>
+                          "{s.companyNameInErp}" in {c.erpShortName}
+                        </span>
                       </span>
                     )}
                   </>
@@ -191,7 +194,7 @@ function WhereOrdersGo({ s }: { s: SubsidiaryDetail }) {
 
 function ResellerRows({ rows }: { rows: ResellerUse[] }) {
   return (
-    <Table label="Resellers" headers={["Reseller", "ERP customer ID", "Orders, 30 days"]}>
+    <Table label="Resellers" headers={["Reseller", "ERP customer ID", "Orders, 30 days"]} stickyHeader>
       {rows.map((r) => (
         <tr key={r.resellerName}>
           <td>{r.resellerName}</td>
@@ -199,7 +202,10 @@ function ResellerRows({ rows }: { rows: ResellerUse[] }) {
             {r.erpCustomerId ? (
               <Code>{r.erpCustomerId}</Code>
             ) : (
-              <span className={styles.warn}>▲ Not set, orders held</span>
+              <span className={styles.warn}>
+                <TriangleAlert aria-hidden="true" size={12} />
+                Not set, orders held
+              </span>
             )}
           </td>
           <td>{r.orders30Days}</td>
