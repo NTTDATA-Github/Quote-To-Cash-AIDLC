@@ -4,6 +4,7 @@ title: Standardize the three "assistant" boxes and remove orphaned copy
 category: Frontend
 severity: Medium
 source: UX Audit §16
+status: Closed (commit b51beff)
 ---
 
 # Standardize the three "assistant" boxes and remove orphaned copy

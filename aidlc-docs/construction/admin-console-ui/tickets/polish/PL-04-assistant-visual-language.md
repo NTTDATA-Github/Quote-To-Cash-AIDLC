@@ -4,6 +4,7 @@ title: Give the AI-assisted parts of the app a consistent, distinct visual langu
 category: Polish
 severity: Medium
 source: UI/UX polish-pass audit (2026-12-24), observed directly on /setup/erp-types/sap-s4 Overview and Field Mapping
+status: Closed (commit b51beff)
 ---
 
 # Give the AI-assisted parts of the app a consistent, distinct visual language
