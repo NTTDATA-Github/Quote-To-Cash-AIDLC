@@ -23,3 +23,46 @@ As a first pass, wire up basic functional search over data the frontend already 
 - [ ] Typing a known order/connection/subsidiary/reseller name or ID and pressing Enter navigates to it
 - [ ] Ctrl+K focuses the search box
 - [ ] If search isn't shipped in the same pass, the box and its "Ctrl K" badge are removed rather than left silently broken
+
+## Resolution (2026-12-24)
+
+Search was shipped in this pass (paired with BE-03), so the box stays. "Ask" was *not*
+built — see BE-03's resolution notes for why (FE-14, which would settle the shared
+assistant-box interaction pattern, hasn't started; building a fourth bespoke pattern for
+"ask" now was judged worse than shipping real search today and deferring "ask"). The box
+still reads "Search or ask" and keeps its "Ctrl K" badge; typing and submitting only ever
+does the literal search half, honestly.
+
+**What changed:**
+
+- `ui/src/app/TopBar.tsx`'s bare, uncontrolled `<input>` is replaced by a new
+  `ui/src/app/SearchBox.tsx` component: a controlled, debounced (150ms) combobox with a
+  ranked dropdown (↑/↓ to move, Enter to go, Escape/outside-click to close), wired to the
+  five entity types BE-03 indexes (order/connection/subsidiary/reseller/conflict). An
+  honest "No matches for…" empty state replaces total silence. Document-level Ctrl+K
+  (and Cmd+K on Mac) focuses and selects the box from anywhere, including off the input.
+- `ui/src/data/search/` (new, dual-mode like every other domain in this app):
+  `api.ts` calls BE-03's real `globalSearch` GraphQL query when `VITE_DATA_SOURCE=graphql`;
+  in fixture mode it composes each domain's own already-public `xApi`
+  (`ordersApi`/`connectionsApi`/`subsidiariesApi`/`resellersApi`/`conflictsApi.board()` —
+  never their raw fixtures directly) and ranks the combined list with `rank.ts`'s
+  `rankMatches`, a TS stand-in that mirrors the backend's `src/shared/search.py` scoring
+  (exact/prefix/substring/fuzzy) so fixture-mode search behaves the same way real search
+  will.
+- Navigation targets: `/orders/$orderId`, `/setup/connections/$connectionId`,
+  `/setup/subsidiaries/$subsidiaryId`, `/setup/resellers/$resellerId`. A "conflict" match
+  lands on `/conflicts` (the queue) rather than a specific conflict/group — no stable
+  per-conflict route exists today (see BE-03's resolution notes); this is an honest
+  simplification, not a silent failure.
+- `ui/src/app/TopBar.module.css`'s now-unused `.search`/`.searchInput`/`.kbd` rules moved
+  into the new `SearchBox.module.css`, scoped to the component that owns them.
+
+**Deliberately left out**: "ask" (see above); a visible entity-type icon/badge per
+dropdown row (the subtitle text, e.g. "Order · Acme Resellers", already conveys it); a
+dedicated route for one conflict.
+
+Tested in `ui/src/data/search/rank.test.ts` (8 cases, mirroring the backend's
+`test_search.py`) and `ui/src/app/SearchBox.test.tsx` (4 cases: finds-and-navigates for
+an order, finds-and-navigates for a connection, honest empty state, Ctrl+K focus).
+Verified clean: `npm run check` (typecheck, eslint, stylelint, prettier, vitest) —
+109/109 tests (97 baseline + 12 new), 0 lint/stylelint/format errors.

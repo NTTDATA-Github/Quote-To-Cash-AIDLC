@@ -91,37 +91,6 @@
   margin-left: auto;
 }
 
-.search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 280px;
-  max-width: 100%;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--lines);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--muted);
-}
-
-.searchInput {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--ink);
-}
-
-.kbd {
-  padding: 0 5px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  font-size: 11px;
-}
-
 .setupNav {
   padding: 0 24px;
   border-top: 1px solid var(--line);
