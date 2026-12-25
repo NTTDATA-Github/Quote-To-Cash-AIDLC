@@ -1,16 +1,33 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
-import { Badge, Button, ButtonLink, Caption, CodeBlock, ErrorText, Label } from "@/components";
+import {
+  Badge,
+  Button,
+  ButtonLink,
+  Caption,
+  Cluster,
+  CodeBlock,
+  Dialog,
+  ErrorText,
+  Label,
+} from "@/components";
 import { conflictsApi } from "@/data/conflicts/api";
 import { conflictKeys } from "@/data/conflicts/queries";
-import type { ConflictBoard, ConflictGroup } from "@/data/conflicts/types";
+import type { ConflictBoard, ConflictChoice, ConflictGroup } from "@/data/conflicts/types";
 import { keys } from "@/data/queries";
 import { plural } from "@/lib/format";
 import styles from "./Conflicts.module.css";
 
 const SHOWN_ORDERS = 5;
 const MAX_NOTE = 500;
+
+/** Above this many orders, a `resolve` choice needs an explicit confirm step first: a
+ * single order already carries its consequence inline ("This can't be undone", in the
+ * choice's own `effect` text), so one click is the whole flow there. Anything wider is
+ * the bulk case the audit flagged (confirmed live with a 128-order cause) — it gets its
+ * own Dialog, scaled by order count, before it commits. */
+const CONFIRM_ABOVE_ORDERS = 1;
 
 function useUpdateGroup() {
   const queryClient = useQueryClient();
@@ -44,9 +61,53 @@ function Outcome({ group }: { group: ConflictGroup }) {
   );
 }
 
+function ConfirmResolveDialog({
+  group,
+  choice,
+  pending,
+  error,
+  onConfirm,
+  onClose,
+}: {
+  group: ConflictGroup;
+  choice: ConflictChoice;
+  pending: boolean;
+  error: string | undefined;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog
+      title={`${choice.action}?`}
+      description={`This changes ${plural(group.orderCount, "order")} and can't be undone.`}
+      onClose={onClose}
+    >
+      <p>{choice.effect}</p>
+      {error && (
+        <p role="alert">
+          <ErrorText>Couldn't do this. {error}</ErrorText>
+        </p>
+      )}
+      <Cluster>
+        <Button variant="primary" disabled={pending} onClick={onConfirm}>
+          {pending ? "Working…" : choice.action}
+        </Button>
+        <Button
+          onClick={() => {
+            onClose();
+          }}
+        >
+          Keep reviewing
+        </Button>
+      </Cluster>
+    </Dialog>
+  );
+}
+
 function ResolveForm({ group, onDecided }: { group: ConflictGroup; onDecided: () => void }) {
   const [choiceId, setChoiceId] = useState(group.choices[0]?.id ?? "");
   const [note, setNote] = useState("");
+  const [confirming, setConfirming] = useState(false);
   const name = useId();
   const updateGroup = useUpdateGroup();
   const queryClient = useQueryClient();
@@ -60,12 +121,17 @@ function ResolveForm({ group, onDecided }: { group: ConflictGroup; onDecided: ()
   });
   const choice = group.choices.find((c) => c.id === choiceId);
   const firstOrder = group.orders[0];
+  const needsConfirm = (c: ConflictChoice) => c.kind === "resolve" && group.orderCount > CONFIRM_ABOVE_ORDERS;
 
   return (
     <form
       className={styles.form}
       onSubmit={(e) => {
         e.preventDefault();
+        if (choice && needsConfirm(choice)) {
+          setConfirming(true);
+          return;
+        }
         resolve.mutate({ group, choiceId, note });
       }}
     >
@@ -105,7 +171,7 @@ function ResolveForm({ group, onDecided }: { group: ConflictGroup; onDecided: ()
           }}
         />
       </label>
-      {resolve.isError && (
+      {!confirming && resolve.isError && (
         <p role="alert">
           <ErrorText>Couldn't do this. {resolve.error.message}</ErrorText>
         </p>
@@ -120,6 +186,20 @@ function ResolveForm({ group, onDecided }: { group: ConflictGroup; onDecided: ()
           </ButtonLink>
         )}
       </div>
+      {confirming && choice && (
+        <ConfirmResolveDialog
+          group={group}
+          choice={choice}
+          pending={resolve.isPending}
+          error={resolve.error?.message}
+          onConfirm={() => {
+            resolve.mutate({ group, choiceId, note });
+          }}
+          onClose={() => {
+            setConfirming(false);
+          }}
+        />
+      )}
     </form>
   );
 }
