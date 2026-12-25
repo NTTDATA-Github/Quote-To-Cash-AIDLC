@@ -265,6 +265,45 @@ class ErpInstanceType:
     owning_subsidiary_id: str | None
 
 
+# ---------- BE-05: Connect wizard draft persistence ----------
+
+
+@strawberry.type
+class ConnectionDraftType:
+    draft_id: str
+    type_id: str
+    reached_step: int
+    name: str
+    address: str
+    environment: str | None
+    # {method, loginUrl, appId, secretExpiresOn} — never the secret itself (SECURITY-12);
+    # kept as JSON rather than a nested type since this module only stores/returns it.
+    sign_in: JSON
+    secret_info: SecretInfoType | None
+    # The wizard's own `ConnectionSubsidiary[]` shape, stored and returned as-is.
+    subsidiaries: JSON
+    mapping: str
+
+
+@strawberry.input
+class ConnectionDraftSignInInput:
+    method: str
+    login_url: str
+    app_id: str
+    secret_expires_on: str | None = None
+
+
+@strawberry.input
+class ConnectionDraftPatchInput:
+    type_id: str | None = None
+    name: str | None = None
+    address: str | None = None
+    environment: str | None = None
+    sign_in: ConnectionDraftSignInInput | None = None
+    subsidiaries: JSON | None = None
+    mapping: str | None = None
+
+
 # ---------- BE-18: Connect wizard dry run ----------
 
 
