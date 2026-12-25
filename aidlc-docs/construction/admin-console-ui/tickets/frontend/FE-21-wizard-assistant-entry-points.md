@@ -6,6 +6,10 @@ severity: Medium
 source: production-readiness pass (2026-12-25) — created per the user's request to reduce
   onboarding mental load; the three existing assistant boxes (standardized by FE-14/PL-04)
   all sit on ERP-type setup pages, none inside the per-connection wizard
+status: Closed (commit 416a7e0) — partially, honestly. Field Mapping step: real, per
+  spec (shared MappingChatPanel/BE-13, no new backend). Sign-in step: AC1 NOT met as
+  written — no proportionate real backend existed for free-text sign-in Q&A (see
+  Resolution), shipped as a plainly-labeled static FAQ instead, not a live assistant.
 ---
 
 # Connect-an-ERP wizard has no assistant entry point
