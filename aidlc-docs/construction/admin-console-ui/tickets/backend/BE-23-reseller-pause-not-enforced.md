@@ -4,6 +4,7 @@ title: "Reseller \"paused\" status is cosmetic — nothing in dispatch or order 
 category: backend
 severity: Medium
 source: flagged by BE-10's session while closing reseller status/contactEmail/event_types
+status: Closed (commit 211e14e)
 ---
 
 ## Area

@@ -4,6 +4,7 @@ title: Error handling / retry policy is stored but never read by real delivery
 category: backend
 severity: Medium
 source: BE-08's and BE-17's own closed sections, both flagging this but neither given its own ticket — surfaced again during the production-readiness pass (2026-12-25)
+status: Closed, partial (commit 211e14e) — error-action rules wired to live delivery; retry/backoff schedule deliberately deferred, see Resolution
 ---
 
 # Error settings and retry policy change nothing yet
