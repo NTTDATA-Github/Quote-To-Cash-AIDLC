@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+from contextlib import AbstractContextManager, nullcontext
 from typing import TYPE_CHECKING, Any
 
 # reuse the inbound status port shape (order_id, CanonicalStatus)
@@ -46,6 +47,7 @@ class ReconcileSweeper:
         value_divergences: ValueDivergenceSink | None = None,
         status_resolver: Callable[[str, str, dict[str, Any]], Any] | None = None,
         check_recorder: Callable[[str, bool, str | None], None] | None = None,
+        request_tracker: Callable[[str], AbstractContextManager[None]] | None = None,
     ) -> None:
         self._erp_instances = erp_instances
         self._adapter_for = adapter_for
@@ -67,6 +69,10 @@ class ReconcileSweeper:
         self._status_resolver = status_resolver or (
             lambda erp_type, _cid, fields: map_native_status(erp_type, fields)
         )
+        # BE-20: held around every real adapter call for one order, so `in_use_requests`
+        # reflects this sweep's actual in-flight request, same reasoning as
+        # `DeliveryHandler`'s own tracker. Optional: without one, nothing is tracked.
+        self._request_tracker = request_tracker
 
     def run(self, erp_instance_id: ErpInstanceId, erp_order_ids: list[str]) -> int:
         """Poll each ERP order; apply any canonical transition. Returns #transitions applied.
@@ -88,38 +94,49 @@ class ReconcileSweeper:
         # outcome untouched rather than silently overwriting a real result.
         read_ok: bool | None = None
         for erp_order_id in erp_order_ids:
-            fetch_detail = getattr(adapter, "fetch_status_detail", None)
-            if fetch_detail is not None:
-                native_fields, ok = fetch_detail(target, erp_order_id)
-                if ok is False:
-                    read_ok = False
-                elif ok is True and read_ok is None:
-                    read_ok = True
-            else:
-                native_fields = adapter.fetch_status(target, erp_order_id)
-            if native_fields is None:
-                continue
-            order_id = self._locator.find_order(erp_instance_id, erp_order_id)
-            if order_id is None:
-                continue
-            status = self._status_resolver(target.erp_type, str(erp_instance_id), native_fields)
-            if status is not None:
-                native_value = json.dumps(native_fields, sort_keys=True)
-                result = self._order_status.apply_status(order_id, status, native_value)
-                if result is StatusApplyResult.REJECTED and self._divergences is not None:
-                    self._divergences.status_rejected(order_id, status.value)
-                applied += 1
-            if self._sync_shipments is not None:
-                self._sync_shipments(str(order_id), adapter.fetch_shipments(target, erp_order_id))
-            if self._sync_invoices is not None:
-                self._sync_invoices(str(order_id), adapter.fetch_invoices(target, erp_order_id))
-            if self._value_divergences is not None:
-                # Capability-gated: only adapters that can read an order's current values
-                # (e.g. NetSuite's fetch_order) take part; others are skipped (ADR-0027).
-                fetch_order = getattr(adapter, "fetch_order", None)
-                erp_order = fetch_order(target, erp_order_id) if fetch_order is not None else None
-                if erp_order is not None:
-                    self._value_divergences.check(str(order_id), erp_order)
+            tracker = (
+                self._request_tracker(str(erp_instance_id))
+                if self._request_tracker
+                else nullcontext()
+            )
+            with tracker:
+                fetch_detail = getattr(adapter, "fetch_status_detail", None)
+                if fetch_detail is not None:
+                    native_fields, ok = fetch_detail(target, erp_order_id)
+                    if ok is False:
+                        read_ok = False
+                    elif ok is True and read_ok is None:
+                        read_ok = True
+                else:
+                    native_fields = adapter.fetch_status(target, erp_order_id)
+                if native_fields is None:
+                    continue
+                order_id = self._locator.find_order(erp_instance_id, erp_order_id)
+                if order_id is None:
+                    continue
+                status = self._status_resolver(target.erp_type, str(erp_instance_id), native_fields)
+                if status is not None:
+                    native_value = json.dumps(native_fields, sort_keys=True)
+                    result = self._order_status.apply_status(order_id, status, native_value)
+                    if result is StatusApplyResult.REJECTED and self._divergences is not None:
+                        self._divergences.status_rejected(order_id, status.value)
+                    applied += 1
+                if self._sync_shipments is not None:
+                    shipments = adapter.fetch_shipments(target, erp_order_id)
+                    self._sync_shipments(str(order_id), shipments)
+                if self._sync_invoices is not None:
+                    invoices = adapter.fetch_invoices(target, erp_order_id)
+                    self._sync_invoices(str(order_id), invoices)
+                if self._value_divergences is not None:
+                    # Capability-gated: only adapters that can read an order's current
+                    # values (e.g. NetSuite's fetch_order) take part; others are skipped
+                    # (ADR-0027).
+                    fetch_order = getattr(adapter, "fetch_order", None)
+                    erp_order = (
+                        fetch_order(target, erp_order_id) if fetch_order is not None else None
+                    )
+                    if erp_order is not None:
+                        self._value_divergences.check(str(order_id), erp_order)
         if self._check_recorder is not None and read_ok is not None:
             try:
                 note = None if read_ok else "Status read failed"

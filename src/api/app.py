@@ -1,4 +1,5 @@
-"""FastAPI composition root: mounts GraphQL (operator) + HTTP (webhooks, health).
+"""FastAPI composition root: mounts GraphQL (operator) + HTTP (webhooks, sign-in
+invites, health).
 
 Security headers (SECURITY-04) are applied to all responses. Tenant/roles come from
 `container.identity` — the header stub in the memory profile and whenever Keycloak/Entra
@@ -17,7 +18,7 @@ from strawberry.fastapi import GraphQLRouter
 
 from src.api.graphql.context import GraphQLContext
 from src.api.graphql.operator.schema import build_operator_schema
-from src.api.http import health, webhooks
+from src.api.http import health, signin_invites, webhooks
 from src.composition import build_container
 from src.shared.config import get_settings
 
@@ -68,6 +69,7 @@ def create_app() -> FastAPI:
         prefix="/graphql/operator",
     )
     app.include_router(webhooks.router)
+    app.include_router(signin_invites.router)
     app.include_router(health.router)
 
     @app.middleware("http")

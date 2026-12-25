@@ -31,6 +31,16 @@ class ErpInstanceRepository(Protocol):
         longer exists (same "a late report about a removed erp_instance is not worth
         failing over" rule as `record_check` itself)."""
         ...
+    def increment_in_use(self, erp_instance_id: ErpInstanceId) -> None:
+        """One more real request to this connection just started (BE-20) — called from
+        `ErpInstanceService.track_request`, never on its own. Does nothing for a
+        erp_instance that no longer exists, same "a late report isn't worth failing over"
+        rule as `update_checks`."""
+        ...
+    def decrement_in_use(self, erp_instance_id: ErpInstanceId) -> None:
+        """The matching real request just finished (BE-20), always from the same
+        `track_request`'s `finally`. Never goes below zero."""
+        ...
 
 
 class NativeConnectionProbe(Protocol):

@@ -104,6 +104,7 @@ from src.modules.reference.erp_instances.domain.errors import (
     ErpInstanceNotFound as ErpInstanceNotFoundRef,
 )
 from src.modules.reference.erp_instances.domain.models import normalize_erp_type
+from src.modules.reference.signin_invites.application.service import SignInInviteService
 from src.modules.reference.tenancy.application.service import BindingService
 from src.modules.sales.ordering.application.adapters import OrderReaderAdapter
 from src.modules.sales.ordering.domain.errors import OrderInvalidTransition
@@ -179,6 +180,7 @@ from .types import (
     OrderPageType,
     OverrideExampleCheckType,
     OwnChangeType,
+    PollingConfigType,
     PreparedRequestType,
     ProbeSampleType,
     ProposedFieldChangeType,
@@ -188,6 +190,7 @@ from .types import (
     QuoteLineInput,
     QuoteLineType,
     QuoteType,
+    RequestLimitType,
     RequestPartType,
     ResellerType,
     ResellerUsageEntryType,
@@ -202,6 +205,7 @@ from .types import (
     SaveDocumentResultType,
     SecretInfoType,
     SeverityRuleType,
+    SignInInviteType,
     StatusRuleType,
     StatusTrialTraceType,
     StatusTrialType,
@@ -539,6 +543,20 @@ def _own_changes_to_gql(ctx: GraphQLContext, erp_instance: ErpInstance) -> list[
     return changes
 
 
+# Same terminal states `worker/main.py`'s `_open_orders_provider` sweeps around — an
+# order in one of these will never be read by `ReconcileSweeper` again, so it isn't "open"
+# for BE-20's `polling.openOrders` either.
+_TERMINAL_ORDER_STATES = frozenset({"CLOSED", "CANCELLED", "REJECTED"})
+
+
+def _open_order_count(ctx: GraphQLContext, erp_instance_id: str) -> int:
+    return sum(
+        1
+        for v in ctx.container.projections.list_operator_views()
+        if v.owning_erp_instance_id == erp_instance_id and v.status not in _TERMINAL_ORDER_STATES
+    )
+
+
 def _erp_instance_to_gql(ctx: GraphQLContext, erp_instance: ErpInstance) -> ErpInstanceType:
     mapping_status = ctx.container.mapping_service.erp_instance_mapping_status
     secret_info = erp_instance.secret_info
@@ -577,6 +595,16 @@ def _erp_instance_to_gql(ctx: GraphQLContext, erp_instance: ErpInstance) -> ErpI
         own_changes=_own_changes_to_gql(ctx, erp_instance),
         owning_subsidiary_id=ctx.container.quote_service.erp_instance_owner(
             str(erp_instance.erp_instance_id)
+        ),
+        request_limit=RequestLimitType(
+            max_concurrent=erp_instance.request_limit, in_use=erp_instance.in_use_requests
+        ),
+        polling=PollingConfigType(
+            open_orders=_open_order_count(ctx, str(erp_instance.erp_instance_id)),
+            batch_size=erp_instance.polling.batch_size,
+            every_minutes=erp_instance.polling.every_minutes,
+            older_than_days=erp_instance.polling.older_than_days,
+            older_every_hours=erp_instance.polling.older_every_hours,
         ),
     )
 
@@ -704,6 +732,15 @@ def _conflict_to_gql(conflict: OrderConflict) -> OrderConflictType:
             for f in conflict.conflicting_fields
         ],
     )
+
+
+# BE-22: the Resolved tab's own notion of "closed" — a conflict that was manually
+# resolved or dismissed, or that closed itself on a later successful retry
+# (`ConflictService.close_for_order`, still `RESOLVED`). Not `OPEN_STATUSES`'
+# complement spelled out by hand just to avoid importing `ConflictStatus`'s full
+# member list somewhere new — this is the actual, named set `resolvedConflictGroups`
+# means by "resolved".
+_CLOSED_STATUSES = frozenset({ConflictStatus.RESOLVED, ConflictStatus.DISMISSED})
 
 
 def _owning_info(ctx: GraphQLContext) -> dict[str, tuple[str, str]]:
@@ -1584,6 +1621,34 @@ class Query:
         pending = _conflicts_pending_approval(ctx)
         groups = group_open_conflicts(conflicts, lambda order_id: owning.get(order_id, ("", "")))
         return [_conflict_group_to_gql(g, pending) for g in groups]
+
+    @strawberry.field
+    def resolved_conflict_groups(
+        self, info: Info[GraphQLContext, None], since_days: int = 30
+    ) -> list[ConflictGroupType]:
+        """BE-22: the Resolved tab's history view. `conflictGroups` only ever aggregates
+        *open* conflicts (BE-06's own acceptance criteria); once every conflict in a group
+        is resolved or dismissed the group simply stops appearing there, leaving nothing
+        for Resolved to show against the real backend. This is that missing query: the
+        same cause-grouping (`group_open_conflicts` groups whatever list it's given, open
+        or not) over conflicts already closed (RESOLVED or DISMISSED) within a trailing
+        window, so the list never grows unbounded. A reporting/audit view only — every
+        individual resolution is already recorded on the order's own history (BE-06);
+        nothing here is a new source of truth."""
+        ctx = info.context
+        ctx.require_role(*BACK_OFFICE_ROLES)
+        conflict_service = ctx.container.conflicts
+        cutoff = datetime.now(UTC) - timedelta(days=since_days)
+        conflicts = [
+            c
+            for c in conflict_service.list()
+            if c.status in _CLOSED_STATUSES
+            and c.resolved_at is not None
+            and c.resolved_at >= cutoff
+        ]
+        owning = _owning_info(ctx)
+        groups = group_open_conflicts(conflicts, lambda order_id: owning.get(order_id, ("", "")))
+        return [_conflict_group_to_gql(g, {}) for g in groups]
 
     @strawberry.field
     def connection_incidents(
@@ -2938,6 +3003,52 @@ class Mutation:
         except ValueError as e:
             raise Exception(str(e)) from e
         return _erp_instance_to_gql(ctx, erp_instance)
+
+    @strawberry.mutation
+    def set_request_limit(
+        self, info: Info[GraphQLContext, None], erp_instance_id: str, max_concurrent: int
+    ) -> ErpInstanceType:
+        """BE-20: the max concurrent requests this connection allows (1-20, same range the
+        UI's own form validates)."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        service = ErpInstanceService(
+            ctx.container.erp_instances,
+            ctx.container.facts,
+            ctx.container.secrets,
+            ctx.container.erp_probe,
+        )
+        try:
+            erp_instance = service.set_request_limit(ErpInstanceId(erp_instance_id), max_concurrent)
+        except ValueError as e:
+            raise Exception(str(e)) from e
+        return _erp_instance_to_gql(ctx, erp_instance)
+
+    @strawberry.mutation
+    def send_sign_in_invite(
+        self, info: Info[GraphQLContext, None], erp_instance_id: str, email: str
+    ) -> SignInInviteType:
+        """BE-19: emails `email` a time-limited, single-use link to finish signing in to
+        an in-progress connection (`is_live` still false) — no operator account needed on
+        their end."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        service = SignInInviteService(
+            ctx.container.signin_invites,
+            ErpInstanceService(
+                ctx.container.erp_instances,
+                ctx.container.facts,
+                ctx.container.secrets,
+                ctx.container.erp_probe,
+            ),
+            ctx.container.email_sender,
+            ctx.container.settings.public_base_url,
+        )
+        try:
+            invite = service.invite(ErpInstanceId(erp_instance_id), email, invited_by=ctx.username)
+        except ValueError as e:
+            raise Exception(str(e)) from e
+        return SignInInviteType(email=invite.email, expires_at=invite.expires_at)
 
     @strawberry.mutation
     def test_erp_endpoint(

@@ -442,6 +442,87 @@ def test_update_with_a_new_secret_clears_a_stale_sign_in_failure() -> None:
     assert updated.health == "working"
 
 
+def test_a_new_erp_instance_defaults_to_the_uis_own_standard_polling() -> None:
+    conn = _registered(_service())
+    assert conn.request_limit == 4
+    assert conn.in_use_requests == 0
+    assert conn.polling.batch_size == 50
+    assert conn.polling.every_minutes == 15
+    assert conn.polling.older_than_days == 14
+    assert conn.polling.older_every_hours == 2
+
+
+def test_set_request_limit_updates_and_persists() -> None:
+    svc = _service()
+    conn = _registered(svc)
+    updated = svc.set_request_limit(conn.erp_instance_id, 10)
+    assert updated.request_limit == 10
+    assert svc.get(conn.erp_instance_id).request_limit == 10  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize("out_of_range", [0, 21, -1])
+def test_set_request_limit_rejects_outside_1_to_20(out_of_range: int) -> None:
+    svc = _service()
+    conn = _registered(svc)
+    with pytest.raises(ValueError):
+        svc.set_request_limit(conn.erp_instance_id, out_of_range)
+
+
+def test_set_request_limit_on_an_unknown_erp_instance_raises() -> None:
+    svc = _service()
+    with pytest.raises(ErpInstanceNotFound):
+        svc.set_request_limit(ErpInstanceId("inst_missing"), 5)
+
+
+def test_track_request_is_a_real_in_flight_count_not_a_fabricated_one() -> None:
+    svc = _service()
+    conn = _registered(svc)
+    assert svc.get(conn.erp_instance_id).in_use_requests == 0  # type: ignore[union-attr]
+    with svc.track_request(conn.erp_instance_id):
+        assert svc.get(conn.erp_instance_id).in_use_requests == 1  # type: ignore[union-attr]
+        with svc.track_request(conn.erp_instance_id):
+            assert svc.get(conn.erp_instance_id).in_use_requests == 2  # type: ignore[union-attr]
+        assert svc.get(conn.erp_instance_id).in_use_requests == 1  # type: ignore[union-attr]
+    assert svc.get(conn.erp_instance_id).in_use_requests == 0  # type: ignore[union-attr]
+
+
+def test_track_request_decrements_even_when_the_wrapped_call_raises() -> None:
+    svc = _service()
+    conn = _registered(svc)
+    with pytest.raises(RuntimeError), svc.track_request(conn.erp_instance_id):
+        raise RuntimeError("the adapter call failed")
+    assert svc.get(conn.erp_instance_id).in_use_requests == 0  # type: ignore[union-attr]
+
+
+def test_complete_sign_in_sets_the_secret_and_makes_the_connection_live() -> None:
+    svc = _service()
+    conn = _registered(svc, secret=None)
+    assert not conn.is_live
+
+    updated = svc.complete_sign_in(conn.erp_instance_id, "the-real-password", saved_by="alex")
+
+    assert updated.is_live
+    assert updated.since is not None
+    assert updated.secret_info is not None
+    assert updated.secret_info.saved_by == "alex"
+
+
+def test_complete_sign_in_clears_a_stale_failed_sign_in_check() -> None:
+    svc = _service()
+    conn = _registered(svc, secret=None)
+    svc.record_check(conn.erp_instance_id, "sign_in", "failed", note="no secret yet")
+
+    updated = svc.complete_sign_in(conn.erp_instance_id, "the-real-password")
+
+    assert "sign_in" not in updated.checks
+
+
+def test_complete_sign_in_on_an_unknown_erp_instance_raises() -> None:
+    svc = _service()
+    with pytest.raises(ErpInstanceNotFound):
+        svc.complete_sign_in(ErpInstanceId("inst_missing"), "a-secret")
+
+
 def test_odoo_catalog_entry_asks_for_exactly_what_registration_needs() -> None:
     spec = find_erp("ODOO")
     assert spec is not None

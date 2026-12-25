@@ -61,6 +61,20 @@ class SecretInfo:
     last4: str | None
 
 
+# BE-20: config for `ReconcileSweeper`'s existing status-polling loop — a genuinely
+# separate concern from `RetryPolicy`/`ErrorSettings` (BE-08's error-retry config), not a
+# new polling mechanism. Defaults match the UI's own fixtures (`connections/fixtures.ts
+# .standardPolling`): fresh open orders are read `batch_size` at a time, every
+# `every_minutes`; an order still open past `older_than_days` is read on the slower
+# `older_every_hours` cadence instead (closed orders are never read).
+@dataclass
+class PollingConfig:
+    batch_size: int = 50
+    every_minutes: int = 15
+    older_than_days: int = 14
+    older_every_hours: int = 2
+
+
 @dataclass
 class ErpInstance:
     """One ERP instance (e.g. one Odoo database). Operator-only identity.
@@ -111,6 +125,13 @@ class ErpInstance:
     timeout_seconds: float | None = None  # None = use this erp_type's configured default
     secret_info: SecretInfo | None = None
     checks: dict[CheckKind, ConnectionCheck] = field(default_factory=dict)
+    # BE-20: max concurrent requests this connection allows, and a real (never fabricated)
+    # count of requests actually in flight right now — see `ErpInstanceRepository
+    # .increment_in_use`/`decrement_in_use`, called from `DeliveryHandler`/`ReconcileSweeper`
+    # around every real adapter call, never just incremented on a timer.
+    request_limit: int = 4
+    in_use_requests: int = 0
+    polling: PollingConfig = field(default_factory=PollingConfig)
 
     @property
     def is_active(self) -> bool:

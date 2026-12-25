@@ -33,6 +33,16 @@ class InMemoryErpInstanceRepository:
         if erp_instance is not None:
             erp_instance.checks = {**erp_instance.checks, **patch}
 
+    def increment_in_use(self, erp_instance_id: ErpInstanceId) -> None:
+        erp_instance = self._by_id.get(erp_instance_id)
+        if erp_instance is not None:
+            erp_instance.in_use_requests += 1
+
+    def decrement_in_use(self, erp_instance_id: ErpInstanceId) -> None:
+        erp_instance = self._by_id.get(erp_instance_id)
+        if erp_instance is not None:
+            erp_instance.in_use_requests = max(0, erp_instance.in_use_requests - 1)
+
     def remove(self, erp_instance_id: ErpInstanceId) -> None:
         self._by_id.pop(erp_instance_id, None)
 

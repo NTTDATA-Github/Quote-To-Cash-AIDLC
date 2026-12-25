@@ -13,6 +13,7 @@ import {
   ERP_INSTANCES_QUERY,
   OPERATOR_ORDERS_QUERY,
   RESELLERS_QUERY,
+  RESOLVED_CONFLICT_GROUPS_QUERY,
   SUBSIDIARIES_QUERY,
   type ConflictActionOutcome,
   type ConflictGroup as GqlConflictGroup,
@@ -267,6 +268,39 @@ function toGroup(g: GqlConflictGroup, names: NameMaps): ConflictGroup {
   };
 }
 
+const RESOLUTION_LABEL: Record<string, string> = {
+  ACCEPT_ERP: "Used the ERP's value",
+  ACCEPT_RESELLER: "Used the reseller's value",
+  DISMISS: "Dismissed",
+};
+
+/** BE-22: shapes a `resolvedConflictGroups` group for the Resolved tab. Built on top of
+ * `toGroup` (same name/subsidiary/connection/order mapping) with `choices`/`state`/
+ * `outcome` replaced by the group's own real resolution history, rather than the open
+ * group's unresolved choice list - a resolved group offers nothing left to decide. */
+function toResolvedGroup(g: GqlConflictGroup, names: NameMaps): ConflictGroup {
+  const base = toGroup(g, names);
+  const latest = [...g.conflicts].sort((a, b) => (b.resolvedAt ?? "").localeCompare(a.resolvedAt ?? ""))[0];
+  const summary = latest?.resolution
+    ? `${RESOLUTION_LABEL[latest.resolution] ?? latest.resolution}. Saved on each order's history.`
+    : "Delivered on a later attempt.";
+  return {
+    ...base,
+    choices: [],
+    state: "resolved",
+    outcome: latest
+      ? {
+          choiceId: latest.resolution ?? "RETRY",
+          summary,
+          by: latest.resolvedBy ?? "System",
+          at: latest.resolvedAt ?? new Date().toISOString(),
+          note: latest.resolutionNote || null,
+          waitingForApproval: false,
+        }
+      : null,
+  };
+}
+
 function toIncident(i: GqlConnectionIncident, names: NameMaps): ConnectionIncident {
   return {
     connection: { id: i.erpInstanceId, name: names.connections.get(i.erpInstanceId) ?? i.erpInstanceLabel },
@@ -313,15 +347,20 @@ function applyOutcome(
 
 export const graphqlApi: ConflictsApi = {
   board: async () => {
-    const [{ conflictGroups }, { connectionIncidents }, names] = await Promise.all([
-      request<{ conflictGroups: GqlConflictGroup[] }>(CONFLICT_GROUPS_QUERY),
-      request<{ connectionIncidents: GqlConnectionIncident[] }>(CONNECTION_INCIDENTS_QUERY),
-      loadNameMaps(),
-    ]);
+    const [{ conflictGroups }, { resolvedConflictGroups }, { connectionIncidents }, names] =
+      await Promise.all([
+        request<{ conflictGroups: GqlConflictGroup[] }>(CONFLICT_GROUPS_QUERY),
+        request<{ resolvedConflictGroups: GqlConflictGroup[] }>(RESOLVED_CONFLICT_GROUPS_QUERY),
+        request<{ connectionIncidents: GqlConnectionIncident[] }>(CONNECTION_INCIDENTS_QUERY),
+        loadNameMaps(),
+      ]);
     return {
       asOf: new Date().toISOString(),
       me: getUsername() ?? "",
-      groups: conflictGroups.map((g) => toGroup(g, names)),
+      groups: [
+        ...conflictGroups.map((g) => toGroup(g, names)),
+        ...resolvedConflictGroups.map((g) => toResolvedGroup(g, names)),
+      ],
       incidents: connectionIncidents.map((i) => toIncident(i, names)),
     };
   },

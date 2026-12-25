@@ -5,13 +5,19 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Column, Float, MetaData, String, Table, cast, select
+from sqlalchemy import Column, Float, Integer, MetaData, String, Table, cast, func, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from src.shared.types import ErpInstanceId
 
-from ..domain.models import ConnectionCheck, ErpInstance, ErpInstanceStatus, SecretInfo
+from ..domain.models import (
+    ConnectionCheck,
+    ErpInstance,
+    ErpInstanceStatus,
+    PollingConfig,
+    SecretInfo,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Row
@@ -37,7 +43,13 @@ erp_instances_table = Table(
     Column("timeout_seconds", Float),
     Column("secret_info", JSONB),  # {saved_at, saved_by, last4} or null — never the secret
     Column("checks", JSONB, nullable=False, server_default="{}"),  # kind -> ConnectionCheck
+    # BE-20:
+    Column("request_limit", Integer, nullable=False, server_default="4"),
+    Column("in_use_requests", Integer, nullable=False, server_default="0"),
+    Column("polling", JSONB, nullable=False, server_default="{}"),
 )
+
+_POLLING_DEFAULTS = asdict(PollingConfig())
 
 
 def _to_model(row: Row) -> ErpInstance:
@@ -58,6 +70,9 @@ def _to_model(row: Row) -> ErpInstance:
         timeout_seconds=row.timeout_seconds,
         secret_info=SecretInfo(**secret_info_row) if secret_info_row else None,
         checks={kind: ConnectionCheck(**record) for kind, record in checks_row.items()},
+        request_limit=row.request_limit,
+        in_use_requests=row.in_use_requests,
+        polling=PollingConfig(**{**_POLLING_DEFAULTS, **(row.polling or {})}),
     )
 
 
@@ -87,6 +102,9 @@ class PostgresErpInstanceRepository:
             "timeout_seconds": erp_instance.timeout_seconds,
             "secret_info": asdict(erp_instance.secret_info) if erp_instance.secret_info else None,
             "checks": _checks_json(erp_instance),
+            "request_limit": erp_instance.request_limit,
+            "in_use_requests": erp_instance.in_use_requests,
+            "polling": asdict(erp_instance.polling),
         }
         session = self._session_factory()
         try:
@@ -136,7 +154,43 @@ class PostgresErpInstanceRepository:
                         asdict(erp_instance.secret_info) if erp_instance.secret_info else None
                     ),
                     checks=_checks_json(erp_instance),
+                    request_limit=erp_instance.request_limit,
+                    polling=asdict(erp_instance.polling),
+                    # `in_use_requests` is deliberately not written here — it's mutated
+                    # only through `increment_in_use`/`decrement_in_use`'s atomic SQL, never
+                    # by this now-possibly-stale snapshot (same reasoning as `checks`,
+                    # below: a slow edit must never clobber a real request's live count).
                 )
+            )
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+    def increment_in_use(self, erp_instance_id: ErpInstanceId) -> None:
+        session = self._session_factory()
+        try:
+            session.execute(
+                erp_instances_table.update()
+                .where(erp_instances_table.c.erp_instance_id == str(erp_instance_id))
+                .values(in_use_requests=erp_instances_table.c.in_use_requests + 1)
+            )
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+    def decrement_in_use(self, erp_instance_id: ErpInstanceId) -> None:
+        session = self._session_factory()
+        try:
+            session.execute(
+                erp_instances_table.update()
+                .where(erp_instances_table.c.erp_instance_id == str(erp_instance_id))
+                .values(in_use_requests=func.greatest(erp_instances_table.c.in_use_requests - 1, 0))
             )
             session.commit()
         except Exception:

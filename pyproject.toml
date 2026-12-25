@@ -5,6 +5,9 @@ description = "ERP & Supply Chain Order Portal — event-sourced, multi-cloud (A
 requires-python = ">=3.11"
 dependencies = [
     "fastapi==0.115.0",
+    # BE-19's sign-in invite page: the one form FastAPI parses (`Form(...)`) in this
+    # backend.
+    "python-multipart==0.0.12",
     "uvicorn[standard]==0.30.6",
     "sqlalchemy==2.0.35",
     "psycopg2-binary==2.9.9",

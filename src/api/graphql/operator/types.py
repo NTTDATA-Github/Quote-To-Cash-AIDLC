@@ -247,6 +247,37 @@ class OwnChangeType:
 
 
 @strawberry.type
+class RequestLimitType:
+    """BE-20: a connection's own max-concurrent-requests setting, and a real (never
+    fabricated) count of requests actually in flight right now."""
+
+    max_concurrent: int
+    in_use: int
+
+
+@strawberry.type
+class PollingConfigType:
+    """BE-20: config that actually drives `ReconcileSweeper`'s cadence for this connection
+    — see `ReconcileScheduler`. `open_orders` is a live count, not stored config."""
+
+    open_orders: int
+    batch_size: int
+    every_minutes: int
+    older_than_days: int
+    older_every_hours: int
+
+
+@strawberry.type
+class SignInInviteType:
+    """BE-19: matches the Connect wizard's own fixture shape
+    (`ui/src/data/connections/types.ts`'s `SignInInvite`) — `email`/`expiresAt` only;
+    the token itself never leaves the email it was sent in."""
+
+    email: str
+    expires_at: str
+
+
+@strawberry.type
 class ErpInstanceType:
     erp_instance_id: str
     erp_type: str
@@ -280,6 +311,9 @@ class ErpInstanceType:
     # belongs to at most one (`subsidiary_routes_connection_uq`), so pickers can filter
     # to unowned connections without a separate query per row.
     owning_subsidiary_id: str | None
+    # BE-20:
+    request_limit: RequestLimitType
+    polling: PollingConfigType
 
 
 # ---------- BE-05: Connect wizard draft persistence ----------

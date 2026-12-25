@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlparse
@@ -31,6 +32,8 @@ from ..domain.models import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from src.shared.erp_probe import ErpProbe, ProbeSample
     from src.shared.secrets import SecretStore
 
@@ -248,6 +251,32 @@ class ErpInstanceService:
         self._publish(erp_instance, ERP_INSTANCE_RESUMED)
         return erp_instance
 
+    def set_request_limit(self, erp_instance_id: ErpInstanceId, max_concurrent: int) -> ErpInstance:
+        """Operator-settable max concurrent requests (BE-20's `setRequestLimit`
+        mutation) — same 1-20 range the UI itself validates, enforced again here since a
+        GraphQL caller never has to go through the UI's own form."""
+        if not 1 <= max_concurrent <= 20:
+            raise ValueError("max_concurrent must be between 1 and 20")
+        erp_instance = self._repository.get(erp_instance_id)
+        if erp_instance is None:
+            raise ErpInstanceNotFound(str(erp_instance_id))
+        erp_instance.request_limit = max_concurrent
+        self._repository.update(erp_instance)
+        self._publish(erp_instance, ERP_INSTANCE_UPDATED)
+        return erp_instance
+
+    @contextmanager
+    def track_request(self, erp_instance_id: ErpInstanceId) -> Iterator[None]:
+        """Wraps one real request to this connection (BE-20) — `DeliveryHandler`/
+        `ReconcileSweeper` hold this for exactly the duration of one real adapter call, so
+        `ErpInstance.in_use_requests` is always an honest count of what's in flight right
+        now, never a value derived any other way. Decrements even if the call raises."""
+        self._repository.increment_in_use(erp_instance_id)
+        try:
+            yield
+        finally:
+            self._repository.decrement_in_use(erp_instance_id)
+
     def rename(self, erp_instance_id: ErpInstanceId, label: str) -> ErpInstance:
         """Cosmetic only — nothing keys off `label` (routing/mapping/webhooks all
         use `erp_instance_id`), so this never touches anything downstream."""
@@ -313,6 +342,32 @@ class ErpInstanceService:
                 for kind, check in erp_instance.checks.items()
                 if kind not in ("sign_in", "reachable") and check.outcome != "failed"
             }
+        if erp_instance.since is None and erp_instance.is_live:
+            erp_instance.since = _now_iso()
+        self._repository.update(erp_instance)
+        self._publish(erp_instance, ERP_INSTANCE_UPDATED)
+        return erp_instance
+
+    def complete_sign_in(
+        self, erp_instance_id: ErpInstanceId, secret: str, *, saved_by: str = ""
+    ) -> ErpInstance:
+        """BE-19: sets the secret for a connection still waiting on one — the same effect
+        `update`'s own `secret` handling has, without the whole label/base_url/credentials
+        form resubmitted. The one field a sign-in invite's redeemer actually supplies."""
+        erp_instance = self._repository.get(erp_instance_id)
+        if erp_instance is None:
+            raise ErpInstanceNotFound(str(erp_instance_id))
+        if not erp_instance.secret_ref:
+            erp_instance.secret_ref = f"erp-erp_instance/{erp_instance_id}"
+        self._secrets.put_secret(erp_instance.secret_ref, secret)
+        erp_instance.secret_info = _secret_info(secret, saved_by=saved_by)
+        # Same "a fixed secret invalidates the last sign_in/reachable/sending/reading
+        # result" reasoning as `update`'s own `stale_checks` branch.
+        erp_instance.checks = {
+            kind: check
+            for kind, check in erp_instance.checks.items()
+            if kind not in ("sign_in", "reachable") and check.outcome != "failed"
+        }
         if erp_instance.since is None and erp_instance.is_live:
             erp_instance.since = _now_iso()
         self._repository.update(erp_instance)
