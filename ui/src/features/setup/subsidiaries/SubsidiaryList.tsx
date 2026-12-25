@@ -1,5 +1,15 @@
 import { Fragment } from "react";
-import { Badge, Field, NavList, NavListGroup, NavListLink, Select, TextInput } from "@/components";
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Field,
+  NavList,
+  NavListGroup,
+  NavListLink,
+  Select,
+  TextInput,
+} from "@/components";
 import type { SubsidiarySummary } from "@/data/subsidiaries/types";
 import { oneOf } from "@/lib/ids";
 import {
@@ -61,6 +71,7 @@ export function SubsidiaryList({
   const shown = visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   const rows = (items: SubsidiarySummary[]) =>
     items.map((s) => <Row key={s.id} s={s} current={s.id === fallbackCurrentId} />);
+  const hasActiveFilters = filters.search !== "" || filters.needsSetup;
 
   return (
     <>
@@ -99,7 +110,23 @@ export function SubsidiaryList({
         </div>
       </div>
       {shown.length === 0 ? (
-        <p className={styles.empty}>No subsidiaries match.</p>
+        <EmptyState
+          heading="No subsidiaries match."
+          action={
+            hasActiveFilters && (
+              <Button
+                size="small"
+                onClick={() => {
+                  onFilters({ ...filters, search: "", needsSetup: false });
+                }}
+              >
+                Clear filters
+              </Button>
+            )
+          }
+        >
+          Try a different search or turn off a filter.
+        </EmptyState>
       ) : (
         <NavList label="Subsidiaries">
           {filters.grouping === "none"
