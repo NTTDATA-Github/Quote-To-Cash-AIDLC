@@ -4,6 +4,7 @@ title: Expose whether an order's reference is a real PO number or an ERP-native 
 category: Backend
 severity: Low
 source: UX Audit §20
+status: Closed (commit f903b57)
 ---
 
 # Expose whether an order's reference is a real PO number or an ERP-native fallback
