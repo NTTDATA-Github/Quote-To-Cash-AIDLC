@@ -1,5 +1,7 @@
 /* FICTIONAL SAMPLE DATA from the Admin console design. Not seed data. */
-import type { ConnectionCheck, ConnectionDetail, DraftProduct, StatusPolling, WizardErpType } from "./types";
+import { erpTypeDetails, erpTypes } from "@/data/fixtures/erpTypes";
+import type { Id } from "@/data/types";
+import type { ConnectionCheck, ConnectionDetail, StatusPolling, WizardErpType } from "./types";
 
 const loadedAt = Date.now();
 const minutesAgo = (m: number) => new Date(loadedAt - m * 60_000).toISOString();
@@ -310,45 +312,45 @@ export const connectionFixtures: ConnectionDetail[] = [
 /** Connections whose saved secret the ERP currently refuses. */
 export const rejectedSecretFixtures: string[] = ["sap-us"];
 
-export const wizardErpTypeFixtures: WizardErpType[] = [
-  {
-    id: "sap-s4",
-    name: "SAP S/4HANA",
-    shortName: "SAP",
-    standardFieldCount: 46,
-    mappingPreview: [
-      { erpField: "Customer PO number", filledWith: "Reseller's PO number", source: "standard" },
-      { erpField: "Sales organization", filledWith: "From the subsidiary's sales area", source: "standard" },
-      { erpField: "Order reference", filledWith: "Last 20 characters of PO number", source: "changed" },
-    ],
-    copySource: { connectionId: "sap-us", label: "Northwind, US" },
-  },
-  {
-    id: "netsuite",
-    name: "NetSuite",
-    shortName: "NetSuite",
-    standardFieldCount: 31,
-    mappingPreview: [
-      { erpField: "PO number", filledWith: "Reseller's PO number", source: "standard" },
-      { erpField: "Subsidiary", filledWith: "From the subsidiary's NetSuite ID", source: "standard" },
-      { erpField: "Memo", filledWith: "Last 20 characters of PO number", source: "changed" },
-    ],
-    copySource: { connectionId: "ns-1234567", label: "NetSuite 1234567" },
-  },
-];
-
-/** Portal products every new connection must match. */
-export const portalProductFixtures: DraftProduct[] = [
-  { productId: "prod-tg11", name: 'Laptop 14" (TG11)', code: "TG11", unit: "Piece", erpCode: null },
-  { productId: "prod-tg12", name: "Docking station (TG12)", code: "TG12", unit: "Piece", erpCode: null },
-  { productId: "prod-tg20", name: 'Monitor 27" (TG20)', code: "TG20", unit: "Piece", erpCode: null },
-];
-
-/** Product codes already matched on existing connections, by connection ID and portal code. */
-export const productMatchFixtures: Record<string, Record<string, string>> = {
-  "sap-us": { TG11: "TG11-LAP14", TG12: "TG12-DOCKU4" },
-  "ns-1234567": { TG11: "LAP-14-TG11", TG12: "DOCK-U4-TG12", TG20: "MON-27-TG20" },
+/**
+ * A wizard-only preview of each live ERP type's field mapping (FE-04): display extras the
+ * real "Setup → ERP types" list has no equivalent for. Every *identity* field (id, name,
+ * shortName, which types are "Ready to connect") comes from the one real list below
+ * instead — this used to be a second, separately hand-maintained list that simply forgot
+ * to include Odoo.
+ */
+const WIZARD_MAPPING_PREVIEW: Record<Id, WizardErpType["mappingPreview"]> = {
+  "sap-s4": [
+    { erpField: "Customer PO number", filledWith: "Reseller's PO number", source: "standard" },
+    { erpField: "Sales organization", filledWith: "From the subsidiary's sales area", source: "standard" },
+    { erpField: "Order reference", filledWith: "Last 20 characters of PO number", source: "changed" },
+  ],
+  netsuite: [
+    { erpField: "PO number", filledWith: "Reseller's PO number", source: "standard" },
+    { erpField: "Subsidiary", filledWith: "From the subsidiary's NetSuite ID", source: "standard" },
+    { erpField: "Memo", filledWith: "Last 20 characters of PO number", source: "changed" },
+  ],
+  // Same fields the Field Mapping page already shows for Odoo (data/mapping/fixtures.ts).
+  odoo: [
+    { erpField: "partner_id", filledWith: "Reseller's customer number", source: "standard" },
+    { erpField: "client_order_ref", filledWith: "Reseller's PO number", source: "standard" },
+  ],
 };
+
+const WIZARD_STANDARD_FIELD_COUNT: Record<Id, number> = { "sap-s4": 46, netsuite: 31, odoo: 22 };
+
+/** Step 1's own "ERP type" option list, driven by the same live ERP types Setup → ERP
+ * types shows (FE-04) — every live type gets a wizard entry, so a new live type never
+ * needs a separate update here to appear in the wizard. */
+export const wizardErpTypeFixtures: WizardErpType[] = erpTypes
+  .filter((t) => t.live !== null)
+  .map((t) => ({
+    id: t.id,
+    name: t.name,
+    shortName: erpTypeDetails[t.id]?.shortName ?? t.name,
+    standardFieldCount: WIZARD_STANDARD_FIELD_COUNT[t.id] ?? 0,
+    mappingPreview: WIZARD_MAPPING_PREVIEW[t.id] ?? [],
+  }));
 
 /** Sales organizations that exist in the fictional SAP systems, checked in step 4. */
 export const knownSalesOrgFixtures: string[] = ["1010", "1020", "1710", "2010"];
