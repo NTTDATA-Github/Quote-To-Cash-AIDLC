@@ -4,6 +4,7 @@ title: Standardize iconography and polish dense tables/pill controls
 category: Polish
 severity: Medium
 source: UI/UX polish-pass audit (2026-12-24), observed directly on /orders, /conflicts, /setup/erp-types/sap-s4/mapping
+status: Closed (commit cae92c2)
 ---
 
 # Standardize iconography and polish dense tables/pill controls
