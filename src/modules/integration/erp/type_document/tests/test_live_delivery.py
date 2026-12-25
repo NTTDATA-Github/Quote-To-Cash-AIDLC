@@ -216,3 +216,47 @@ def test_resolve_canonical_status_pending_draft_rules_are_ignored() -> None:
     )
     confirmed = svc.resolve_canonical_status("ODOO", None, {"status": "open"})
     assert confirmed == CanonicalStatus.CONFIRMED
+
+
+# ---------- get_live_error_rules (BE-27) ----------
+
+_ERROR_CONTENT = {
+    "fields": [],
+    "status_rules": [],
+    "error_rules": [
+        {
+            "id": "e1",
+            "match": {"statuses": [418]},
+            "action": "retry_backoff",
+            "reseller_message": None,
+            "silent_note": None,
+            "built_in": False,
+        }
+    ],
+    "retry": {},
+}
+
+
+def test_get_live_error_rules_reads_the_approved_type_level_document() -> None:
+    svc = _service()
+    _approve(svc, "ODOO", _ERROR_CONTENT)
+    rows = svc.get_live_error_rules("ODOO")
+    assert [r.id for r in rows] == ["e1"]
+
+
+def test_get_live_error_rules_ignores_a_pending_draft() -> None:
+    svc = _service()
+    _approve(svc, "ODOO", _ERROR_CONTENT)
+    svc.save_draft(
+        "ODOO",
+        json.dumps({**_ERROR_CONTENT, "error_rules": []}),
+        base_version=1,
+        author="alice",
+    )
+    rows = svc.get_live_error_rules("ODOO")
+    assert [r.id for r in rows] == ["e1"]
+
+
+def test_get_live_error_rules_with_no_document_is_empty() -> None:
+    svc = _service()
+    assert svc.get_live_error_rules("SAP") == []

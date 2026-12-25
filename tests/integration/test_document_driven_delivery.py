@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import threading
+import urllib.request
 from http.server import ThreadingHTTPServer
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
@@ -111,6 +112,21 @@ def _document_backed_netsuite_adapter(svc: TypeDocumentService) -> ConfigEngineA
         sender=RestHttpSender(),
         jsonrpc=OdooJsonRpcSender(),
     )
+
+
+def _arm_next_create_failure(base_url: str, message: str) -> None:
+    """Arms the mock's one-shot `/demo/sales-orders/next-create-fails` — the very next
+    `create` genuinely fails over the wire with HTTP 400 and this message, a real-shaped
+    NetSuite error no static rule recognises as anything but terminal."""
+    data = json.dumps({"message": message}).encode("utf-8")
+    request = urllib.request.Request(
+        f"{base_url}/demo/sales-orders/next-create-fails",
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=5):
+        pass
 
 
 def _payload(order_id: str) -> dict[str, Any]:
@@ -264,6 +280,112 @@ def test_an_approved_field_mapping_changes_the_real_odoo_request() -> None:
     create_call = next(c for c in fake.calls if c[:2] == ("sale.order", "create"))
     vals = create_call[2][0]
     assert vals["client_order_ref"] == "DOC-OVERRIDE"
+
+
+# ---------- error-action rules, over the wire (BE-27) ----------
+
+
+def test_an_approved_retry_backoff_rule_makes_a_real_netsuite_rejection_transient(
+    mock_netsuite: tuple[str, MockNetSuiteState],
+) -> None:
+    """Static NetSuite profile: a plain HTTP 400 is always terminal (`errors.transient`
+    is `[429, "5XX"]` — 400 isn't in it). A live `retry_backoff` error rule targeting 400
+    must flip that for a real rejection from the real mock, not just in a unit test of
+    the overlay alone."""
+    base_url, _state = mock_netsuite
+    svc = TypeDocumentService(MemoryTypeDocumentRepository(), MemoryInstanceOverrideRepository())
+    _approve(
+        svc,
+        "NETSUITE",
+        {
+            "fields": [],
+            "status_rules": [],
+            "error_rules": [
+                {
+                    "id": "e1",
+                    "match": {"statuses": [400]},
+                    "action": "retry_backoff",
+                    "reseller_message": None,
+                    "silent_note": None,
+                    "built_in": False,
+                }
+            ],
+            "retry": {},
+        },
+    )
+    plain = ConfigEngineAdapter(
+        "NETSUITE",
+        profiles=BuiltinProfileRepository(),
+        sender=RestHttpSender(),
+        jsonrpc=OdooJsonRpcSender(),
+    )
+    document_backed = _document_backed_netsuite_adapter(svc)
+
+    _arm_next_create_failure(base_url, "temporary NetSuite glitch")
+    plain_result = plain.submit(_netsuite_target(base_url, None), _payload("plain_rejection"))
+    assert not plain_result.success
+    assert plain_result.terminal  # unchanged: no document for this adapter
+
+    _arm_next_create_failure(base_url, "temporary NetSuite glitch")
+    doc_result = document_backed.submit(
+        _netsuite_target(base_url, "conn_1"), _payload("doc_rejection")
+    )
+    assert not doc_result.success
+    assert not doc_result.terminal  # the live rule, not the static profile, decides now
+
+
+def test_an_approved_message_contains_rule_also_changes_a_real_rejection(
+    mock_netsuite: tuple[str, MockNetSuiteState],
+) -> None:
+    """The mock's forced-error body is `{"title": "<message>", ...}` — `"title"` is one of
+    the known RFC-7807-shaped error paths `message_body_rules` checks, over the real wire,
+    not just against a hand-built body in a unit test."""
+    base_url, _state = mock_netsuite
+    svc = TypeDocumentService(MemoryTypeDocumentRepository(), MemoryInstanceOverrideRepository())
+    _approve(
+        svc,
+        "NETSUITE",
+        {
+            "fields": [],
+            "status_rules": [],
+            "error_rules": [
+                {
+                    "id": "e1",
+                    "match": {"statuses": [], "message_contains": "gateway is overloaded"},
+                    "action": "retry_backoff",
+                    "reseller_message": None,
+                    "silent_note": None,
+                    "built_in": False,
+                }
+            ],
+            "retry": {},
+        },
+    )
+    document_backed = _document_backed_netsuite_adapter(svc)
+
+    _arm_next_create_failure(base_url, "the gateway is overloaded, try again shortly")
+    result = document_backed.submit(
+        _netsuite_target(base_url, "conn_1"), _payload("doc_message_rejection")
+    )
+
+    assert not result.success
+    assert not result.terminal
+
+
+def test_no_live_error_rules_leaves_the_real_rejection_terminal(
+    mock_netsuite: tuple[str, MockNetSuiteState],
+) -> None:
+    base_url, _state = mock_netsuite
+    svc = TypeDocumentService(MemoryTypeDocumentRepository(), MemoryInstanceOverrideRepository())
+    document_backed = _document_backed_netsuite_adapter(svc)
+
+    _arm_next_create_failure(base_url, "unrecognised rejection")
+    result = document_backed.submit(
+        _netsuite_target(base_url, "conn_1"), _payload("no_doc_rejection")
+    )
+
+    assert not result.success
+    assert result.terminal
 
 
 # ---------- status rules, through the real ReconcileSweeper ----------

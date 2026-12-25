@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from src.shared.types import TenantId, generate_id
 
-from ..domain.errors import NoErpRouteConfigured, QuoteNotFound, QuoteNotValid
+from ..domain.errors import NoErpRouteConfigured, QuoteNotFound, QuoteNotValid, ResellerPaused
 from ..domain.models import (
     EndCustomer,
     Quote,
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
     from .ports import (
         QuoteRepository,
+        ResellerStatusReader,
         SubsidiaryRepository,
         SubsidiaryRouteRepository,
     )
@@ -37,10 +38,20 @@ class QuoteService:
         quotes: QuoteRepository,
         companies: SubsidiaryRepository,
         routes: SubsidiaryRouteRepository,
+        resellers: ResellerStatusReader | None = None,
     ) -> None:
         self._quotes = quotes
         self._companies = companies
         self._routes = routes
+        # BE-23: optional (default None) so a caller that doesn't wire it gets no
+        # enforcement, same as before this ticket — not a required dependency of this
+        # service's core job.
+        self._resellers = resellers
+
+    def _reject_if_paused(self, tenant_id: TenantId) -> None:
+        reseller = self._resellers.get(tenant_id) if self._resellers is not None else None
+        if reseller is not None and getattr(reseller, "status", "active") == "paused":
+            raise ResellerPaused(str(tenant_id))
 
     # --- subsidiary ---
     def create_subsidiary(
@@ -140,6 +151,7 @@ class QuoteService:
             raise ValueError("a quote must have at least one line")
         if valid_until < valid_from:
             raise ValueError("valid_until must not precede valid_from")
+        self._reject_if_paused(tenant_id)
         if self._companies.get(subsidiary_id) is None:
             raise ValueError(f"unknown subsidiary '{subsidiary_id}'")
         erp_instance_id = self._routes.get_route(subsidiary_id)
@@ -165,12 +177,15 @@ class QuoteService:
 
     def require_valid_quote(self, quote_id: str, *, on: date) -> Quote:
         """The quote an order replies to, if it's still able to price one today (FR-B2).
-        Raises rather than returning None/False so a caller can't skip the check."""
+        Raises rather than returning None/False so a caller can't skip the check. Also
+        where `submitOrder` picks up BE-23's pause check — a quote issued while the
+        reseller was active still can't be ordered against once they're paused."""
         quote = self.get_quote(quote_id)
         if quote is None:
             raise QuoteNotFound(quote_id)
         if not quote.is_valid_on(on):
             raise QuoteNotValid(quote_id)
+        self._reject_if_paused(quote.tenant_id)
         return quote
 
     def list_quotes_for_tenant(self, tenant_id: TenantId) -> list[Quote]:

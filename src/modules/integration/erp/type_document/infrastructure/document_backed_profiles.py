@@ -12,9 +12,22 @@ segment either a dict key or (when the node it meets is a list) a 0-based index 
 convention `config_engine.domain.mapping`'s own paths use for reading, just walked to assign
 instead of to resolve.
 
-With no live document for an erp_type (or one with no `send` fields at all), `get()` returns
-the static profile completely unchanged — a connection with no document authored yet keeps
-working exactly as it did before this ticket.
+A live error-action rule (BE-27) overlays `Profile.errors` the same way: `classify_status`
+(`config_engine.domain.errors`) decides terminal-vs-transient from `errors.transient`/
+`.body_rules`, so a rule whose `action` is `retry_backoff` adds its exact HTTP status codes
+to `transient`; any other action removes them, forcing that status terminal even if the
+static profile's own list would otherwise have retried it. `match.message_contains` becomes
+a `BodyRule` per known error-body shape (`config_engine.domain.errors.message_body_rules`),
+checked ahead of the static profile's own `body_rules` so an approved rule wins. Only exact
+int `match.statuses` (not the `"5XX"` wildcard, and not `"TIMEOUT"`, which is a network-level
+failure `classify_status` never sees) and `message_contains` are wired — `header_name`/
+`header_value` and `after_sending` have no matching call site in the executor yet (and, as
+of BE-27, aren't even exposed to an operator authoring a rule — only built-in/system rules
+use them) and are left for later (BE-27's resolution notes have the detail).
+
+With no live document for an erp_type (or one with no `send` fields and no error rules at
+all), `get()` returns the static profile completely unchanged — a connection with no
+document authored yet keeps working exactly as it did before this ticket.
 """
 
 from __future__ import annotations
@@ -22,14 +35,20 @@ from __future__ import annotations
 import copy
 from typing import TYPE_CHECKING, Any
 
+from src.modules.integration.erp.config_engine.domain.errors import message_body_rules
 from src.modules.integration.erp.config_engine.domain.mapping import MappingError
 
 if TYPE_CHECKING:
     from src.modules.integration.erp.config_engine.application.ports import ProfileRepository
-    from src.modules.integration.erp.config_engine.domain.models import Profile, Step
+    from src.modules.integration.erp.config_engine.domain.models import (
+        BodyRule,
+        ErrorRules,
+        Profile,
+        Step,
+    )
 
     from ..application.service import TypeDocumentService
-    from ..domain.models import FieldMapping
+    from ..domain.models import ErrorRuleSpec, FieldMapping
 
 _ANCHORS = ("body", "args")
 
@@ -44,12 +63,18 @@ class DocumentBackedProfileRepository:
         if base is None:
             return None
         fields = self._documents.get_live_fields(erp_type, connection_id)
-        if not fields:
+        error_rules = self._documents.get_live_error_rules(erp_type)
+        if not fields and not error_rules:
             return base
-        operations = dict(base.operations)
-        for field in fields:
-            _apply_field(operations, field)
-        return base.model_copy(update={"operations": operations})
+        updates: dict[str, Any] = {}
+        if fields:
+            operations = dict(base.operations)
+            for field in fields:
+                _apply_field(operations, field)
+            updates["operations"] = operations
+        if error_rules:
+            updates["errors"] = _apply_error_rules(base.errors, error_rules)
+        return base.model_copy(update=updates)
 
 
 def _apply_field(operations: dict[str, list[Step]], field: FieldMapping) -> None:
@@ -79,6 +104,40 @@ def _apply_field(operations: dict[str, list[Step]], field: FieldMapping) -> None
         ) from exc
     steps[0] = step.model_copy(update={anchor: container})
     operations[op_name] = steps
+
+
+def _apply_error_rules(errors: ErrorRules, rules: list[ErrorRuleSpec]) -> ErrorRules:
+    transient = list(errors.transient)
+    message_rules: list[BodyRule] = []
+    for rule in rules:
+        retry = rule.action == "retry_backoff"
+        for status in rule.match.statuses:
+            if not isinstance(status, int):
+                continue  # "TIMEOUT": a network-level failure, not an HTTP status code
+            if retry:
+                if status not in transient:
+                    transient.append(status)
+            elif status in transient:
+                # Forcing a status terminal only works when it's listed individually — a
+                # status only covered by the "5XX" wildcard can't be safely carved out of
+                # it without guessing at every other 5xx code the ERP might return.
+                transient.remove(status)
+        if rule.match.message_contains:
+            message_rules.extend(
+                message_body_rules(
+                    rule.match.message_contains,
+                    then="transient" if retry else "terminal",
+                    reseller_message=rule.reseller_message,
+                )
+            )
+    if not message_rules and transient == errors.transient:
+        return errors
+    # The document's own rules are checked first — an approved rule wins over whatever the
+    # static profile would otherwise have classified this error as, same "operator's
+    # document overrides the static default" principle as `_apply_field` above.
+    return errors.model_copy(
+        update={"transient": transient, "body_rules": [*message_rules, *errors.body_rules]}
+    )
 
 
 def _step_into(node: Any, key: str) -> Any:
