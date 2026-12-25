@@ -4,6 +4,7 @@ title: Shared empty, loading, and error-state components (replace ad hoc plain t
 category: Polish
 severity: High
 source: UI/UX polish-pass audit (2026-12-24), observed directly on /conflicts
+status: Closed (commit 8e62524)
 ---
 
 # Shared empty, loading, and error-state components
@@ -69,3 +70,15 @@ Resellers) first; the rest can adopt them opportunistically as those screens are
       shown by default.
 - [ ] All three use PL-01's spacing/radius tokens and PL-07's icon set once available (fine
       to ship with a reasonable icon choice now and swap later rather than block on PL-07).
+
+## Resolution (2026-12-25)
+
+Shipped `EmptyState`/`ErrorState`/`Skeleton` (`TableSkeleton`/`CardSkeleton`) in
+`ui/src/components/`, wired `Feedback.tsx`'s shared `QueryState` to use `ErrorState` with
+real refetch-wired retry everywhere, and converted Conflicts, Orders, and Subsidiaries
+(both no-matches and no-data-yet cases) per the acceptance criteria. Icons are the
+existing Unicode-glyph convention already used by `Badge` — no icon library exists in the
+codebase yet; swappable once PL-07 lands, exactly as the ticket anticipated. Resellers and
+Connections have the identical plain-text pattern and are easy follow-ups, left for later
+per "convert the highest-traffic screens first, the rest opportunistically." Commit
+`8e62524`.
