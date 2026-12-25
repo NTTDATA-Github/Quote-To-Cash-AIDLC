@@ -9,6 +9,7 @@ import { formatDay } from "@/lib/format";
 import { sameDay } from "../wording";
 import { InviteBox } from "./InviteBox";
 import { secretToTestSchema, signInChanged, signInSchema, toSignInPatch, type SignInValues } from "./schemas";
+import { SignInHelp } from "./SignInHelp";
 import { useSetDraft, useStepSave, type StepProps } from "./useStepSave";
 import styles from "./Wizard.module.css";
 import { WizardFooter } from "./WizardFooter";
@@ -93,6 +94,7 @@ export function StepSignIn({ draft, type }: StepProps) {
         <h1 className={styles.stepTitle}>How should we sign in?</h1>
         <p className={styles.stepIntro}>We sign in as a dedicated integration user, never as a person.</p>
       </div>
+      <SignInHelp erpShortName={type.shortName} />
       <Field label="User name" hint={errors.appId?.message}>
         <TextInput className={styles.big} aria-invalid={Boolean(errors.appId)} {...register("appId")} />
       </Field>
