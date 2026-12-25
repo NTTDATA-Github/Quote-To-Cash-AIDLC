@@ -4,6 +4,7 @@ title: requestLimit/polling operational config for a connection
 category: backend
 severity: Low
 source: BE-12's own scope — deliberately excluded from its acceptance criteria; flagged by the BE-12 session as a separate ticket
+status: Closed (commit bb86b8a)
 ---
 
 ## Area

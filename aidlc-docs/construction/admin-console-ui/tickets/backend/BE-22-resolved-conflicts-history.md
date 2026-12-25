@@ -4,6 +4,7 @@ title: No "resolved conflicts" history view — the Resolved tab is empty agains
 category: backend
 severity: Low
 source: flagged by BE-06's session while closing conflict grouping/bulk resolve
+status: Closed (commit bb86b8a)
 ---
 
 ## Area

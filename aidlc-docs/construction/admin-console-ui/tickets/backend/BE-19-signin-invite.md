@@ -4,6 +4,7 @@ title: Sign-in invite — email a teammate to finish connection sign-in (BE-12 s
 category: backend
 severity: Low
 source: BE-12's own scope, split out after Slice 1 closed (2026-12-24) — no token/email infra exists anywhere in this codebase
+status: Closed (commit bb86b8a)
 ---
 
 ## Area
