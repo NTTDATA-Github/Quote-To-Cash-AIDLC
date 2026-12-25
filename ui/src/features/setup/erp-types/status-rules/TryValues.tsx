@@ -33,7 +33,7 @@ export function TryValues({
       <div className={styles.inputs}>
         {fields.map((f) => (
           <label key={f.key} className={styles.input}>
-            <Code>{f.erpField}</Code>
+            <Code tone="field">{f.erpField}</Code>
             <TextInput
               mono
               maxLength={40}
