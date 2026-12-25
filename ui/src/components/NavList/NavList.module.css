@@ -14,6 +14,9 @@
   border-top: 1px solid var(--line);
   color: var(--ink);
   text-decoration: none;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
 }
 
 .row:hover {

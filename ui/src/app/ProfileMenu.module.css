@@ -27,7 +27,36 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--raised);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+  box-shadow: var(--elevation-md);
+  animation: menu-in var(--duration-base) var(--ease-emphasized);
+}
+
+.menu.closing {
+  animation: menu-out var(--duration-fast) var(--ease-standard);
+}
+
+@keyframes menu-in {
+  from {
+    transform: translateY(-4px);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes menu-out {
+  from {
+    transform: translateY(0);
+    opacity: 1;
+  }
+
+  to {
+    transform: translateY(-4px);
+    opacity: 0;
+  }
 }
 
 .name {

@@ -1,4 +1,4 @@
-import { Link, Outlet, useNavigate } from "@tanstack/react-router";
+import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Badge, Cluster, Field, Page, Select, Stack, TabLink, TabNav } from "@/components";
 import styles from "./ErpTypeLayout.module.css";
 import { liveVersion, openDraft, useErpType } from "./useErpType";
@@ -16,6 +16,7 @@ const TABS = [
 export function ErpTypeLayout() {
   const { type, edited } = useErpType();
   const navigate = useNavigate({ from: "/setup/erp-types/$typeId" });
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const live = liveVersion(type);
   const draft = openDraft(type);
 
@@ -68,7 +69,10 @@ export function ErpTypeLayout() {
           ))}
         </TabNav>
       </Stack>
-      <Outlet />
+      {/* Keyed on the route so a tab switch replays the panel's enter transition (PL-02). */}
+      <div key={pathname} className={styles.panel}>
+        <Outlet />
+      </div>
     </Page>
   );
 }

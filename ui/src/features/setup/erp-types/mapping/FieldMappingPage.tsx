@@ -116,6 +116,8 @@ function MappingWorkbench({ set, erpName, erpShortName, readOnly }: WorkbenchPro
           </div>
           <div className={styles.workbench}>
             <MappingList
+              // Remounts on a direction switch so the tab-panel transition (PL-02) replays.
+              key={direction}
               set={set}
               direction={direction}
               erpShortName={erpShortName}
@@ -128,8 +130,9 @@ function MappingWorkbench({ set, erpName, erpShortName, readOnly }: WorkbenchPro
             />
             {selected ? (
               <FieldDetail
-                // A fresh copy of the saved field starts a fresh edit.
-                key={`${selected.id}-${selected.transform}-${selected.missing.map((m) => m.choice).join()}`}
+                // A fresh copy of the saved field starts a fresh edit; the scope is in the
+                // key too so switching the scope tab also replays the tab-panel transition.
+                key={`${selected.id}-${selected.transform}-${selected.missing.map((m) => m.choice).join()}-${scope}`}
                 field={selected}
                 set={set}
                 erpName={erpName}

@@ -18,6 +18,9 @@
   color: var(--muted);
   font-size: 14px;
   text-decoration: none;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
 
 .tab[data-status="active"] {
