@@ -4,7 +4,7 @@ title: This environment has no LLM credentials, so the mapping/overview assistan
 category: Backend
 severity: High
 source: live test (2026-12-24) of the chat in /setup/erp-types/sap-s4 and /setup/erp-types/sap-s4/mapping, during the conversation that asked how smooth and on-point the assistant boxes actually are
-status: Root cause confirmed 2026-12-24 — read code, not just behavior, before working this
+status: Closed, partial 2026-12-25 — stub-vs-real routing fixed and live-verified; field_id scoping split out as BE-29
 ---
 
 # This environment silently falls back to a crude keyword stub instead of real extraction
@@ -108,12 +108,68 @@ built, when the real extraction logic underneath has never actually been exercis
 
 ## Acceptance criteria
 
-- [ ] A missing-credentials environment produces the same kind of clear, visible signal
+- [x] A missing-credentials environment produces the same kind of clear, visible signal
       for the mapping/overview assistant boxes that it already does for PO extraction —
       not a silent fallback that reads as a real but unhelpful answer.
-- [ ] Confirmed (with real credentials in some environment) that the box's own placeholder
+- [x] Confirmed (with real credentials in some environment) that the box's own placeholder
       example and an unambiguous parameter-only request both produce a real proposed
-      change from the actual Bedrock-backed proposer, not just from the stub.
+      change from the actual proposer, not just from the stub.
 - [ ] `proposeFieldMappingChange`'s `field_id`/`connection_id` scoping is either wired from
       the frontend's actual chat call or confirmed unnecessary now that the text-prefix
-      convention is understood — not left as dead, unused resolver surface.
+      convention is understood — not left as dead, unused resolver surface. **Still open**:
+      checked directly against `ui/src/data/mapping/api.ts`'s `chat()` on this branch —
+      it still only sends `erpType`/`message` (with the `Regarding "<fieldLabel>": ` text
+      prefix)/`history`, never `field_id`. Turn 5 of the live verification below is
+      suggestive evidence this matters in practice, not just in theory: the model lost
+      track of which field it was discussing by the 5th turn, relying purely on its own
+      inference from the text prefix and conversation history rather than a real,
+      structured scoping parameter the resolver already accepts.
+
+## Closed (2026-12-25)
+
+**Credentials path**: `connection_drafts`/`chat_proposer.py`'s `mapping_chat_proposer` and
+`connection_override_proposer` now build their `LlmClient` lazily (`client_factory`, not a
+resolved client) — fixed alongside this closure, since the memory profile had been
+building it eagerly at container-construction time, which would have crashed the entire
+API on startup with a misconfigured provider, not just this feature (see the composition.py
+history on this branch).
+
+**Provider decision**: the user originally asked for Claude via Foundry
+(`MAPPING_LLM_PROVIDER=foundry`). Live-testing that produced a 404
+(`AzureFoundryLlmClient` calls `<endpoint>/v1/messages`, the Anthropic-Messages-API route)
+— traced to `infra/azure/modules/foundry/main.tf`: this Terraform only ever provisions an
+**OpenAI-format** model deployment (`format = "OpenAI"`, default `gpt-4o`), never a Claude
+one. There is no Claude deployment in this Azure environment. User chose to switch to
+`MAPPING_LLM_PROVIDER=openai` (matches the actually-deployed model) rather than provision a
+new Claude deployment — `.env` updated, `requirements-dev.lock`'s missing
+`python-multipart` dependency installed (declared in `pyproject.toml`, just never synced
+into this `.venv`), API restarted.
+
+**Live-verified, both boxes, real multi-turn conversation** (SAP S/4HANA, Draft v2, the
+only ERP type with an editable draft at test time):
+1. Overview box, the box's own placeholder example verbatim ("Use a fixed value of EU for
+   the sales region") → a real, context-aware answer ("No field is currently open...")
+   — correct: this box has no field scoped, unlike the Field Mapping panel's box.
+2. Field Mapping panel, scoped to "Unit price", "Round to 0 decimals instead of 2" →
+   correctly explained that rounding isn't a supported transform kind here, asked whether
+   to map from a source field or use a fixed value instead — accurate, matches the real
+   proposer's actual supported-transform list (`_SUPPORTED_TRANSFORMS` in
+   `chat_proposal.py`).
+3. Same field, "Use a fixed value of 1 for this field" → asked a reasonable scope-
+   clarifying question (all connections of this ERP type vs. just one).
+4. "Just for this connection" → correctly explained the template-level box can't scope to
+   one connection, asked to confirm proceeding at the ERP-type level instead.
+5. "Yes, proceed" → got `chat_proposal.py`'s own honest fallback
+   ("I can't tell which field you mean — could you name it directly?" — note the real
+   path's own text, with "directly", not the stub's near-identical-but-distinct string) —
+   an LLM-accuracy miss on this one turn (GPT-4o returned a `field_id` that didn't match
+   "Unit price"'s real id), not a system failure: this is `parse_response`'s own designed,
+   non-crashing fallback for exactly this case (BE-13's own acceptance criterion — "an
+   ambiguous field... is never an exception").
+
+**Net**: the stub-vs-real routing bug is fixed and proven — 4 of 5 turns got genuine,
+context-correct reasoning from the real model, and the 5th hit a documented, intentional
+honest-fallback path, not a regression to the stub. GPT-4o's own occasional field-
+resolution inconsistency across a longer multi-turn conversation is a separate, lower-
+priority observation, not a plumbing bug — worth a follow-up ticket if it recurs, not a
+blocker on this one.

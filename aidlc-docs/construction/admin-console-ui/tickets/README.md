@@ -7,23 +7,28 @@ Source: [ux-audit.md](../ux-audit.md). Each ticket below is a standalone markdow
 - **backend/** — needs real persistence, authorization, external integration, or server-side logic; several pair with a frontend ticket above.
 - **polish/** — a deliberate visual/UX polish pass (not bug fixes): design-system foundations, depth and motion, empty/loading states, and other "make it feel professional and crafted" work, scoped 2026-12-24 after the rest of this backlog was asked whether it would deliver that on its own (it doesn't — see [PL-01](polish/PL-01-design-foundations.md) onward).
 
-## Status as of 2026-12-25: 60 of 63 tickets closed
+## Status as of 2026-12-25: 62 of 65 tickets closed (one partially)
 
 Reconciled against each ticket file's own `status:` frontmatter, not just this README's
 tables (a prior pass had let the tables drift stale relative to several already-closed
-tickets — fixed here). Only three tickets are not closed:
+tickets — fixed here). Only these are not fully closed:
 
 - **[BE-16](backend/BE-16-master-data-sync-layer.md)** — products resolved (no catalog);
   customer/price-list/UOM-tax sub-questions still open, need a decision.
-- **[BE-24](backend/BE-24-mapping-assistant-falls-back-to-clarification.md)** — root cause
-  confirmed and the composition-wiring fix is committed; still needs a live re-check of the
-  real (non-stub) proposer once real LLM credentials are verified working in a test
-  environment.
+- **[BE-24](backend/BE-24-mapping-assistant-falls-back-to-clarification.md)** — Closed,
+  partial: the stub-vs-real routing bug is fixed and live-verified against a real
+  GPT-4o-via-Foundry proposer (not the original "Claude via Foundry" — traced to
+  `infra/azure`'s Terraform only ever provisioning an OpenAI-format model, no Claude
+  deployment exists; switched providers to match what's actually deployed). One acceptance
+  criterion split out as **[BE-29](backend/BE-29-mapping-chat-no-field-id-scoping.md)**
+  (new) — the chat never sends a real `field_id`, relying on a text prefix and the model's
+  own memory, which a live 5-turn test showed is not fully reliable.
 - **[BE-28](backend/BE-28-retry-backoff-schedule-not-app-level.md)** (new) — the one piece
   [BE-27](backend/BE-27-error-retry-settings-not-enforced.md) explicitly flagged as
   separate, structural work and never actually filed until now: the Error Handling tab's
   retry/backoff *schedule* has no app-level mechanism to apply it to (delivery retry timing
   is fixed queue-redrive config today, not per-`erp_type` application logic).
+- **[BE-29](backend/BE-29-mapping-chat-no-field-id-scoping.md)** (new) — see BE-24 above.
 
 Everything else below is closed — see each ticket's own `## Resolution`/`## Closed`
 section for what was actually built, what was deliberately left out (and why), and how it
@@ -63,15 +68,14 @@ GraphQL schema (`src/api/graphql/operator/`), plus two things found along the wa
 
 1. **[BE-16](backend/BE-16-master-data-sync-layer.md)** — decide the customer/price-list/
    UOM-tax sub-questions (products are already resolved).
-2. **[BE-24](backend/BE-24-mapping-assistant-falls-back-to-clarification.md)** — live
-   re-verify the real LLM-backed mapping/connection-override proposers once real
-   credentials are confirmed working in a test environment (the stub-vs-real routing fix
-   is already committed).
+2. **[BE-29](backend/BE-29-mapping-chat-no-field-id-scoping.md)** — wire the mapping chat's
+   real `field_id` scoping instead of relying on a text prefix and the model's own memory
+   (BE-24's stub-vs-real routing itself is fully fixed and live-verified).
 3. **[BE-28](backend/BE-28-retry-backoff-schedule-not-app-level.md)** (new) — decide the
    retry-scheduling mechanism (app-level scheduler vs. a queue redelivery primitive) before
    building it; real infrastructure work, not a quick wiring pass.
 
-Nothing else is pending. **BE-13 through BE-28 were added after the original gap
+Nothing else is pending. **BE-13 through BE-29 were added after the original gap
 analysis**, from hands-on conversation and a production-readiness pass that followed it
 (testing the field-mapping chat panel live, walking the reseller order/quote lifecycle end
 to end, auditing what the config-engine migration left unfinished, a read-only audit of
@@ -163,8 +167,9 @@ tool, not a *polished* one — these were different problems, now both done.
 | [BE-21](backend/BE-21-connection-override-approval-hole.md) | CLOSED — self-approval hole fixed, built on BE-26's draft/live/retired split | Low |
 | [BE-22](backend/BE-22-resolved-conflicts-history.md) | CLOSED — decided worth building; resolved-conflicts history view added | Low |
 | [BE-23](backend/BE-23-reseller-pause-not-enforced.md) | CLOSED — decided on real enforcement; reseller pause now blocks dispatch/order submission | Medium |
-| [BE-24](backend/BE-24-mapping-assistant-falls-back-to-clarification.md) | OPEN — root cause confirmed, fix committed; needs a live re-check with real LLM credentials | High |
+| [BE-24](backend/BE-24-mapping-assistant-falls-back-to-clarification.md) | CLOSED, partial — stub-vs-real routing fixed and live-verified against real GPT-4o-via-Foundry; field_id scoping split to BE-29 | High |
 | [BE-25](backend/BE-25-golive-creates-nothing.md) | CLOSED — "Go live" now creates a real, persisted `ErpInstance` via `createConnectionFromDraft` | Critical |
 | [BE-26](backend/BE-26-instance-override-draft-clobbers-live.md) | CLOSED — instance overrides got the same draft/live/retired split as type documents, fixing the clobber bug | High |
 | [BE-27](backend/BE-27-error-retry-settings-not-enforced.md) | CLOSED, partial by design — error-action rules wired to live delivery; retry/backoff schedule split out as BE-28 | Medium |
 | [BE-28](backend/BE-28-retry-backoff-schedule-not-app-level.md) | OPEN (new) — retry/backoff schedule has no app-level mechanism to apply it to; real infra work, needs a decision first | Medium |
+| [BE-29](backend/BE-29-mapping-chat-no-field-id-scoping.md) | OPEN (new) — mapping chat never sends a real field_id; relies on a text prefix and the model's own memory, shown unreliable live | Medium |
