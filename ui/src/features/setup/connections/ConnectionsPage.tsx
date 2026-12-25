@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
+import { clsx } from "clsx";
 import { ButtonLink, Caption, Page, PageHeader, Panel, QueryState } from "@/components";
 import { connectionQueries } from "@/data/connections/queries";
 import type { Id } from "@/data/types";
@@ -28,9 +29,14 @@ function ConnectionsScreen({ connectionId }: { connectionId?: Id }) {
         {(items) => {
           const shown = connectionId ?? groupByType(items)[0]?.items[0]?.id;
           return (
-            <div className={styles.layout}>
+            <div className={clsx(styles.layout, connectionId && styles.selected)}>
               <ConnectionList items={items} markedId={connectionId ? undefined : shown} />
               <div className={styles.detail}>
+                {connectionId && (
+                  <Link to="/setup/connections" className={styles.backLink}>
+                    ← Back to ERP connections
+                  </Link>
+                )}
                 {shown ? (
                   <ConnectionDetailView key={shown} id={shown} />
                 ) : (

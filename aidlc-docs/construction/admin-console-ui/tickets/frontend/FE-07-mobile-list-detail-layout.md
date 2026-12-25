@@ -23,3 +23,31 @@ On narrow widths, either hide the list and show only the detail (with a "back to
 - [ ] At 375px, selecting an order or connection shows its detail without scrolling past the full list first
 - [ ] A clear way back to the list is available from the detail view at this width
 - [ ] Fix applies to both Orders and ERP connections
+
+## Resolution (2026-12-24)
+Fixed the shared root cause once, in both `Orders.module.css` and `Connections.module.css`: neither
+`.layout` nor its children had any `order` or conditional visibility, so the list always rendered first
+in DOM/visual order when wrapped at narrow widths, whatever was selected.
+
+- `OrdersPage.tsx` / `ConnectionsPage.tsx` now add a `.selected` class to `.layout` only when the route
+  carries an explicit `orderId` / `connectionId` (i.e. the user tapped something, not the implied
+  first-item default shown on the bare index route).
+- Under a new `@media (width <= 640px)` rule (matching the breakpoint convention already used in
+  `Conflicts.module.css`), `.selected` hides the list (`.aside` / `.list`) entirely and reveals a
+  "← Back to orders" / "← Back to ERP connections" link placed at the top of the detail pane. On wider
+  viewports the rule never matches, so desktop/tablet behaviour (list and detail side by side) is
+  unchanged, and the back link is permanently hidden since the list is already visible there.
+- The back link for Orders preserves the current search/filter params (`<Link to="/orders" search={search}>`)
+  so returning to the list doesn't lose the user's filters; the connections one goes to the plain
+  `/setup/connections` index.
+- This is a pure CSS/DOM-structure fix — no change to data fetching, routing params, or either page's
+  existing desktop behaviour.
+
+Added `src/features/orders/OrdersPage.test.tsx` ("marks the layout as a single-order view…") and a new
+`src/features/setup/connections/ConnectionsPage.test.tsx` covering: the `.selected` class and back link
+appear only once an item is explicitly selected, not on the bare index route; and the back link's `href`
+is correct. (jsdom doesn't evaluate `@media`, so these tests verify the DOM/class contract the CSS rule
+depends on, not the rendered pixel layout — the CSS was checked by hand against the stylelint-clean
+module files, following the same `@media (width <= Npx)` pattern already in use elsewhere.)
+
+Verified: `npm run check` passes (typecheck, eslint --max-warnings 0, stylelint, prettier --check, vitest).

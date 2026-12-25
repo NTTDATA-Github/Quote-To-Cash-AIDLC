@@ -1,4 +1,10 @@
-import type { FieldMapping, MappingDirection, MissingChoice, Transform } from "@/data/mapping/types";
+import type {
+  FieldMapping,
+  MappingDirection,
+  MissingChoice,
+  SourceField,
+  Transform,
+} from "@/data/mapping/types";
 
 export const TRANSFORM_LABEL: Record<Transform, string> = {
   copy: "Copy",
@@ -22,6 +28,24 @@ export const CHOOSABLE_TRANSFORMS = [
   "fixed",
   "rules",
 ] as const satisfies readonly Transform[];
+
+/** Recipes that map straight from one ERP field, so a source picker applies (FE-01). The
+ * others (calculate, condition, fixed, rules, format) take their inputs some other way. */
+export const SOURCE_TRANSFORMS: readonly Transform[] = ["copy", "lookup", "translate"];
+
+/** Every distinct ERP field used as a source anywhere in this direction's mapping — the
+ * pool a source picker offers (FE-01). Target fields often share a source field, so this
+ * keeps the first sample seen for each name. */
+export function availableSources(fields: FieldMapping[], direction: MappingDirection): SourceField[] {
+  const byName = new Map<string, SourceField>();
+  for (const f of fields) {
+    if (f.direction !== direction) continue;
+    for (const s of f.sources) {
+      if (!byName.has(s.name)) byName.set(s.name, s);
+    }
+  }
+  return [...byName.values()];
+}
 
 /** Recipes shown with the brand tag in the list; "unset" gets the warning tag. */
 export function transformTone(t: Transform): "brand" | "warning" | "neutral" {

@@ -49,6 +49,10 @@ export interface FieldMappingChange {
   transform: Transform;
   /** New choice per missing-value policy ID. */
   missing: Record<Id, MissingChoice>;
+  /** The source field picked for a Copy/Look up/Translate mapping (FE-01). `undefined`
+   * leaves the field's sources as they are - other recipes (Calculate, Rules, ...) keep
+   * whatever multi-field sources they already have. */
+  source?: string | null;
 }
 
 export interface MappingApi {
@@ -113,13 +117,28 @@ function mappingSet(ref: VersionRef): MappingSet {
   return { typeId: ref.typeId, version: ref.version, ...fx, fields: visible(fx.fields) };
 }
 
-function applyChange(target: FieldMapping, change: FieldMappingChange): FieldMapping {
+/** The sample already recorded for this source field name, anywhere in the document. */
+function sourceSample(fields: FieldMapping[], name: string): string {
+  for (const f of fields) {
+    const found = f.sources.find((s) => s.name === name);
+    if (found) return found.sample;
+  }
+  return "";
+}
+
+function applyChange(target: FieldMapping, change: FieldMappingChange, fields: FieldMapping[]): FieldMapping {
   const missing = target.missing.map((p) => {
     const choice = change.missing[p.id] ?? p.choice;
     if (!p.choices.includes(choice)) throw new RejectedError(`"${choice}" can't be used for: ${p.situation}`);
     return { ...p, choice };
   });
-  return { ...target, transform: change.transform, missing };
+  const sources =
+    change.source === undefined
+      ? target.sources
+      : change.source === null
+        ? []
+        : [{ name: change.source, sample: sourceSample(fields, change.source) }];
+  return { ...target, transform: change.transform, missing, sources };
 }
 
 export const fixtureMappingApi: MappingApi = {
@@ -188,11 +207,11 @@ export const fixtureMappingApi: MappingApi = {
     const existing = fx.fields[i];
     if (!existing) throw new NotFoundError("Field mapping");
     if (existing.connectionId !== null || scope === "type") {
-      fx.fields[i] = applyChange(existing, change);
+      fx.fields[i] = applyChange(existing, change, fx.fields);
     } else {
       if (!fx.connection) throw new RejectedError("This ERP type has no connection to save changes for.");
       const own: FieldMapping = {
-        ...applyChange(existing, change),
+        ...applyChange(existing, change, fx.fields),
         id: newId("mapping"),
         connectionId: fx.connection.id,
         replaces: existing.id,

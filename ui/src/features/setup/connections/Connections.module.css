@@ -72,6 +72,23 @@
   min-width: 0;
 }
 
+.backLink {
+  display: none;
+  align-self: flex-start;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+@media (width <= 640px) {
+  .selected .list {
+    display: none;
+  }
+
+  .selected .backLink {
+    display: inline-flex;
+  }
+}
+
 .header {
   display: flex;
   flex-direction: column;

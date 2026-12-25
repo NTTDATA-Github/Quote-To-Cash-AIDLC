@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { clsx } from "clsx";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Button, Caption, Cluster, Code, ErrorText, Select } from "@/components";
 import type { FieldMappingChange } from "@/data/mapping/api";
 import {
@@ -13,7 +13,14 @@ import {
 import type { Id } from "@/data/types";
 import { oneOf } from "@/lib/ids";
 import styles from "./Mapping.module.css";
-import { CHOOSABLE_TRANSFORMS, missingLabel, TRANSFORM_LABEL } from "./mappingWording";
+import {
+  availableSources,
+  CHOOSABLE_TRANSFORMS,
+  missingLabel,
+  SOURCE_TRANSFORMS,
+  TRANSFORM_LABEL,
+} from "./mappingWording";
+import { SourcePicker } from "./SourcePicker";
 import { TestIt } from "./TestIt";
 
 interface FieldDetailProps {
@@ -48,7 +55,31 @@ export function FieldDetail({
   const howId = useId();
   const [transform, setTransform] = useState<Transform>(field.transform);
   const [missing, setMissing] = useState(initialMissing(field));
-  const dirty = transform !== field.transform || field.missing.some((m) => missing[m.id] !== m.choice);
+  const initialSource = field.sources[0]?.name ?? null;
+  const [source, setSource] = useState<string | null>(initialSource);
+  const [pickerOpen, setPickerOpen] = useState(
+    SOURCE_TRANSFORMS.includes(field.transform) && field.sources.length === 0,
+  );
+  const needsSource = SOURCE_TRANSFORMS.includes(transform);
+  const sourcePool = useMemo(
+    () => availableSources(set.fields, field.direction),
+    [set.fields, field.direction],
+  );
+  const chosenSample = source ? sourcePool.find((s) => s.name === source)?.sample : undefined;
+  const dirty =
+    transform !== field.transform ||
+    field.missing.some((m) => missing[m.id] !== m.choice) ||
+    (needsSource && source !== initialSource);
+
+  function chooseTransform(t: Transform) {
+    setTransform(t);
+    if (SOURCE_TRANSFORMS.includes(t) && !source) setPickerOpen(true);
+  }
+
+  // A chosen source previews as its own sample value - exact for Copy, an approximation
+  // for Look up/Translate until the field is saved and the real engine runs it.
+  const previewValue = needsSource && source ? (chosenSample ?? field.sampleResult) : field.sampleResult;
+  const previewUnset = !(needsSource && source) && field.transform === "unset";
 
   const scopeText =
     field.connectionId !== null && set.connection
@@ -70,17 +101,50 @@ export function FieldDetail({
 
       <div>
         <h3 className={styles.lab}>Made from</h3>
-        {field.sources.length === 0 ? (
-          <Caption>No {erpShortName} field chosen yet.</Caption>
+        {readOnly || !needsSource ? (
+          field.sources.length === 0 ? (
+            <Caption>No {erpShortName} field chosen yet.</Caption>
+          ) : (
+            <ul className={styles.sources}>
+              {field.sources.map((s) => (
+                <li key={s.name} className={styles.source}>
+                  <span className={styles.sourceName}>{s.name}</span>
+                  <span className={styles.sourceSample}>{s.sample === "" ? '""' : s.sample}</span>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : source && !pickerOpen ? (
+          <div className={styles.sourcesRow}>
+            <span className={styles.source}>
+              <span className={styles.sourceName}>{source}</span>
+              <span className={styles.sourceSample}>{chosenSample === "" ? '""' : chosenSample}</span>
+            </span>
+            <Button
+              size="small"
+              onClick={() => {
+                setPickerOpen(true);
+              }}
+            >
+              Change
+            </Button>
+          </div>
         ) : (
-          <ul className={styles.sources}>
-            {field.sources.map((s) => (
-              <li key={s.name} className={styles.source}>
-                <span className={styles.sourceName}>{s.name}</span>
-                <span className={styles.sourceSample}>{s.sample === "" ? '""' : s.sample}</span>
-              </li>
-            ))}
-          </ul>
+          <SourcePicker
+            erpShortName={erpShortName}
+            options={sourcePool}
+            onPick={(name) => {
+              setSource(name);
+              setPickerOpen(false);
+            }}
+            onCancel={
+              source
+                ? () => {
+                    setPickerOpen(false);
+                  }
+                : undefined
+            }
+          />
         )}
       </div>
 
@@ -106,7 +170,7 @@ export function FieldDetail({
                 aria-pressed={t === transform}
                 className={clsx(styles.recipe, t === transform && styles.recipeOn)}
                 onClick={() => {
-                  setTransform(t);
+                  chooseTransform(t);
                 }}
               >
                 {TRANSFORM_LABEL[t]}
@@ -150,11 +214,9 @@ export function FieldDetail({
         </div>
       </div>
 
-      <div
-        className={clsx(styles.sample, field.transform === "unset" ? styles.sampleUnset : styles.sampleDone)}
-      >
+      <div className={clsx(styles.sample, previewUnset ? styles.sampleUnset : styles.sampleDone)}>
         <span className={styles.sampleLabel}>With sample order {set.sampleOrder}</span>
-        <span className={styles.sampleValue}>{field.sampleResult}</span>
+        <span className={styles.sampleValue}>{previewValue}</span>
       </div>
 
       {field.missing.length > 0 && (
@@ -209,6 +271,8 @@ export function FieldDetail({
                 onClick={() => {
                   setTransform(field.transform);
                   setMissing(initialMissing(field));
+                  setSource(initialSource);
+                  setPickerOpen(false);
                 }}
               >
                 Discard changes
@@ -217,7 +281,12 @@ export function FieldDetail({
                 variant="primary"
                 disabled={!dirty || saving}
                 onClick={() => {
-                  onSave({ fieldId: field.id, transform, missing });
+                  onSave({
+                    fieldId: field.id,
+                    transform,
+                    missing,
+                    source: needsSource ? source : undefined,
+                  });
                 }}
               >
                 {saving ? "Saving…" : "Save field to draft"}

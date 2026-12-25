@@ -112,6 +112,21 @@ describe("Orders", () => {
     expect(await screen.findByText("1–25 of 30")).toBeInTheDocument();
   });
 
+  it("marks the layout as a single-order view, with a back link, only when an order is explicitly selected (FE-07)", async () => {
+    const { list } = await openOrders();
+    const indexHeading = await screen.findByRole("heading", { name: "CDW-PO-10422", level: 2 });
+    expect(indexHeading.closest('[class*="layout"]')).not.toHaveClass(/selected/);
+    expect(screen.queryByRole("link", { name: /Back to orders/ })).not.toBeInTheDocument();
+
+    const second = rows(list)[1]!;
+    await userEvent.setup().click(second);
+
+    const detailHeading = await screen.findByRole("heading", { name: "PO-10431", level: 2 });
+    expect(detailHeading.closest('[class*="layout"]')).toHaveClass(/selected/);
+    const back = screen.getByRole("link", { name: /Back to orders/ });
+    expect(back).toHaveAttribute("href", "/orders");
+  });
+
   it("keeps the filters when an order is selected", async () => {
     const { user, list, router } = await openOrders("/orders?problem=true");
     await screen.findByRole("heading", { name: "CDW-PO-10422", level: 2 });
