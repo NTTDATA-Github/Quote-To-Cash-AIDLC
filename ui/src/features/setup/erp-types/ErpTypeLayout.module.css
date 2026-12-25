@@ -3,3 +3,19 @@
   font-weight: 600;
   text-decoration: none;
 }
+
+.panel {
+  animation: panel-in var(--duration-base) var(--ease-standard);
+}
+
+@keyframes panel-in {
+  from {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
