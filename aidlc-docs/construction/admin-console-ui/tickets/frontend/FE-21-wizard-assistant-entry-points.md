@@ -55,3 +55,69 @@ assistant backends (BE-02/BE-13's real extraction) already answer elsewhere in t
 - [ ] Both reuse the existing FE-14/PL-04 visual pattern and an existing backend service —
       no new assistant backend, no mocked chat
 - [ ] The wizard's existing step validation/gating is unaffected
+
+## Resolution (2026-12-25)
+
+**Field Mapping step (real, as scoped):** `StepMapping.tsx` now renders the existing
+`MappingChatPanel` (`ui/src/features/setup/erp-types/mapping/MappingChatPanel.tsx`) directly inside
+the wizard, right after "View the standard mapping" — the exact same component, same real BE-13
+GraphQL extraction, `ErpTypeOverviewPage` already reuses type-level (`fieldLabel={null}`), with no
+new props and no new backend code. The version it talks about is resolved with the same
+`pickVersion`/`isReadOnly` helpers `useErpType()` uses elsewhere (`openDraft ?? live`), via a plain
+`useQuery(queries.erpType(type.id))` — the same type id the wizard's "View the standard mapping"
+link already points at, so the chat is always about the same document that link opens. This query
+is additive only: the step's own form/save/gating never depend on it. One structural fix was needed
+to do this correctly: `MappingChatPanel` renders its own `<form>` for the message box, so it cannot
+be nested inside `StepMapping`'s own `<form>` (invalid HTML, and it triggered a React
+`validateDOMNesting` warning in a first pass). The panel is rendered as a sibling *after* the
+step's `<form>` closes, not inside it — same step component, still "without leaving the wizard",
+still never submits or interferes with the step's own save.
+
+**Sign-in step (judgment call — scoped down, not real AI):** investigated reusing
+`MappingChatProposer`/`ConnectionOverrideProposer` (the only two real chat/proposal services in the
+operator GraphQL API — `src/api/graphql/operator/schema.py`'s `proposeFieldMappingChange` and
+`proposeConnectionFieldOverride`) for sign-in Q&A. Both `FieldMappingChatProposer.propose` and
+`ConnectionOverrideProposer.propose` (`src/modules/integration/erp/type_document/application/ports.py`)
+take a `fields: list[FieldMapping | OverridableField]` and extract a *structured field-mapping
+change* from it — the prompt-building (`domain/chat_proposal.py`'s `build_system_prompt`) and
+response parsing are both written specifically around that shape. Sign-in has no fields to propose a
+change to — username, password, login URL, expiry date are not mapped fields, and the wizard's own
+sign-in schema supports exactly one method (`password`) today. Bending either proposer to answer a
+free-text sign-in question would mean inventing a new prompt/parse shape under the service's name,
+not reusing it — exactly the "disproportionate" case the ticket calls out. No other real
+chat/Q&A primitive exists in this codebase (`AssistantPrompt` is a dumb input box; every real caller
+of it is one of these same two proposers).
+
+So the Sign-in step gets a plain, static reference instead: `SignInHelp.tsx`, a small `<details>`
+disclosure (collapsed by default, the same dismissible-disclosure idiom `ErrorState.tsx` already
+uses for its own "Error detail") titled "Sign-in questions?" with a `CircleHelp` icon — deliberately
+*not* the FE-14/PL-04 accent `Panel` + `SparkleIcon` pattern, because that visual language means "a
+live, LLM-backed box" everywhere else it appears in this app, and this isn't one. Its five Q&A
+entries are grounded only in copy this step already shows or the app already guarantees (dedicated
+integration user, where the password vault goes, what the test-sign-in error text is, the invite
+flow, the 14-day expiry reminder) — nothing invented. A caption inside it says plainly "Fixed
+reference answers below, not a live assistant." This satisfies the ticket's own fallback ("if no real
+backend service genuinely fits... it is better to clearly scope that down... than to fake a chat
+response") rather than acceptance criterion 1 as originally written; see below.
+
+**Acceptance criteria, as shipped:** the Field Mapping criterion and the "no mocked chat" / "gating
+unaffected" criteria are met as written. The Sign-in criterion ("a working, real (not mocked)
+assistant entry point") is **not** met as literally written, by deliberate, documented judgment
+call — it ships as a real, honestly-labeled static help panel instead, per the ticket's own
+explicit fallback for exactly this situation.
+
+**Left out of scope, and why:** a generic free-text Q&A LLM backend for sign-in — would be a new
+assistant backend, which both the ticket and the acceptance criteria explicitly rule out; SAP's
+"sales area"/client-number nuances in the sign-in FAQ — the wizard's own sign-in step doesn't collect
+or show SAP client number today (that only appears on the already-live `ConnectionDetailView`), so
+the FAQ stays accurate by staying generic rather than describing fields this step doesn't have.
+
+**Tests:** `ui/src/features/setup/connections/wizard/SignInHelp.test.tsx` (the disclosure is
+collapsed by default, opens/closes, never touches the network),
+`ui/src/features/setup/connections/wizard/StepSignIn.test.tsx` (the entry point appears in the real
+wizard step; "Save and test sign-in" validation is unchanged), and
+`ui/src/features/setup/connections/wizard/StepMapping.test.tsx` (the real chat panel proposes and
+applies a change via the real GraphQL operations, and "Continue" still saves the step's own mapping
+choice). `cd ui && npm run check` (tsc --noEmit, eslint --max-warnings 0, stylelint, prettier
+--check, vitest run) exits 0 — 161 tests pass across 33 files. No Python files were touched, so the
+backend CI gates were not run.
