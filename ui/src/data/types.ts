@@ -58,6 +58,41 @@ export interface ErpTypeDetail {
   connections: ConnectionUse[];
 }
 
+// ---------- ERP type assistant draft ----------
+// What the "add ERP type with the assistant" screen (FE-08) shows while a type has never
+// gone live: the assistant's read of the shared documents, laid out as one item per thing
+// it worked out, some needing an explicit check before the draft can be approved.
+
+export interface AssistantDraftItem {
+  id: Id;
+  title: string;
+  summary: string;
+  /** Needs an explicit "Looks right"/"Change it" before the draft can be approved. */
+  needsCheck: boolean;
+  /** Why the assistant isn't sure; set only when `needsCheck` is true. */
+  question?: string;
+  /** Where in the shared documents this came from, for "See where this came from". */
+  source: string;
+}
+
+export type AssistantDraftDocumentKind = "pdf" | "json";
+
+export interface AssistantDraftDocument {
+  id: Id;
+  label: string;
+  kind: AssistantDraftDocumentKind;
+}
+
+export interface AssistantDraft {
+  typeId: Id;
+  typeName: string;
+  items: AssistantDraftItem[];
+  /** What the assistant read to produce this draft. */
+  documents: AssistantDraftDocument[];
+  /** What each real connection of this type will need, to sign in and route orders. */
+  credentialFields: string[];
+}
+
 // ---------- Shell ----------
 
 export interface ConsoleCounts {
