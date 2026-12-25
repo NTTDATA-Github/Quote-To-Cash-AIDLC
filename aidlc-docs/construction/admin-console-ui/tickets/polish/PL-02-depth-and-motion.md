@@ -4,6 +4,7 @@ title: Give surfaces real depth and give state changes real motion
 category: Polish
 severity: Medium
 source: UI/UX polish-pass audit (2026-12-24)
+status: Closed (commit 10f0e38)
 ---
 
 # Give surfaces real depth and give state changes real motion
