@@ -4,6 +4,7 @@ title: Give the login page and other full-page states the product's own identity
 category: Polish
 severity: Medium
 source: UI/UX polish-pass audit (2026-12-24), observed directly on /login
+status: Closed (commit 2c063a1)
 ---
 
 # Give the login page and other full-page states the product's own identity
