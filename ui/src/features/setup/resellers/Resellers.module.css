@@ -22,6 +22,9 @@
 
 /* Detail */
 .warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--wf);
 }
 
@@ -234,6 +237,11 @@
   background: var(--wb);
   color: var(--wf);
   font-size: 14px;
+}
+
+.warningIcon {
+  margin-right: 6px;
+  vertical-align: text-top;
 }
 
 .done {

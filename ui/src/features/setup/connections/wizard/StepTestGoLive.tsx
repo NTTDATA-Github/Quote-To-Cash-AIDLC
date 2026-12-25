@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { clsx } from "clsx";
+import { Check, TriangleAlert, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Button, Caption, CodeBlock, ErrorText } from "@/components";
 import { connectionsApi } from "@/data/connections/api";
@@ -11,10 +12,10 @@ import type { StepProps } from "./useStepSave";
 import styles from "./Wizard.module.css";
 import { WizardFooter } from "./WizardFooter";
 
-const MARK: Record<DryRunCheck["outcome"], { glyph: string; word: string; className?: string }> = {
-  passed: { glyph: "✓", word: "Passed:" },
-  warning: { glyph: "!", word: "Warning:", className: styles.checkWarning },
-  failed: { glyph: "✕", word: "Failed:", className: styles.checkFailed },
+const MARK: Record<DryRunCheck["outcome"], { icon: typeof Check; word: string; className?: string }> = {
+  passed: { icon: Check, word: "Passed:" },
+  warning: { icon: TriangleAlert, word: "Warning:", className: styles.checkWarning },
+  failed: { icon: X, word: "Failed:", className: styles.checkFailed },
 };
 
 export function StepTestGoLive({ draft, type }: StepProps) {
@@ -72,11 +73,12 @@ export function StepTestGoLive({ draft, type }: StepProps) {
           <ol className={styles.checklist} aria-label="Test order checks">
             {result.checks.map((check) => {
               const mark = MARK[check.outcome];
+              const Icon = mark.icon;
               const fixStep = check.fixStep === undefined ? undefined : toWizardStep(check.fixStep);
               return (
                 <li key={check.label} className={clsx(styles.checkItem, mark.className)}>
                   <span className={styles.checkMark} aria-hidden="true">
-                    {mark.glyph}
+                    <Icon size={14} />
                   </span>
                   <span>
                     <span className="visually-hidden">{mark.word} </span>

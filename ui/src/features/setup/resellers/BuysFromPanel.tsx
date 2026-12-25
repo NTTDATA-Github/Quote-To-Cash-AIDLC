@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -48,7 +49,10 @@ function CustomerIdCell({ resellerId, row }: { resellerId: string; row: BuysFrom
         {row.erpCustomerId ? (
           <Code>{row.erpCustomerId}</Code>
         ) : (
-          <span className={styles.warn}>▲ Not set, orders held</span>
+          <span className={styles.warn}>
+            <TriangleAlert aria-hidden="true" size={12} />
+            Not set, orders held
+          </span>
         )}
         <Button
           size="small"

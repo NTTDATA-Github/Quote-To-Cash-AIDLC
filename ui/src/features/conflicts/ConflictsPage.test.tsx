@@ -52,9 +52,9 @@ describe("Conflicts", () => {
     expect(rows[0]).toHaveTextContent("Overdue 9d");
     expect(rows[0]).toHaveTextContent("operator1");
     expect(rows[1]).toHaveTextContent("AI hint");
-    expect(rows[1]).toHaveTextContent("✕High");
+    expect(rows[1]).toHaveTextContent("High");
     expect(rows[2]).toHaveTextContent("Due in 5h");
-    expect(rows[3]).toHaveTextContent("▲Medium");
+    expect(rows[3]).toHaveTextContent("Medium");
     expect(within(rows[1]!).getByText("Overdue 2d")).toHaveClass(/overdue/);
 
     expect(rows[0]).toHaveAttribute("aria-current", "true");

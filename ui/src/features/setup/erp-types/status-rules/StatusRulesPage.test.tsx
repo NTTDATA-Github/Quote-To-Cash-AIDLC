@@ -36,7 +36,7 @@ describe("Status rules", () => {
   it("shows which rule wins for typed values", async () => {
     const { user } = await openStatusRules();
     const trace = await screen.findByRole("list", { name: "How the rules were checked" });
-    expect(within(trace).getByText("✓ matches, wins").closest("li")).toHaveTextContent("Accepted");
+    expect(within(trace).getByText("matches, wins").closest("li")).toHaveTextContent("Accepted");
 
     const rejection = screen.getByRole("textbox", { name: "OverallSDDocumentRejectionSts" });
     await user.type(rejection, "C");

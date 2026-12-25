@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { Check, X } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import {
@@ -196,7 +197,7 @@ function FixWithAssistant({ connection }: { connection: ConnectionDetail }) {
               {proposal.checks.map((c) => (
                 <li key={c.label}>
                   <span className={c.passed ? styles.ok : styles.bad} aria-hidden="true">
-                    {c.passed ? "✓" : "✕"}
+                    {c.passed ? <Check size={14} /> : <X size={14} />}
                   </span>{" "}
                   <span className="visually-hidden">{c.passed ? "Passed:" : "Failed:"}</span> {c.label}
                 </li>

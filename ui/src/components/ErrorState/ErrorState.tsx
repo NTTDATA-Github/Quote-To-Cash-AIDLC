@@ -1,3 +1,4 @@
+import { TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "../Button/Button";
 import styles from "./ErrorState.module.css";
@@ -19,9 +20,7 @@ export function ErrorState({
 }) {
   return (
     <div role="alert" className={styles.error}>
-      <span className={styles.icon} aria-hidden="true">
-        ⚠
-      </span>
+      <TriangleAlert className={styles.icon} size={24} aria-hidden="true" />
       <p className={styles.heading}>{heading}</p>
       {detail && (
         <details className={styles.details}>

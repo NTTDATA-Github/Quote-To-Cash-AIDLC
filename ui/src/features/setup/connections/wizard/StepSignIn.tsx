@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
+import { Check } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Button, ErrorText, Field, TextInput } from "@/components";
 import { connectionsApi } from "@/data/connections/api";
@@ -133,7 +134,7 @@ export function StepSignIn({ draft, type }: StepProps) {
         {saved && (
           <p role="status" className={styles.success}>
             <span className={styles.successMark} aria-hidden="true">
-              ✓
+              <Check size={14} />
             </span>
             {saved}
           </p>
