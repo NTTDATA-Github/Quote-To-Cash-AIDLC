@@ -49,22 +49,6 @@
   color: var(--wf);
 }
 
-.warnStrong {
-  color: var(--wf);
-  font-weight: 600;
-}
-
-.inlineForm {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px;
-}
-
-.inlineForm > [role="alert"] {
-  flex-basis: 100%;
-}
-
 .dialogForm {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

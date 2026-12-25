@@ -62,3 +62,42 @@ already-long wizard), not a loss of a real feature.
       (checked by search, not assumed).
 - [ ] Existing wizard/subsidiary tests pass with the step removed, updated to match the
       new step count rather than skipped.
+
+## Resolution (2026-12-24)
+
+Removed both surfaces entirely, per BE-11/BE-16's "no product catalog, ever" decision.
+
+**Wizard**: deleted `StepProducts.tsx`. The wizard is now 6 steps (was 7); step 7 "Test
+and go live" is renumbered to step 6. `WIZARD_STEPS` (`search.ts`), `STEP_INFO`
+(`steps.ts`), `shownStep`'s clamp, and `WizardFooter`'s `step` prop in
+`StepTestGoLive.tsx` all updated to match. Removed `matchedText` (`steps.ts`),
+`productsSchema`/`toProductsPatch`/`ProductsValues` and the unused `goLiveSchema`
+(`schemas.ts`), and the `.codeInput`/`.unmatched`/`.upload`/`.upload:focus-within` rules
+from `Wizard.module.css`.
+
+**Data layer**: removed `DraftProduct`/`ProductMatchResult` and the `products` field from
+`ConnectionDraft`/`DraftPatch` (`connections/types.ts`); removed `uploadProductMatches`/
+`copyProductMatches`, `matchRows`/`readText`/`CODE`, and the products branch of
+`applyPatch` from `connections/api.ts` (that whole file was then rewritten for BE-05/BE-25
+— see those tickets); removed `portalProductFixtures`/`productMatchFixtures` and
+`copySource` (only ever used by the product-copy feature) from `connections/fixtures.ts`.
+
+**Subsidiary detail**: removed the `Products` component and its call site from
+`SubsidiaryDetailView.tsx` (including its already-real-backend placeholder branch —
+"Product code matching isn't wired to the real backend yet" — which is now moot).
+Removed `productOwner`/`products` from `ConnectionOption`/`SubsidiaryDetail`
+(`subsidiaries/types.ts`), `matchProduct` from `SubsidiariesApi` and both its fixture and
+real-backend implementations (`subsidiaries/api.ts`), and the matching fields from
+`ConnectionRecord`/fixture data (`subsidiaries/fixtures.ts`). Deleted the one test that
+exercised the removed panel (`SubsidiariesPage.test.tsx`, "matches an unmatched product
+code") rather than skip it.
+
+Also fixed, found in the course of this: the wizard's draft-ID URL-search validation
+regex (`DRAFT_ID` in `search.ts`) only allowed hyphens, not underscores — harmless while
+every draft ID was fixture-generated with a hyphen (`newId`), but would have silently
+dropped a real, backend-generated `draft_<hex>` ID (BE-05) from the URL. Fixed to allow
+both.
+
+Verified: `npm run check` is clean (typecheck, eslint --max-warnings 0, stylelint,
+prettier, vitest) with the step removed and no orphaned reference anywhere in the
+repository (checked by `grep`, not assumed).

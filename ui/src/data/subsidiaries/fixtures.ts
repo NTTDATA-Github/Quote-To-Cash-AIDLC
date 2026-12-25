@@ -22,9 +22,7 @@ export interface ConnectionRecord {
   companyLabel: string;
   companies: { id: string; name: string; currency: string }[];
   currency: string;
-  productOwner: string;
   statusRulesVersion: number;
-  products: { matched: number; unmatched: string[] };
 }
 
 export interface SubsidiaryRecord {
@@ -61,9 +59,7 @@ export const connectionFixtures: ConnectionRecord[] = [
       { id: "9", name: "Harbor Supply Co.", currency: "USD" },
     ],
     currency: "USD",
-    productOwner: "NetSuite account 1234567",
     statusRulesVersion: 3,
-    products: { matched: 142, unmatched: ["NW-MON-27"] },
   },
   {
     id: "ns-7654321",
@@ -80,9 +76,7 @@ export const connectionFixtures: ConnectionRecord[] = [
       { id: "3", name: "Brightline Canada", currency: "CAD" },
     ],
     currency: "USD",
-    productOwner: "NetSuite account 7654321",
     statusRulesVersion: 3,
-    products: { matched: 88, unmatched: [] },
   },
   {
     id: "sap-eu",
@@ -96,9 +90,7 @@ export const connectionFixtures: ConnectionRecord[] = [
     companyLabel: "SAP sales area",
     companies: [],
     currency: "EUR",
-    productOwner: "Northwind SAP, EU",
     statusRulesVersion: 1,
-    products: { matched: 310, unmatched: [] },
   },
   {
     id: "sap-us",
@@ -112,9 +104,7 @@ export const connectionFixtures: ConnectionRecord[] = [
     companyLabel: "SAP sales area",
     companies: [],
     currency: "USD",
-    productOwner: "Northwind SAP, US",
     statusRulesVersion: 1,
-    products: { matched: 205, unmatched: [] },
   },
   {
     id: "northstar-odoo",
@@ -131,9 +121,7 @@ export const connectionFixtures: ConnectionRecord[] = [
       { id: "2", name: "Northstar Canada", currency: "CAD" },
     ],
     currency: "USD",
-    productOwner: "Northstar Odoo",
     statusRulesVersion: 1,
-    products: { matched: 64, unmatched: [] },
   },
 ];
 

@@ -1,4 +1,4 @@
-export const WIZARD_STEPS = [1, 2, 3, 4, 5, 6, 7] as const;
+export const WIZARD_STEPS = [1, 2, 3, 4, 5, 6] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
 
 /** URL state of the Connect wizard: the open step and the saved draft it edits. */
@@ -13,7 +13,7 @@ export function toWizardStep(value: unknown): WizardStep | undefined {
   return WIZARD_STEPS.find((s) => s === n);
 }
 
-const DRAFT_ID = /^[A-Za-z0-9-]{1,80}$/;
+const DRAFT_ID = /^[A-Za-z0-9_-]{1,80}$/;
 
 export function validateConnectWizardSearch(search: Record<string, unknown>): ConnectWizardSearch {
   const out: ConnectWizardSearch = {};

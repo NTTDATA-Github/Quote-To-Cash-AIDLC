@@ -39,8 +39,6 @@ export interface ConnectionOption {
   companies: ErpCompany[];
   /** Currency of orders through this connection when the ERP company has none of its own (SAP). */
   currency: string;
-  /** Who owns the product codes, for example "NetSuite account 1234567". */
-  productOwner: string;
   /** The live status rules version of the connection's ERP type. */
   statusRulesVersion: number;
   subsidiaryCount: number;
@@ -107,8 +105,6 @@ export interface SubsidiaryDetail extends SubsidiarySummary {
   companyNameInErp: string | null;
   pendingMove: PendingMove | null;
   resellers: { total: number; top: ResellerUse[] };
-  /** Product codes are shared by every subsidiary on the connection. */
-  products: { matched: number; unmatched: string[] };
 }
 
 export interface AddSubsidiaryInput {

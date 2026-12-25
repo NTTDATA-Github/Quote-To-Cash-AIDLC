@@ -407,43 +407,13 @@
   font-size: 14px;
 }
 
-/* ---------- Subsidiaries and products ---------- */
+/* ---------- Subsidiaries ---------- */
 .code4 {
   width: 90px;
 }
 
 .code2 {
   width: 70px;
-}
-
-.codeInput {
-  width: 180px;
-}
-
-.unmatched {
-  display: block;
-  margin-top: 2px;
-  color: var(--wf);
-  font-size: 13px;
-}
-
-.upload {
-  display: inline-flex;
-  position: relative;
-  align-items: center;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--lines);
-  border-radius: 8px;
-  background: var(--raised);
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.upload:focus-within {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
 }
 
 /* ---------- Test and go live ---------- */

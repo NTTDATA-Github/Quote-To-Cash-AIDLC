@@ -53,12 +53,6 @@ export interface SubsidiariesApi {
   setRoute: (input: SetRouteInput) => Promise<SubsidiaryDetail>;
   /** Asks to move the subsidiary to another connection. Nothing changes until it is approved. */
   requestMove: (input: RequestMoveInput) => Promise<SubsidiaryDetail>;
-  /** Matches a product code to the ERP's code. Codes are shared by the connection's subsidiaries. */
-  matchProduct: (input: {
-    subsidiaryId: Id;
-    productCode: string;
-    erpCode: string;
-  }) => Promise<SubsidiaryDetail>;
   addSubsidiary: (input: AddSubsidiaryInput) => Promise<SubsidiaryDetail>;
 }
 
@@ -98,7 +92,6 @@ function toOption(c: ConnectionRecord): ConnectionOption {
     companyKind: c.companyKind,
     companyLabel: c.companyLabel,
     currency: c.currency,
-    productOwner: c.productOwner,
     statusRulesVersion: c.statusRulesVersion,
     subsidiaryCount: users.length,
     companies: c.companies.map((co) => {
@@ -159,7 +152,6 @@ function toDetail(s: SubsidiaryRecord): SubsidiaryDetail {
     companyNameInErp: company?.name ?? null,
     pendingMove: s.pendingMove,
     resellers: { total: s.resellers.length, top: ranked(s.resellers).slice(0, 3) },
-    products: c.products,
   };
 }
 
@@ -212,18 +204,6 @@ export const fixtureApi: SubsidiariesApi = {
     if (to.id === s.connectionId) throw new RejectedError(`${s.name} already uses ${to.name}.`);
     if (switchOverOn < todayIso()) throw new RejectedError("The switch-over date can't be in the past.");
     s.pendingMove = { toConnectionId: to.id, toConnectionName: to.name, switchOverOn, note };
-    return respond(toDetail(s));
-  },
-
-  matchProduct: async ({ subsidiaryId, productCode, erpCode }) => {
-    const s = subsidiaryRecord(subsidiaryId);
-    const c = connectionRecord(s.connectionId);
-    if (!c.products.unmatched.includes(productCode)) throw new NotFoundError(`Product ${productCode}`);
-    if (!erpCode.trim()) throw new RejectedError("Enter the ERP's product code.");
-    c.products = {
-      matched: c.products.matched + 1,
-      unmatched: c.products.unmatched.filter((p) => p !== productCode),
-    };
     return respond(toDetail(s));
   },
 
@@ -362,10 +342,6 @@ function toConnectionOption(c: AdminErpInstance, subsidiaries: SubsidiaryFull[])
     companyLabel: meta.companyLabel,
     companies,
     currency: owner?.currency ?? "",
-    // No "product owner" concept exists on the real backend (a fixture-only cosmetic
-    // string, e.g. "NetSuite account 1234567") — the connection's own label is the
-    // closest honest stand-in. ponytail: revisit if this needs its own field.
-    productOwner: c.label,
     statusRulesVersion: c.typeVersion,
     subsidiaryCount: owner ? 1 : 0,
   };
@@ -446,9 +422,6 @@ function toDetailGql(
           }
         : null,
     resellers,
-    // No backend concept of per-connection product-code matching exists yet (BE-09's
-    // report) — shown as unavailable rather than a misleading "0 matched".
-    products: { matched: 0, unmatched: [] },
   };
 }
 
@@ -508,12 +481,6 @@ export const graphqlApi: SubsidiariesApi = {
       note,
     });
     return graphqlApi.subsidiary(subsidiaryId);
-  },
-
-  // No backend mutation matches a product code to an ERP code yet (BE-09's report) —
-  // refused clearly rather than silently doing nothing.
-  matchProduct: () => {
-    throw new RejectedError("Matching product codes isn't wired to the real backend yet.");
   },
 
   addSubsidiary: async (input) => {

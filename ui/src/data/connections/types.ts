@@ -192,18 +192,6 @@ export interface WizardErpType {
   standardFieldCount: number;
   /** A few fields of a customised mapping, shown as an example. */
   mappingPreview: MappingPreviewRow[];
-  /** A connection of the same type whose product codes can be copied. */
-  copySource: { connectionId: Id; label: string } | null;
-}
-
-export interface DraftProduct {
-  productId: Id;
-  /** Portal product name, for example 'Laptop 14" (TG11)'. */
-  name: string;
-  /** Portal product code, for example "TG11". */
-  code: string;
-  unit: string;
-  erpCode: string | null;
 }
 
 export interface DraftSignIn {
@@ -227,7 +215,6 @@ export interface ConnectionDraft {
   signIn: DraftSignIn;
   subsidiaries: ConnectionSubsidiary[];
   mapping: "standard" | "custom";
-  products: DraftProduct[];
 }
 
 export interface DraftPatch {
@@ -238,20 +225,11 @@ export interface DraftPatch {
   signIn?: Pick<DraftSignIn, "method" | "loginUrl" | "appId" | "secretExpiresOn">;
   subsidiaries?: ConnectionSubsidiary[];
   mapping?: "standard" | "custom";
-  products?: { productId: Id; erpCode: string | null }[];
 }
 
 export interface SignInInvite {
   email: string;
   expiresAt: string;
-}
-
-export interface ProductMatchResult {
-  draft: ConnectionDraft;
-  /** Products that got a code. */
-  matched: { productId: Id; erpCode: string }[];
-  /** Rows of the file that matched no portal product. */
-  skippedRows: number;
 }
 
 export type DryRunOutcome = "passed" | "warning" | "failed";
