@@ -19,7 +19,13 @@ from src.modules.integration.erp.domain.status_mapping import map_native_status
 
 from ..domain.checks import DocumentCheck, compute_checks
 from ..domain.diff import changed_line_numbers
-from ..domain.errors import InvalidDocument, StaleOverride, StaleVersion, TypeDocumentNotFound
+from ..domain.errors import (
+    InstanceOverrideNotFound,
+    InvalidDocument,
+    StaleOverride,
+    StaleVersion,
+    TypeDocumentNotFound,
+)
 from ..domain.evaluate import ExampleRun, FieldTestResult, StatusTrial, run_example, run_field_rule
 from ..domain.evaluate import run_status_trial as _run_status_trial
 from ..domain.models import (
@@ -88,6 +94,15 @@ class TypeDocumentService:
     def _effective_for_edit(self, erp_type: str) -> TypeDocumentVersion | None:
         return self._documents.get_draft(erp_type) or self._documents.get_live(erp_type)
 
+    def _effective_override(self, erp_instance_id: str) -> InstanceOverride | None:
+        """The override the editor/preview should show for this connection (BE-26): its
+        own in-progress draft if one exists, else its live version — same draft-or-live
+        precedence `_effective_for_edit` uses for the type-level document. Never used by
+        real delivery; see `_live_override` for that."""
+        return self._overrides.get_draft(erp_instance_id) or self._overrides.get_live(
+            erp_instance_id
+        )
+
     def get_document_view(self, erp_type: str, connection_id: str | None = None) -> DocumentView:
         current = self._effective_for_edit(erp_type)
         if current is None:
@@ -143,7 +158,7 @@ class TypeDocumentService:
     ) -> list[MergedFieldMapping]:
         current = self._effective_for_edit(erp_type)
         content = current.content if current else TypeDocumentContent()
-        override = self._overrides.get(connection_id) if connection_id else None
+        override = self._effective_override(connection_id) if connection_id else None
         rows: list[MergedFieldMapping] = []
         replaced_ids: set[str] = set()
         overrides_by_replaces = override.content.field_overrides if override else {}
@@ -166,7 +181,7 @@ class TypeDocumentService:
     ) -> list[StatusRuleSpec]:
         current = self._effective_for_edit(erp_type)
         content = current.content if current else TypeDocumentContent()
-        override = self._overrides.get(connection_id) if connection_id else None
+        override = self._effective_override(connection_id) if connection_id else None
         rule_overrides = override.content.status_rule_overrides if override else {}
         rows: list[StatusRuleSpec] = []
         replaced_ids: set[str] = set()
@@ -257,12 +272,11 @@ class TypeDocumentService:
     def _live_override(self, erp_type: str, connection_id: str | None) -> InstanceOverride | None:
         if connection_id is None:
             return None
-        override = self._overrides.get(connection_id)
-        if override is None or override.status != "live":
-            # A pending draft override must never reach delivery (BE-17) — it reverts this
-            # connection to the type-level document until the draft is itself approved.
-            return None
-        return override
+        # `get_live` (BE-26) only ever returns the one version actually marked live — a
+        # pending draft override must never reach delivery (BE-17), and now that drafts
+        # and live versions are separate rows, saving a new draft can't take this away:
+        # the live version keeps applying, unaffected, until the draft is itself approved.
+        return self._overrides.get_live(connection_id)
 
     def get_error_settings(self, erp_type: str) -> tuple[list, object]:
         current = self._effective_for_edit(erp_type)
@@ -277,7 +291,7 @@ class TypeDocumentService:
         return self._live_content(erp_type).error_rules
 
     def _merge(self, live_content: TypeDocumentContent, connection_id: str) -> TypeDocumentContent:
-        override = self._overrides.get(connection_id)
+        override = self._effective_override(connection_id)
         if override is None:
             return live_content
         field_overrides = override.content.field_overrides
@@ -386,35 +400,47 @@ class TypeDocumentService:
     def save_instance_override_draft(
         self, erp_instance_id: str, erp_type: str, content_text: str, author: str
     ) -> InstanceOverride:
+        """Always writes a brand-new version (BE-26) — never a row this connection's
+        currently-live override (if any) also occupies, so that live version keeps
+        applying to real orders, unaffected, for as long as this draft stays unapproved."""
         try:
             content = InstanceOverrideContent.model_validate_json(content_text)
         except (ValueError, ValidationError) as exc:
             raise InvalidDocument(str(exc)) from exc
         now = datetime.now(UTC).isoformat()
+        new_version = self._overrides.max_version(erp_instance_id) + 1
         override = InstanceOverride(
             erp_instance_id=erp_instance_id,
             erp_type=erp_type,
+            version=new_version,
             status="draft",
             content=content,
             updated_at=now,
             updated_by=author,
         )
-        self._overrides.save(override)
+        self._overrides.add(override)
         return override
 
-    def approve_instance_override(self, erp_instance_id: str, approver: str) -> InstanceOverride:
-        override = self._overrides.get(erp_instance_id)
+    def approve_instance_override(
+        self, erp_instance_id: str, version: int, approver: str
+    ) -> InstanceOverride:
+        """Promotes one draft version to live (BE-26, mirrors `approve_version` above) —
+        any previously-live version for this instance is retired in the same atomic
+        `mark_live` call, never deleted."""
+        override = self._overrides.get_version(erp_instance_id, version)
         if override is None:
-            raise TypeDocumentNotFound(erp_instance_id)
+            raise InstanceOverrideNotFound(f"{erp_instance_id} v{version}")
         now = datetime.now(UTC).isoformat()
-        approved = override.model_copy(
-            update={"status": "live", "approved_at": now, "approved_by": approver}
-        )
-        self._overrides.save(approved)
-        return approved
+        self._overrides.mark_live(erp_instance_id, version, approver, now)
+        live = self._overrides.get_live(erp_instance_id)
+        assert live is not None  # mark_live just promoted this exact version
+        return live
 
     def get_instance_override(self, erp_instance_id: str) -> InstanceOverride | None:
-        return self._overrides.get(erp_instance_id)
+        """The override to show in the editor/"own changes" read projection: this
+        connection's in-progress draft if it has one, else its live version (BE-26) —
+        never used to decide what real delivery sends, see `_live_override` for that."""
+        return self._effective_override(erp_instance_id)
 
     def current_version(self, erp_type: str) -> int:
         """The document version a chat proposal is made against — capture this at propose
@@ -436,12 +462,12 @@ class TypeDocumentService:
         """Merges one chat-proposed field override (BE-02) into this connection's existing
         override draft — unlike `save_instance_override_draft`, which replaces the whole
         document, this touches only `field_key` and keeps every other override exactly as
-        it was. `base_token` must be the current override's `updated_at` (`None` when there
-        is none yet) — a stale value means someone else saved first since the proposal was
-        made. Like `save_instance_override_draft`, this always writes a fresh `draft`: if
-        the current override is `live`, that stays in effect for real orders (BE-17) until
-        this draft is itself approved again."""
-        current = self._overrides.get(erp_instance_id)
+        it was. `base_token` must be the current (draft-or-live) override's `updated_at`
+        (`None` when there is none yet) — a stale value means someone else saved first
+        since the proposal was made. Like `save_instance_override_draft`, this always
+        writes a fresh version (BE-26): if the current override is `live`, that stays in
+        effect for real orders (BE-17) until this new draft is itself approved."""
+        current = self._effective_override(erp_instance_id)
         current_token = current.updated_at if current is not None else None
         if base_token != current_token:
             raise StaleOverride(expected=current_token, got=base_token)
@@ -459,15 +485,17 @@ class TypeDocumentService:
         content = current.content if current is not None else InstanceOverrideContent()
         field_overrides = {**content.field_overrides, field_key: new_field}
         new_content = content.model_copy(update={"field_overrides": field_overrides})
+        new_version = self._overrides.max_version(erp_instance_id) + 1
         updated = InstanceOverride(
             erp_instance_id=erp_instance_id,
             erp_type=erp_type,
+            version=new_version,
             status="draft",
             content=new_content,
             updated_at=datetime.now(UTC).isoformat(),
             updated_by=author,
         )
-        self._overrides.save(updated)
+        self._overrides.add(updated)
         return updated
 
     def preview_override_examples(
@@ -525,6 +553,24 @@ class TypeDocumentService:
 
     # ---------- checks ----------
 
+    def _effective_overrides_for_type(self, erp_type: str) -> list[InstanceOverride]:
+        """One row per instance of `erp_type` — its own in-progress draft if it has one,
+        else its live version (BE-26's `_effective_override`, applied across every
+        instance `list_for_type` returns versions for) — what the `connections` check
+        should validate against, matching what the editor itself shows for each one."""
+        by_instance: dict[str, list[InstanceOverride]] = {}
+        for row in self._overrides.list_for_type(erp_type):
+            by_instance.setdefault(row.erp_instance_id, []).append(row)
+        effective: list[InstanceOverride] = []
+        for rows in by_instance.values():
+            drafts = [r for r in rows if r.status == "draft"]
+            draft = max(drafts, key=lambda r: r.version) if drafts else None
+            live = next((r for r in rows if r.status == "live"), None)
+            chosen = draft or live
+            if chosen is not None:
+                effective.append(chosen)
+        return effective
+
     def _compute_checks(
         self,
         erp_type: str,
@@ -535,7 +581,7 @@ class TypeDocumentService:
     ) -> list[DocumentCheck]:
         secret_refs = self._secret_refs_for(erp_type)
         overrides_by_instance = {
-            o.erp_instance_id: o.content for o in self._overrides.list_for_type(erp_type)
+            o.erp_instance_id: o.content for o in self._effective_overrides_for_type(erp_type)
         }
         return compute_checks(
             json_error=json_error,

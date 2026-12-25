@@ -9,6 +9,7 @@ import pytest
 
 from src.modules.integration.erp.type_document.application.service import TypeDocumentService
 from src.modules.integration.erp.type_document.domain.errors import (
+    InstanceOverrideNotFound,
     StaleOverride,
     StaleVersion,
     TypeDocumentNotFound,
@@ -229,6 +230,41 @@ def test_apply_instance_field_override_rejects_an_unknown_field() -> None:
             base_token=None,
             author="bot",
         )
+
+
+def test_save_instance_override_draft_then_approve_goes_live() -> None:
+    svc = _service()
+    content = {"field_overrides": {}, "status_rule_overrides": {}}
+    draft = svc.save_instance_override_draft("conn-1", "ODOO", json.dumps(content), "alice")
+    assert draft.status == "draft"
+    assert draft.version == 1
+
+    approved = svc.approve_instance_override("conn-1", draft.version, approver="bob")
+    assert approved.status == "live"
+    assert approved.version == 1
+    assert approved.approved_by == "bob"
+    assert svc.get_instance_override("conn-1").status == "live"
+
+
+def test_approve_instance_override_rejects_an_unknown_version() -> None:
+    svc = _service()
+    with pytest.raises(InstanceOverrideNotFound):
+        svc.approve_instance_override("conn-1", 1, approver="bob")
+
+
+def test_a_second_draft_is_a_new_version_not_a_replacement() -> None:
+    """BE-26: `save_instance_override_draft` always writes a fresh version, so a second
+    save can never land on the row an earlier, already-approved version still occupies."""
+    svc = _service()
+    content = {"field_overrides": {}, "status_rule_overrides": {}}
+    first = svc.save_instance_override_draft("conn-1", "ODOO", json.dumps(content), "alice")
+    svc.approve_instance_override("conn-1", first.version, approver="bob")
+
+    second = svc.save_instance_override_draft("conn-1", "ODOO", json.dumps(content), "carol")
+    assert second.version == first.version + 1
+    assert second.status == "draft"
+    # the editor sees the new draft; the first version, now live, is untouched
+    assert svc.get_instance_override("conn-1") == second
 
 
 def test_preview_override_examples_replays_saved_examples_against_the_new_rule() -> None:
