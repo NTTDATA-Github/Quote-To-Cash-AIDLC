@@ -151,7 +151,7 @@ export function StepTestGoLive({ draft, type }: StepProps) {
         </>
       )}
       <WizardFooter
-        step={7}
+        step={6}
         draftId={draft.id}
         pending={goLive.isPending}
         error={goLive.error ? `Couldn't go live. ${goLive.error.message}` : undefined}

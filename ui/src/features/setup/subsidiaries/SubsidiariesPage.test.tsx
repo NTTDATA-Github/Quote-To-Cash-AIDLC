@@ -160,28 +160,6 @@ describe("Subsidiaries list", () => {
     expect(within(within(panel).getByRole("table")).getAllByRole("row")).toHaveLength(47);
     expect(panel).toHaveTextContent("All 46, by orders in the last 30 days.");
   });
-
-  it("matches an unmatched product code", async () => {
-    const { user } = await openList("/setup/subsidiaries/sub-meridian");
-    const products = await screen.findByRole("region", { name: "Products" });
-    expect(products).toHaveTextContent("142 matched · 1 not matched");
-    expect(products).toHaveTextContent(
-      "Product codes belong to NetSuite account 1234567, so all 3 of its subsidiaries share them.",
-    );
-
-    await user.click(within(products).getByRole("button", { name: "Match NW-MON-27" }));
-    await user.click(within(products).getByRole("button", { name: "Save match" }));
-    expect(within(products).getByText("Enter the NetSuite item code.")).toBeInTheDocument();
-
-    await user.type(
-      within(products).getByRole("textbox", { name: /NetSuite code for NW-MON-27/ }),
-      "MON-27-BLK",
-    );
-    await user.click(within(products).getByRole("button", { name: "Save match" }));
-    expect(await within(products).findByText("143")).toBeInTheDocument();
-    expect(products).not.toHaveTextContent("not matched");
-    expect(within(products).queryByRole("button", { name: /Match/ })).not.toBeInTheDocument();
-  });
 });
 
 describe("Add subsidiary", () => {

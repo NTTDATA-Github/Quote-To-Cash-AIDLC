@@ -137,6 +137,12 @@ from src.modules.integration.webhooks_outbound.infrastructure.postgres import (
 from src.modules.reference.approvals.application.service import ApprovalService
 from src.modules.reference.approvals.infrastructure.memory import MemoryApprovalRepository
 from src.modules.reference.approvals.infrastructure.postgres import PostgresApprovalRepository
+from src.modules.reference.connection_drafts.infrastructure.memory import (
+    InMemoryConnectionDraftRepository,
+)
+from src.modules.reference.connection_drafts.infrastructure.postgres import (
+    PostgresConnectionDraftRepository,
+)
 from src.modules.reference.erp_instances.application.service import ErpInstanceService
 from src.modules.reference.erp_instances.infrastructure.memory import InMemoryErpInstanceRepository
 from src.modules.reference.erp_instances.infrastructure.postgres import (
@@ -236,6 +242,9 @@ if TYPE_CHECKING:
         WebhookEndpointRepository,
     )
     from src.modules.reference.approvals.domain.models import ApprovalRequest
+    from src.modules.reference.connection_drafts.application.ports import (
+        ConnectionDraftRepository,
+    )
     from src.modules.reference.erp_instances.application.ports import (
         ErpInstanceRepository,
         NativeConnectionProbe,
@@ -651,6 +660,10 @@ class Container:
     bus: InMemoryMessageBus | None  # None in the postgres profile (no synchronous bus)
     drain: Callable[[], None]  # memory: bus.run_until_empty; postgres: no-op, worker drains
     erp_instances: ErpInstanceRepository
+    # BE-05: the Connect wizard's own server-side draft state (one row per in-progress
+    # setup) — never read/written by anything outside the `connectionDraft*`/
+    # `createConnectionFromDraft` GraphQL surface.
+    connection_drafts: ConnectionDraftRepository
     bindings: BindingRepository
     resellers: ResellerRepository
     order_processor: OrderProcessor
@@ -999,6 +1012,7 @@ def _build_memory_container(settings: Settings) -> Container:
     invoice_service = InvoiceService(EventSourcedRepository(event_store, Invoice, publisher=bus))
 
     erp_instances = InMemoryErpInstanceRepository()
+    connection_drafts = InMemoryConnectionDraftRepository()
     bindings = InMemoryBindingRepository()
     resellers = InMemoryResellerRepository()
     quotes = InMemoryQuoteRepository()
@@ -1187,6 +1201,7 @@ def _build_memory_container(settings: Settings) -> Container:
         bus=bus,
         drain=bus.run_until_empty,
         erp_instances=erp_instances,
+        connection_drafts=connection_drafts,
         bindings=bindings,
         resellers=resellers,
         order_processor=processor,
@@ -1490,6 +1505,7 @@ def _build_postgres_container(settings: Settings) -> Container:
     invoice_service = InvoiceService(EventSourcedRepository(event_store, Invoice))
 
     erp_instances = PostgresErpInstanceRepository(session_factory)
+    connection_drafts = PostgresConnectionDraftRepository(session_factory)
     bindings = PostgresBindingRepository(session_factory)
     resellers = PostgresResellerRepository(session_factory)
     quotes = PostgresQuoteRepository(session_factory)
@@ -1646,6 +1662,7 @@ def _build_postgres_container(settings: Settings) -> Container:
         bus=None,
         drain=lambda: None,
         erp_instances=erp_instances,
+        connection_drafts=connection_drafts,
         bindings=bindings,
         resellers=resellers,
         order_processor=processor,

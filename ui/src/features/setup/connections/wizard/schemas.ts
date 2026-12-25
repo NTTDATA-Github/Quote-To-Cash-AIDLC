@@ -192,27 +192,3 @@ export function toSubsidiariesPatch(values: SubsidiariesValues, typeId: Id): Dra
 
 export const mappingSchema = z.object({ mapping: z.enum(["standard", "custom"]) });
 export type MappingValues = z.infer<typeof mappingSchema>;
-
-// ---------- Step 6 ----------
-
-export const productsSchema = z.object({
-  products: z.array(
-    z.object({
-      productId: z.string(),
-      erpCode: z
-        .string()
-        .trim()
-        .max(40, "Keep it under 40 characters.")
-        .regex(/^[A-Za-z0-9._-]*$/, "Use letters, digits, dots, dashes or underscores."),
-    }),
-  ),
-});
-export type ProductsValues = z.infer<typeof productsSchema>;
-
-export function toProductsPatch(values: ProductsValues): DraftPatch {
-  return { products: values.products.map((p) => ({ productId: p.productId, erpCode: p.erpCode || null })) };
-}
-
-// ---------- Step 7 ----------
-
-export const goLiveSchema = z.object({});

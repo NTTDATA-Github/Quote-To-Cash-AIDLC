@@ -11,7 +11,6 @@ import { StepChooseErp } from "./StepChooseErp";
 import { StepList } from "./StepList";
 import { StepMapping } from "./StepMapping";
 import { StepNameAddress } from "./StepNameAddress";
-import { StepProducts } from "./StepProducts";
 import { StepSignIn } from "./StepSignIn";
 import { StepSubsidiaries } from "./StepSubsidiaries";
 import { shownStep, STEP_INFO, tipFor } from "./steps";
@@ -140,8 +139,6 @@ function StepBody({
     case 5:
       return <StepMapping {...props} />;
     case 6:
-      return <StepProducts {...props} />;
-    case 7:
       return <StepTestGoLive {...props} />;
   }
 }
@@ -162,7 +159,7 @@ function Wizard({
     <div className={styles.layout}>
       <StepList current={step} reached={draft?.reachedStep ?? 1} draftId={draft?.id} typeName={type?.name} />
       <section className={styles.main} aria-label={`Step ${step}: ${STEP_INFO[step].label}`}>
-        <p className={styles.stepCount}>Step {step} of 7</p>
+        <p className={styles.stepCount}>Step {step} of 6</p>
         <StepBody key={`${draft?.id ?? "new"}-${step}`} step={step} draft={draft} types={types} />
       </section>
       <aside className={styles.aside} aria-label="Help">

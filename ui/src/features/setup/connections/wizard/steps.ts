@@ -34,11 +34,6 @@ export const STEP_INFO: Record<WizardStep, StepInfo> = {
     tip: "Mapping is saved for this connection only. Most teams keep the standard and change a field only when their SAP needs it.",
   },
   6: {
-    label: "Products",
-    sub: "Match product codes",
-    tip: "You can add more matches any time. New products show up here when a held order needs one.",
-  },
-  7: {
     label: "Test and go live",
     sub: "Nothing is sent yet",
     tip: "Go live sends real orders from now on. You can pause the connection at any time.",
@@ -59,16 +54,10 @@ export function stepMark(n: WizardStep, current: WizardStep): StepMark {
   return n < current ? "done" : "next";
 }
 
-/** "Matched 2 products from Northwind, US." after an upload or a copy. */
-export function matchedText(count: number, from: string): string {
-  if (count === 0) return `No products matched ${from}.`;
-  return `Matched ${count} ${count === 1 ? "product" : "products"} ${from}.`;
-}
-
 /** The step to show: the one in the URL, but never past the furthest step the draft reached. */
 export function shownStep(requested: WizardStep | undefined, reachedStep: number | undefined): WizardStep {
   if (reachedStep === undefined) return 1;
-  const reached = toWizardStep(Math.min(7, Math.max(1, reachedStep))) ?? 1;
+  const reached = toWizardStep(Math.min(6, Math.max(1, reachedStep))) ?? 1;
   if (requested === undefined || requested > reached) return reached;
   return requested;
 }

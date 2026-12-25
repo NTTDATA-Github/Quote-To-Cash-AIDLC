@@ -11,14 +11,11 @@ import {
   CopyId,
   ErrorText,
   Facts,
-  Field,
   Panel,
   QueryState,
   Table,
-  TextInput,
 } from "@/components";
 import { subsidiariesApi } from "@/data/subsidiaries/api";
-import { usesGraphql } from "@/data/dataSource";
 import { keys, queries } from "@/data/subsidiaries/queries";
 import type { ResellerUse, SubsidiaryDetail } from "@/data/subsidiaries/types";
 import { ApprovalActions } from "@/features/approvals/ApprovalActions";
@@ -256,115 +253,6 @@ function Resellers({ s }: { s: SubsidiaryDetail }) {
   );
 }
 
-function Products({ s }: { s: SubsidiaryDetail }) {
-  const queryClient = useQueryClient();
-  const [matching, setMatching] = useState<string | null>(null);
-  const [erpCode, setErpCode] = useState("");
-  const [invalid, setInvalid] = useState(false);
-  const match = useMutation({
-    mutationFn: (input: { productCode: string; erpCode: string }) =>
-      subsidiariesApi.matchProduct({ subsidiaryId: s.id, ...input }),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(keys.detail(saved.id), saved);
-      // Codes are shared, so every subsidiary on the connection changed.
-      void queryClient.invalidateQueries({ queryKey: keys.all });
-      setMatching(null);
-      setErpCode("");
-    },
-  });
-  const { matched, unmatched } = s.products;
-  const next = unmatched[0];
-  const others = s.sharedWith.length;
-
-  if (!s.connection) return null;
-
-  if (usesGraphql) {
-    return (
-      <Panel title="Products">
-        <Caption as="p">Product code matching isn't wired to the real backend yet.</Caption>
-      </Panel>
-    );
-  }
-
-  return (
-    <Panel title="Products">
-      <Cluster gap="md">
-        <span>
-          <strong>{matched}</strong> matched
-          {unmatched.length > 0 && (
-            <>
-              {" · "}
-              <span className={styles.warnStrong}>{unmatched.length} not matched</span>
-            </>
-          )}
-        </span>
-        {next && matching === null && (
-          <Button
-            variant="primary"
-            onClick={() => {
-              match.reset();
-              setInvalid(false);
-              setMatching(next);
-            }}
-          >
-            Match <Code>{next}</Code>
-          </Button>
-        )}
-      </Cluster>
-      {matching !== null && (
-        <form
-          className={styles.inlineForm}
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!erpCode.trim()) {
-              setInvalid(true);
-              return;
-            }
-            match.mutate({ productCode: matching, erpCode: erpCode.trim() });
-          }}
-        >
-          <Field
-            label={`${s.connection.erpShortName} code for ${matching}`}
-            hint={invalid ? `Enter the ${s.connection.erpShortName} item code.` : undefined}
-          >
-            <TextInput
-              mono
-              value={erpCode}
-              aria-invalid={invalid}
-              maxLength={60}
-              onChange={(e) => {
-                setErpCode(e.target.value);
-                setInvalid(false);
-              }}
-            />
-          </Field>
-          <Button type="submit" variant="primary" disabled={match.isPending}>
-            {match.isPending ? "Saving…" : "Save match"}
-          </Button>
-          <Button
-            onClick={() => {
-              setMatching(null);
-            }}
-          >
-            Cancel
-          </Button>
-          {match.error && (
-            <p role="alert">
-              <ErrorText>Couldn't save. {match.error.message}</ErrorText>
-            </p>
-          )}
-        </form>
-      )}
-      <Caption as="p">
-        {others > 0
-          ? `Product codes belong to ${s.connection.productOwner}, so all ${others + 1} of its subsidiaries share them.`
-          : `Product codes belong to ${s.connection.productOwner}.`}
-      </Caption>
-    </Panel>
-  );
-}
-
 function StatusTranslation({ s }: { s: SubsidiaryDetail }) {
   const c = s.connection;
   if (!c) return null;
@@ -393,7 +281,6 @@ export function SubsidiaryDetailView({ s }: { s: SubsidiaryDetail }) {
       <Header s={s} />
       <WhereOrdersGo s={s} />
       <Resellers s={s} />
-      <Products s={s} />
       <StatusTranslation s={s} />
     </>
   );

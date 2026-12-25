@@ -96,8 +96,10 @@ from src.modules.reference.approvals.domain.errors import (
     SelfApprovalNotAllowed,
 )
 from src.modules.reference.approvals.domain.models import ApprovalRequest, ApprovalStatus
+from src.modules.reference.connection_drafts.application.service import ConnectionDraftService
+from src.modules.reference.connection_drafts.domain.errors import ConnectionDraftNotFound
 from src.modules.reference.erp_instances.application.service import ErpInstanceService
-from src.modules.reference.erp_instances.domain.erp_catalog import ERP_CATALOG
+from src.modules.reference.erp_instances.domain.erp_catalog import ERP_CATALOG, find_erp
 from src.modules.reference.erp_instances.domain.errors import (
     ErpInstanceNotFound as ErpInstanceNotFoundRef,
 )
@@ -136,6 +138,8 @@ from .types import (
     ConflictFieldType,
     ConflictGroupType,
     ConnectionCheckType,
+    ConnectionDraftPatchInput,
+    ConnectionDraftType,
     ConnectionIncidentType,
     ConnectionOverrideReplyType,
     DeadLetterActionOutcomeType,
@@ -242,6 +246,7 @@ if TYPE_CHECKING:
         WebhookEndpoint,
         WebhookEndpointRepository,
     )
+    from src.modules.reference.connection_drafts.domain.models import ConnectionDraft
     from src.modules.reference.erp_instances.domain.models import ErpInstance
     from src.modules.reference.tenancy.domain.models import Reseller, TenantErpInstanceBinding
     from src.modules.sales.ordering.projections.read_models import OperatorOrderView
@@ -573,6 +578,29 @@ def _erp_instance_to_gql(ctx: GraphQLContext, erp_instance: ErpInstance) -> ErpI
         owning_subsidiary_id=ctx.container.quote_service.erp_instance_owner(
             str(erp_instance.erp_instance_id)
         ),
+    )
+
+
+def _connection_draft_to_gql(draft: ConnectionDraft) -> ConnectionDraftType:
+    secret_info = draft.secret_info
+    draft_secret_info = (
+        SecretInfoType(
+            saved_at=secret_info.saved_at, saved_by=secret_info.saved_by, last4=secret_info.last4
+        )
+        if secret_info is not None
+        else None
+    )
+    return ConnectionDraftType(
+        draft_id=draft.draft_id,
+        type_id=draft.type_id,
+        reached_step=draft.reached_step,
+        name=draft.name,
+        address=draft.address,
+        environment=draft.environment,
+        sign_in=dict(draft.sign_in),
+        secret_info=draft_secret_info,
+        subsidiaries=list(draft.subsidiaries),
+        mapping=draft.mapping,
     )
 
 
@@ -1705,6 +1733,18 @@ class Query:
         return [_erp_instance_to_gql(ctx, c) for c in erp_instances]
 
     @strawberry.field
+    def connection_draft(
+        self, info: Info[GraphQLContext, None], draft_id: str
+    ) -> ConnectionDraftType | None:
+        """BE-05: resumes an in-progress Connect wizard setup — `null` (not an error) for
+        a draft id that doesn't exist, same shape as `subsidiary`'s own "not found" answer;
+        the frontend turns that into its own `NotFoundError`."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        draft = ctx.container.connection_drafts.get(draft_id)
+        return _connection_draft_to_gql(draft) if draft is not None else None
+
+    @strawberry.field
     def bindings(self, info: Info[GraphQLContext, None]) -> list[BindingType]:
         ctx = info.context
         ctx.require_role(*BACK_OFFICE_ROLES)
@@ -2182,6 +2222,150 @@ class Mutation:
             )
         except ValueError as e:
             raise Exception(str(e)) from e
+        return _erp_instance_to_gql(ctx, erp_instance)
+
+    # --- BE-05: Connect wizard draft persistence ---
+    @strawberry.mutation
+    def create_connection_draft(
+        self, info: Info[GraphQLContext, None], type_id: str
+    ) -> ConnectionDraftType:
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        service = ConnectionDraftService(ctx.container.connection_drafts, ctx.container.secrets)
+        try:
+            draft = service.create(type_id)
+        except ValueError as e:
+            raise Exception(str(e)) from e
+        return _connection_draft_to_gql(draft)
+
+    @strawberry.mutation
+    def save_connection_draft(
+        self,
+        info: Info[GraphQLContext, None],
+        draft_id: str,
+        patch: ConnectionDraftPatchInput,
+        reached_step: int,
+    ) -> ConnectionDraftType:
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        service = ConnectionDraftService(ctx.container.connection_drafts, ctx.container.secrets)
+        sign_in = (
+            {
+                "method": patch.sign_in.method,
+                "loginUrl": patch.sign_in.login_url,
+                "appId": patch.sign_in.app_id,
+                "secretExpiresOn": patch.sign_in.secret_expires_on,
+            }
+            if patch.sign_in is not None
+            else None
+        )
+        try:
+            draft = service.save(
+                draft_id,
+                reached_step=reached_step,
+                type_id=patch.type_id,
+                name=patch.name,
+                address=patch.address,
+                environment=patch.environment,
+                sign_in=sign_in,
+                subsidiaries=list(patch.subsidiaries) if patch.subsidiaries is not None else None,
+                mapping=patch.mapping,
+            )
+        except ConnectionDraftNotFound as e:
+            raise Exception("This setup was not found.") from e
+        except ValueError as e:
+            raise Exception(str(e)) from e
+        return _connection_draft_to_gql(draft)
+
+    @strawberry.mutation
+    def delete_connection_draft(self, info: Info[GraphQLContext, None], draft_id: str) -> bool:
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        ctx.container.connection_drafts.remove(draft_id)
+        return True
+
+    @strawberry.mutation
+    def test_connection_draft_sign_in(
+        self,
+        info: Info[GraphQLContext, None],
+        draft_id: str,
+        method: str,
+        login_url: str,
+        app_id: str,
+        secret: str,
+        secret_expires_on: str | None = None,
+    ) -> ConnectionDraftType:
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        service = ConnectionDraftService(ctx.container.connection_drafts, ctx.container.secrets)
+        try:
+            draft = service.test_sign_in(
+                draft_id,
+                method=method,
+                login_url=login_url,
+                app_id=app_id,
+                secret=secret,
+                secret_expires_on=secret_expires_on,
+                saved_by=ctx.username,
+            )
+        except ConnectionDraftNotFound as e:
+            raise Exception("This setup was not found.") from e
+        except ValueError as e:
+            raise Exception(str(e)) from e
+        return _connection_draft_to_gql(draft)
+
+    # --- BE-25: the wizard's "Go live" ---
+    @strawberry.mutation
+    def create_connection_from_draft(
+        self, info: Info[GraphQLContext, None], draft_id: str
+    ) -> ErpInstanceType:
+        """Persists a real `ErpInstance` from a saved draft (BE-05) — the terminal step of
+        the Connect wizard, replacing what used to only push into the frontend's in-memory
+        fixture array. Reuses the same adapter-availability check `dryRunConnectionDraft`
+        (BE-18) already runs, and the exact same register/secret-store path every other
+        connection goes through (`ErpInstanceService.register`), not a second one invented
+        for the wizard. The draft is deleted once the connection exists."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        draft_service = ConnectionDraftService(
+            ctx.container.connection_drafts, ctx.container.secrets
+        )
+        try:
+            draft = draft_service.get(draft_id)
+        except ConnectionDraftNotFound as e:
+            raise Exception("This setup was not found.") from e
+        if not draft.name or not draft.address or not draft.environment:
+            raise Exception("Name and address are missing. Go back to step 2.")
+        erp_type = normalize_erp_type(draft.type_id)
+        try:
+            ctx.container.adapter_for(erp_type)
+        except UnknownErpType as e:
+            raise Exception(f"'{draft.type_id}' isn't supported yet.") from e
+        secret = draft_service.resolve_secret(draft_id)
+        if not secret:
+            raise Exception("Save and test sign-in before going live.")
+        spec = find_erp(erp_type)
+        auth_type = spec.auth_type if spec is not None else "BASIC"
+        service = ErpInstanceService(
+            ctx.container.erp_instances,
+            ctx.container.facts,
+            ctx.container.secrets,
+            ctx.container.erp_probe,
+        )
+        try:
+            erp_instance = service.register(
+                erp_type=erp_type,
+                label=draft.name,
+                base_url=draft.address,
+                credentials={"appId": draft.sign_in.get("appId", "")},
+                secret=secret,
+                auth_type=auth_type,
+                environment="sandbox" if draft.environment == "sandbox" else "production",
+                saved_by=ctx.username,
+            )
+        except ValueError as e:
+            raise Exception(str(e)) from e
+        draft_service.delete(draft_id)
         return _erp_instance_to_gql(ctx, erp_instance)
 
     @strawberry.mutation
