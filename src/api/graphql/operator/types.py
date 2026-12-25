@@ -36,6 +36,19 @@ def _latest_line_item_codes(ctx: GraphQLContext, order_id: str) -> dict[str, str
 
 
 @strawberry.type
+class GlobalSearchResultType:
+    """One match from the top-nav "Search or ask" box's literal search (BE-03).
+    `entityType` is "order" | "connection" | "subsidiary" | "reseller" | "conflict" —
+    the frontend already knows each entity's own route, so this carries only the id,
+    not a server-built URL."""
+
+    entity_type: str
+    id: str
+    title: str
+    subtitle: str
+
+
+@strawberry.type
 class NotificationType:
     delivery_id: str
     tenant_id: str

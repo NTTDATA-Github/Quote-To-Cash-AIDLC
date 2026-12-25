@@ -120,6 +120,7 @@ from src.modules.sales.quoting.domain.models import EndCustomer, QuoteLine
 from src.shared.erp_auth import AuthType
 from src.shared.erp_probe import SampleRequestSpec
 from src.shared.money import Money, TaxRate
+from src.shared.search import SearchCandidate, rank_matches
 from src.shared.types import BindingId, ErpInstanceId, OrderId, TenantId, WebhookEndpointId
 
 from .types import (
@@ -155,6 +156,7 @@ from .types import (
     ExampleRunType,
     FieldMappingType,
     FieldTestResultType,
+    GlobalSearchResultType,
     HealthPointType,
     InvestigationType,
     LocationType,
@@ -312,6 +314,89 @@ def _failed_delivery_order_ids(ctx: GraphQLContext) -> set[str]:
         for d in ctx.container.webhook_deliveries.list_all()
         if d.status is DeliveryStatus.FAILED
     }
+
+
+def _global_search_candidates(ctx: GraphQLContext) -> list[SearchCandidate]:
+    """BE-03: one `SearchCandidate` per order/connection/subsidiary/reseller/open
+    conflict, for the top-nav box's literal search. Builds straight from the same raw
+    projections/domain objects the other list queries already read (never the full
+    `_order_to_gql`/`_erp_instance_to_gql` conversions — a nav search needs only an id,
+    a title and a subtitle, not an order's lines or a connection's checks)."""
+    candidates: list[SearchCandidate] = []
+
+    resellers = ctx.container.resellers.list_all()
+    reseller_name_by_tenant = {str(r.tenant_id): r.name for r in resellers}
+
+    for view in ctx.container.projections.list_operator_views():
+        reseller_name = reseller_name_by_tenant.get(view.tenant_id, view.tenant_id)
+        candidates.append(
+            SearchCandidate(
+                entity_type="order",
+                id=view.order_id,
+                title=view.client_reference or view.order_id,
+                subtitle=f"Order · {reseller_name}",
+                fields=(
+                    view.order_id,
+                    view.client_reference,
+                    view.erp_order_id or "",
+                    view.parties.end_customer_name,
+                    reseller_name,
+                ),
+            )
+        )
+
+    for instance in ctx.container.erp_instances.list_all():
+        candidates.append(
+            SearchCandidate(
+                entity_type="connection",
+                id=str(instance.erp_instance_id),
+                title=instance.label,
+                subtitle=f"Connection · {instance.erp_type}",
+                fields=(str(instance.erp_instance_id), instance.label, instance.erp_type),
+            )
+        )
+
+    for company in ctx.container.quote_service.list_subsidiaries():
+        candidates.append(
+            SearchCandidate(
+                entity_type="subsidiary",
+                id=company.subsidiary_id,
+                title=company.name,
+                subtitle=f"Subsidiary · {company.country}",
+                fields=(company.subsidiary_id, company.name),
+            )
+        )
+
+    for reseller in resellers:
+        candidates.append(
+            SearchCandidate(
+                entity_type="reseller",
+                id=str(reseller.tenant_id),
+                title=reseller.name,
+                subtitle="Reseller",
+                fields=(str(reseller.tenant_id), reseller.name),
+            )
+        )
+
+    for conflict in ctx.container.conflicts.list():
+        if not ctx.container.conflicts.is_open(conflict):
+            continue
+        category = conflict.category or classify(conflict.reason_code, conflict.reason).value
+        try:
+            label = LABELS[ConflictCategory(category)]
+        except ValueError:
+            label = category
+        candidates.append(
+            SearchCandidate(
+                entity_type="conflict",
+                id=conflict.conflict_id,
+                title=label,
+                subtitle=f"Conflict · order {conflict.order_id}",
+                fields=(conflict.conflict_id, conflict.order_id, conflict.reason, label),
+            )
+        )
+
+    return candidates
 
 
 def _order_to_gql(
@@ -1417,6 +1502,26 @@ class Query:
             return _conflict_to_gql(ctx.container.conflicts.get(conflict_id))
         except ConflictNotFound:
             return None
+
+    @strawberry.field
+    def global_search(
+        self, info: Info[GraphQLContext, None], query: str
+    ) -> list[GlobalSearchResultType]:
+        """BE-03: the top-nav "Search or ask" box's literal half — ranked exact/fuzzy
+        matches by name or id across orders, connections, subsidiaries, resellers and
+        open conflicts, for the frontend to navigate straight to (FE-06). Scoped to
+        literal search only; see the ticket's resolution notes for why "ask" (natural-
+        language) is deliberately deferred rather than built as a fourth bespoke
+        assistant pattern."""
+        ctx = info.context
+        ctx.require_role(*BACK_OFFICE_ROLES)
+        matches = rank_matches(query, _global_search_candidates(ctx))
+        return [
+            GlobalSearchResultType(
+                entity_type=m.entity_type, id=m.id, title=m.title, subtitle=m.subtitle
+            )
+            for m in matches
+        ]
 
     @strawberry.field
     def conflict_groups(

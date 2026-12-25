@@ -1602,3 +1602,22 @@ export const REQUEST_SUBSIDIARY_MOVE_MUTATION = /* GraphQL */ `
     }
   }
 `;
+
+// --- BE-03: top-nav "Search or ask" box, literal search half ---
+export interface GlobalSearchResult {
+  entityType: "order" | "connection" | "subsidiary" | "reseller" | "conflict";
+  id: string;
+  title: string;
+  subtitle: string;
+}
+
+export const GLOBAL_SEARCH_QUERY = /* GraphQL */ `
+  query GlobalSearch($query: String!) {
+    globalSearch(query: $query) {
+      entityType
+      id
+      title
+      subtitle
+    }
+  }
+`;

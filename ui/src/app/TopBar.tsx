@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { TabLink, TabNav } from "@/components";
 import { queries } from "@/data/queries";
 import { ProfileMenu } from "./ProfileMenu";
+import { SearchBox } from "./SearchBox";
 import styles from "./TopBar.module.css";
 
 const SETUP_TABS = [
@@ -62,22 +63,7 @@ export function TopBar({ inSetup }: { inSetup: boolean }) {
         </nav>
 
         <div className={styles.end}>
-          <label className={styles.search}>
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="M20 20l-3.5-3.5" />
-            </svg>
-            <input className={styles.searchInput} aria-label="Search or ask" placeholder="Search or ask" />
-            <kbd className={styles.kbd}>Ctrl K</kbd>
-          </label>
+          <SearchBox />
           <ProfileMenu />
         </div>
       </div>
