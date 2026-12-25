@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, Column, DateTime, MetaData, String, Table, exists, select
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, MetaData, String, Table, exists, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
@@ -61,6 +61,9 @@ orders_table = Table(
     Column("subsidiary_id", String, nullable=False, server_default=""),
     Column("end_customer_name", String, nullable=False, server_default=""),
     Column("ship_to", String, nullable=False, server_default=""),
+    # BE-04: True when client_reference is the ERP's own order id/number, not the
+    # reseller's real PO number — set only by OrderObserved (ERP-adopted orders).
+    Column("client_reference_is_erp_native", Boolean, nullable=False, server_default="false"),
 )
 
 order_status_history_table = Table(
@@ -122,6 +125,7 @@ class PostgresOrderProjectionStore:
         client_reference: str,
         lines: list[OrderLineView],
         parties: Parties | None = None,
+        client_reference_is_erp_native: bool = False,
     ) -> None:
         parties = parties or Parties()
         session = self._session_factory()
@@ -138,6 +142,7 @@ class PostgresOrderProjectionStore:
                     subsidiary_id=parties.subsidiary_id,
                     end_customer_name=parties.end_customer_name,
                     ship_to=parties.ship_to,
+                    client_reference_is_erp_native=client_reference_is_erp_native,
                 )
                 .on_conflict_do_nothing(index_elements=["order_id"])
             )
@@ -408,4 +413,5 @@ class PostgresOrderProjectionStore:
             delivery_status=delivery_status(lines),
             invoice_status=invoice_status(lines),
             parties=self._parties(row),
+            client_reference_is_erp_native=bool(row.client_reference_is_erp_native),
         )

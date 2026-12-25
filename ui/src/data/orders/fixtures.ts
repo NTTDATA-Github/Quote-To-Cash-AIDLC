@@ -90,6 +90,9 @@ const NATIVE_STATUS: Record<OrderStatus, string> = {
 
 interface Seed {
   number: string;
+  /** BE-04: True when `number` stands in for a real PO — the reseller sent none, so it
+   * is our own order id or the ERP's own order number instead. */
+  numberIsErpNative?: boolean;
   id?: string;
   status: OrderStatus;
   reseller: ResellerKey;
@@ -191,6 +194,7 @@ function buildOrder(seed: Seed, index: number): OrderDetail {
   return {
     id,
     number: seed.number,
+    numberIsErpNative: seed.numberIsErpNative ?? false,
     status: seed.status,
     reseller,
     resellerName: reseller.name,
@@ -229,6 +233,7 @@ function designOrder(): OrderDetail {
   return {
     id: "ord_b6cea829ac44",
     number: "CDW-PO-10422",
+    numberIsErpNative: false,
     status: "confirmed",
     reseller: resellers.tnt_demo,
     resellerName: resellers.tnt_demo.name,
@@ -344,6 +349,7 @@ const NAMED: Seed[] = [
   },
   {
     number: "ord_b87128ea26ba",
+    numberIsErpNative: true,
     id: "ord_b87128ea26ba",
     status: "rejected",
     reseller: "tnt_demo",

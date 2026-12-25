@@ -418,6 +418,10 @@ class ConfigEngineAdapter:
             client_reference=str(order.get("client_reference") or order["erp_order_id"]),
             lines=tuple(lines),
             erp_company_id=str(order.get("erp_company_id") or ""),
+            # The profile's own `client_reference_is_erp_native` extract (evaluated on the
+            # raw reseller-reference field, before the `||` fallback chain collapses it) —
+            # BE-04. Defaults to False for a profile that doesn't define it.
+            client_reference_is_erp_native=bool(order.get("client_reference_is_erp_native")),
         )
 
     def fetch_partner_orders(self, target: ErpTarget, partner_id: str) -> list[ErpPartnerOrder]:
@@ -453,6 +457,10 @@ class ConfigEngineAdapter:
                     client_reference=str(row.get("client_reference") or row["erp_order_id"]),
                     lines=tuple(lines),
                     erp_company_id=str(row.get("erp_company_id") or ""),
+                    # BE-04: see `_fetch_order`'s matching field above — SAP's profile has
+                    # no reseller-reference field at all, so its extract hard-codes this
+                    # to the JMESPath literal `` `true` `` instead of negating one.
+                    client_reference_is_erp_native=bool(row.get("client_reference_is_erp_native")),
                 )
             )
         return orders

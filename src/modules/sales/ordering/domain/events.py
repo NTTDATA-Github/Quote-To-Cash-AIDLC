@@ -51,6 +51,10 @@ class OrderObserved(DomainEvent):
     routed_to_erp_instance_id: str
     erp_order_id: str
     subsidiary_id: str = ""
+    # BE-04: True when `client_reference` is not the reseller's own PO number but the
+    # ERP's own order id/number, used because no reseller reference exists. Defaults to
+    # False so events stored before this field was added still deserialize.
+    client_reference_is_erp_native: bool = False
 
 
 @register_event

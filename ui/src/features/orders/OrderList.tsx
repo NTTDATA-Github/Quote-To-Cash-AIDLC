@@ -41,6 +41,7 @@ export function OrderList({ data, search, impliedCurrentId, onPage }: OrderListP
                 </span>
                 <span className={styles.orderWhere}>
                   {o.reseller.shortName} · {o.subsidiary.name}
+                  {o.numberIsErpNative && <> · no PO on file</>}
                 </span>
               </NavListLink>
             );

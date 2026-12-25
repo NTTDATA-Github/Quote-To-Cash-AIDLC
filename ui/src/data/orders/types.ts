@@ -17,6 +17,9 @@ export interface OrderSummary {
   id: Id;
   /** The reseller's PO number, or our own order ID when the reseller sent none. */
   number: string;
+  /** True when `number` is our own order ID or the ERP's own order number, not a real
+   * PO the reseller sent — only possible for an order adopted straight from the ERP. */
+  numberIsErpNative: boolean;
   status: OrderStatus;
   reseller: Named & { shortName: string };
   subsidiary: Named;

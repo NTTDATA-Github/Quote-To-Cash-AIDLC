@@ -129,6 +129,10 @@ class OperatorOrder:
     # The owning ERP instance's display label, or null if there is none yet — a single
     # cheap lookup, not the event-stream read `events`/`lines.erpItemCode` need.
     connection_label: str | None
+    # BE-04: True when `client_reference` is the ERP's own order id/number standing in for
+    # a PO number, not a real reseller PO — only possible for an order adopted straight
+    # from the ERP, never one submitted through the normal reseller flow.
+    client_reference_is_erp_native: bool
 
     @strawberry.field(
         description="This order's narrative timeline (received/checked/sent/status "

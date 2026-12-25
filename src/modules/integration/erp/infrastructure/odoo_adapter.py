@@ -236,6 +236,7 @@ class OdooAdapter:
                         client_reference=str(order.get("client_order_ref") or name),
                         lines=tuple(lines),
                         erp_company_id=company,
+                        client_reference_is_erp_native=not order.get("client_order_ref"),
                     )
                 )
             return found

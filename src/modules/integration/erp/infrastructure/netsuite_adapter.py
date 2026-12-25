@@ -298,7 +298,10 @@ class NetSuiteAdapter:
             ]
             reference = str(body.get("externalId") or body.get("tranId") or erp_order_id)
             return ErpPartnerOrder(
-                erp_order_id=erp_order_id, client_reference=reference, lines=tuple(lines)
+                erp_order_id=erp_order_id,
+                client_reference=reference,
+                lines=tuple(lines),
+                client_reference_is_erp_native=not body.get("externalId"),
             )
         except _NetSuiteError:
             return None
@@ -337,6 +340,7 @@ class NetSuiteAdapter:
                         client_reference=reference,
                         lines=tuple(lines),
                         erp_company_id=str(row.get("subsidiary") or ""),
+                        client_reference_is_erp_native=not row.get("externalid"),
                     )
                 )
             return found

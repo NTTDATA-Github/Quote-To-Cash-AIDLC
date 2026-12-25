@@ -52,6 +52,7 @@ class Order(Aggregate):
         super().__init__(id)
         self.tenant_id: TenantId = TenantId("")
         self.client_reference: str = ""
+        self.client_reference_is_erp_native: bool = False
         self.quote_id: str = ""
         self.subsidiary_id: str = ""
         self.end_customer_name: str = ""
@@ -126,6 +127,7 @@ class Order(Aggregate):
         erp_instance_id: str,
         erp_order_id: str,
         subsidiary_id: str = "",
+        client_reference_is_erp_native: bool = False,
     ) -> Order:
         """Adopt a sales order that already exists in the ERP. Does not emit
         `OrderReadyForDelivery`, so nothing turns around and creates one."""
@@ -149,6 +151,7 @@ class Order(Aggregate):
                 routed_to_erp_instance_id=erp_instance_id,
                 erp_order_id=erp_order_id,
                 subsidiary_id=subsidiary_id,
+                client_reference_is_erp_native=client_reference_is_erp_native,
             )
         )
         return order
@@ -392,6 +395,7 @@ class Order(Aggregate):
     def _apply_OrderObserved(self, e: OrderObserved) -> None:
         self.tenant_id = TenantId(e.tenant_id)
         self.client_reference = e.client_reference
+        self.client_reference_is_erp_native = e.client_reference_is_erp_native
         self.lines = [OrderLine.from_dict(line) for line in e.lines]
         self.product_keys = list(e.product_keys)
         self.owning_erp_instance_id = ErpInstanceId(e.routed_to_erp_instance_id)
@@ -454,6 +458,7 @@ class Order(Aggregate):
         return {
             "tenant_id": str(self.tenant_id),
             "client_reference": self.client_reference,
+            "client_reference_is_erp_native": self.client_reference_is_erp_native,
             "quote_id": self.quote_id,
             "subsidiary_id": self.subsidiary_id,
             "end_customer_name": self.end_customer_name,
@@ -475,6 +480,7 @@ class Order(Aggregate):
     def restore(self, state: dict[str, Any]) -> None:
         self.tenant_id = TenantId(state["tenant_id"])
         self.client_reference = state["client_reference"]
+        self.client_reference_is_erp_native = state.get("client_reference_is_erp_native", False)
         self.quote_id = state.get("quote_id", "")
         self.subsidiary_id = state.get("subsidiary_id", "")
         self.end_customer_name = state.get("end_customer_name", "")

@@ -76,12 +76,18 @@ class ErpPartnerOrderLine:
 
 @dataclass(frozen=True)
 class ErpPartnerOrder:
-    """A sales order that already exists in the ERP. `erp_order_id` is its document name."""
+    """A sales order that already exists in the ERP. `erp_order_id` is its document name.
+
+    `client_reference_is_erp_native` is True when `client_reference` is not the
+    reseller's own PO number but a stand-in the adapter fell back to (the ERP's own
+    order id, or its own document number) because no reseller reference field was set
+    (or, for SAP, exists at all) — BE-04."""
 
     erp_order_id: str
     client_reference: str
     lines: tuple[ErpPartnerOrderLine, ...]
     erp_company_id: str = ""
+    client_reference_is_erp_native: bool = False
 
 
 @dataclass(frozen=True)

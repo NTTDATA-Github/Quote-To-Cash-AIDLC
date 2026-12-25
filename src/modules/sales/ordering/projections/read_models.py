@@ -155,3 +155,7 @@ class OperatorOrderView:
     delivery_status: str = DeliveryStatus.NOT_DELIVERED.value
     invoice_status: str = InvoiceStatus.NOT_INVOICED.value
     parties: Parties = field(default_factory=Parties)
+    # BE-04: True when `client_reference` is not the reseller's real PO number but the
+    # ERP's own order id/number, used as a stand-in because no reseller reference exists.
+    # Operator-only (like erp_order_id) — a reseller-submitted order is always False.
+    client_reference_is_erp_native: bool = False

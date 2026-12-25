@@ -81,6 +81,9 @@ class OrderProjector:
                     subsidiary_id=str(payload.get("subsidiary_id", "")),
                     quote_id="",
                 ),
+                client_reference_is_erp_native=bool(
+                    payload.get("client_reference_is_erp_native", False)
+                ),
             )
             erp_instance_id = str(payload.get("routed_to_erp_instance_id", ""))
             self._store.set_owning_erp_instance(order_id, erp_instance_id)

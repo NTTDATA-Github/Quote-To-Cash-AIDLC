@@ -40,6 +40,7 @@ class _Record:
     erp_order_id: str | None = None
     timeline: list[TimelineEntry] = field(default_factory=list)
     parties: Parties = field(default_factory=Parties)
+    client_reference_is_erp_native: bool = False
 
 
 class OrderProjectionStore:
@@ -54,6 +55,7 @@ class OrderProjectionStore:
         client_reference: str,
         lines: list[OrderLineView],
         parties: Parties | None = None,
+        client_reference_is_erp_native: bool = False,
     ) -> None:
         self._records[order_id] = _Record(
             order_id=order_id,
@@ -62,6 +64,7 @@ class OrderProjectionStore:
             state=OrderState.SUBMITTED,
             lines=list(lines),
             parties=parties or Parties(),
+            client_reference_is_erp_native=client_reference_is_erp_native,
         )
 
     def set_state(self, order_id: str, state: OrderState, occurred_at: str) -> None:
@@ -184,4 +187,5 @@ class OrderProjectionStore:
             delivery_status=delivery_status(record.lines),
             invoice_status=invoice_status(record.lines),
             parties=record.parties,
+            client_reference_is_erp_native=record.client_reference_is_erp_native,
         )
