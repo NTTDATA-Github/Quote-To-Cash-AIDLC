@@ -76,60 +76,62 @@ export function MappingList({
           ))}
         </div>
       </div>
-      <div className={styles.listHead} aria-hidden="true">
-        <span>
-          {direction === "read" ? `From ${erpShortName}` : "From the order"}{" "}
-          <span className={styles.count}>
-            · {rows.length} of {set.totalFields[direction]} fields
-          </span>
-        </span>
-        <span />
-        <span>{direction === "read" ? "Fills our field" : `Fills ${erpShortName} field`}</span>
-      </div>
       <p className="visually-hidden" aria-live="polite">
         {rows.length} of {set.totalFields[direction]} fields
       </p>
-      {rows.length === 0 ? (
-        <p className={styles.emptyList}>No fields match. Try another filter or search.</p>
-      ) : (
-        <ul className={styles.rows}>
-          {rows.map((r) => (
-            <li key={r.id}>
-              <button
-                type="button"
-                className={styles.row}
-                aria-current={r.id === selectedId ? "true" : undefined}
-                onClick={() => {
-                  onSelect(r.id);
-                }}
-              >
-                <span className={styles.fromList}>
-                  {r.from.map((name) => (
-                    <span key={name} className={styles.fromChip}>
-                      {name}
-                    </span>
-                  ))}
-                </span>
-                <span className={styles.arrow} aria-hidden="true">
-                  →
-                </span>
-                <span className="visually-hidden">fills</span>
-                <span className={styles.toCell}>
-                  <span className={styles.toName}>{r.target}</span>
-                  <span className={styles.tags}>
-                    <span className={clsx(styles.how, TONE_CLASS[transformTone(r.transform)])}>
-                      {TRANSFORM_LABEL[r.transform]}
-                    </span>
-                    {r.connectionId !== null && set.connection && (
-                      <span className={styles.ownTag}>{set.connection.tag}</span>
-                    )}
+      <div className={styles.listScroll}>
+        <div className={styles.listHead} aria-hidden="true">
+          <span>
+            {direction === "read" ? `From ${erpShortName}` : "From the order"}{" "}
+            <span className={styles.count}>
+              · {rows.length} of {set.totalFields[direction]} fields
+            </span>
+          </span>
+          <span />
+          <span>{direction === "read" ? "Fills our field" : `Fills ${erpShortName} field`}</span>
+        </div>
+        {rows.length === 0 ? (
+          <p className={styles.emptyList}>No fields match. Try another filter or search.</p>
+        ) : (
+          <ul className={styles.rows}>
+            {rows.map((r) => (
+              <li key={r.id}>
+                <button
+                  type="button"
+                  className={styles.row}
+                  aria-current={r.id === selectedId ? "true" : undefined}
+                  onClick={() => {
+                    onSelect(r.id);
+                  }}
+                >
+                  <span className={styles.fromList}>
+                    {r.from.map((name) => (
+                      <span key={name} className={styles.fromChip}>
+                        {name}
+                      </span>
+                    ))}
                   </span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+                  <span className={styles.arrow} aria-hidden="true">
+                    →
+                  </span>
+                  <span className="visually-hidden">fills</span>
+                  <span className={styles.toCell}>
+                    <span className={styles.toName}>{r.target}</span>
+                    <span className={styles.tags}>
+                      <span className={clsx(styles.how, TONE_CLASS[transformTone(r.transform)])}>
+                        {TRANSFORM_LABEL[r.transform]}
+                      </span>
+                      {r.connectionId !== null && set.connection && (
+                        <span className={styles.ownTag}>{set.connection.tag}</span>
+                      )}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }

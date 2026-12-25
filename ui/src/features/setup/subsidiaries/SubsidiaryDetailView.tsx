@@ -194,7 +194,7 @@ function WhereOrdersGo({ s }: { s: SubsidiaryDetail }) {
 
 function ResellerRows({ rows }: { rows: ResellerUse[] }) {
   return (
-    <Table label="Resellers" headers={["Reseller", "ERP customer ID", "Orders, 30 days"]}>
+    <Table label="Resellers" headers={["Reseller", "ERP customer ID", "Orders, 30 days"]} stickyHeader>
       {rows.map((r) => (
         <tr key={r.resellerName}>
           <td>{r.resellerName}</td>

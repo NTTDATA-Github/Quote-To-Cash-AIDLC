@@ -123,6 +123,7 @@ export function OrderDetailView({ order }: { order: OrderDetail }) {
         <Table
           label="Lines"
           headers={["Product", "Reseller code", `${order.erpName} item`, "Ordered", "Shipped", "Invoiced"]}
+          stickyHeader
         >
           {order.lines.map((l) => (
             <tr key={l.id}>

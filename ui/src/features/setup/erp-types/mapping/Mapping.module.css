@@ -125,7 +125,15 @@
   color: var(--raised);
 }
 
+.listScroll {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
 .listHead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 20px minmax(0, 0.9fr);
   gap: 10px;
@@ -157,6 +165,11 @@
   background: var(--raised);
   text-align: left;
   cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.row:hover {
+  background: var(--sunken);
 }
 
 .row[aria-current="true"] {

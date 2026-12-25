@@ -4,6 +4,17 @@
   border-radius: 8px;
 }
 
+.scrolling {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.stickyHead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
 .table {
   width: 100%;
   border-collapse: separate;
