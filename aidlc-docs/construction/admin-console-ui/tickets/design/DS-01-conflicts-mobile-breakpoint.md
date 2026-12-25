@@ -4,6 +4,7 @@ title: Conflicts causes table breaks at mobile width
 category: Design
 severity: Critical
 source: UX Audit §1
+status: Closed (commit 4181d45)
 ---
 
 # Conflicts causes table breaks at mobile width
@@ -23,3 +24,7 @@ Add a breakpoint (somewhere between 640 and 480px) that stacks each cause as a c
 - [ ] At 480px and 375px, every column's value is legible and attributable to its row with no overlapping text
 - [ ] The Owner column is visible at all widths down to 375px, not clipped
 - [ ] No horizontal scroll is introduced as a side effect
+
+## Resolution (2026-12-24)
+
+Conflicts' causes table stacks as cards below 640px, with mobile-only micro-labels for order count, severity and owner. Part of a 13-ticket quick-win batch, commit `4181d45`. Verified at the time: `tsc --noEmit`, `eslint` (no new errors beyond the 8 pre-existing, since fixed in `d761e11`), `vitest run` (97/97).

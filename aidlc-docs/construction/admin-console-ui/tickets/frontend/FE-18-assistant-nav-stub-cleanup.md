@@ -4,6 +4,7 @@ title: "\"Assistant\" nav stub and nested `<main>` on the JSON stub"
 category: Frontend
 severity: Low
 source: UX Audit §23
+status: Closed (commit 4181d45)
 ---
 
 # "Assistant" nav stub and nested `<main>` on the JSON stub
@@ -22,3 +23,7 @@ Remove or clearly mark the "Assistant" nav entry as in-progress. Fix the duplica
 ## Acceptance criteria
 - [ ] "Assistant" nav entry no longer leads to a bare, unexplained dead end (removed, marked in-progress, or built)
 - [ ] No page has two nested `<main>` landmarks
+
+## Resolution (2026-12-24)
+
+Removed the dead-end Assistant nav entry and fixed the JSON stub's nested `<main>` landmark. Part of a 13-ticket quick-win batch, commit `4181d45`. Verified at the time: `tsc --noEmit`, `eslint` (no new errors beyond the 8 pre-existing, since fixed in `d761e11`), `vitest run` (97/97).

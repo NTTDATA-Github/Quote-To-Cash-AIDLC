@@ -4,6 +4,7 @@ title: Field Mapping filter change leaves a stale field selected
 category: Frontend
 severity: Medium
 source: UX Audit §17
+status: Closed (commit 4181d45)
 ---
 
 # Field Mapping filter change leaves a stale field selected
@@ -21,3 +22,7 @@ When the active filter no longer includes the selected field, auto-select the fi
 
 ## Acceptance criteria
 - [ ] Changing the "Show" filter never leaves the detail pane showing a field absent from the filtered list
+
+## Resolution (2026-12-24)
+
+Changing Field Mapping's Show filter past the selected field falls back to the filtered list's own first row. Part of a 13-ticket quick-win batch, commit `4181d45`. Verified at the time: `tsc --noEmit`, `eslint` (no new errors beyond the 8 pre-existing, since fixed in `d761e11`), `vitest run` (97/97).

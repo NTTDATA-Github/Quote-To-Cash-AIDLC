@@ -4,6 +4,7 @@ title: Nav badge doesn't update after resolving conflicts
 category: Frontend
 severity: Medium
 source: UX Audit §11
+status: Closed (commit 4181d45)
 ---
 
 # Nav badge doesn't update after resolving conflicts
@@ -21,3 +22,7 @@ Invalidate (or derive) the nav count from the same conflicts query the page itse
 
 ## Acceptance criteria
 - [ ] Resolving a conflict (of any size) updates the nav badge immediately, not after up to 60 seconds
+
+## Resolution (2026-12-24)
+
+Resolving a conflict invalidates the nav badge's own query instead of waiting up to 60s. Part of a 13-ticket quick-win batch, commit `4181d45`. Verified at the time: `tsc --noEmit`, `eslint` (no new errors beyond the 8 pre-existing, since fixed in `d761e11`), `vitest run` (97/97).

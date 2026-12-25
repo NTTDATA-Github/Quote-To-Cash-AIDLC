@@ -4,6 +4,7 @@ title: "\"Show all N in Orders\" filters by subsidiary, not by the cause"
 category: Frontend
 severity: Medium
 source: UX Audit §12
+status: Closed (commit 4181d45)
 ---
 
 # "Show all N in Orders" filters by subsidiary, not by the cause
@@ -21,3 +22,7 @@ Either carry the specific cause ID through as its own filter on the Orders page,
 
 ## Acceptance criteria
 - [ ] Clicking "Show all N in Orders" shows exactly the N orders for that specific cause, or the link's label makes clear it shows a broader set
+
+## Resolution (2026-12-24)
+
+"Show all N in Orders" is relabeled to say it's every problem order for the subsidiary, not just this cause's N. Part of a 13-ticket quick-win batch, commit `4181d45`. Verified at the time: `tsc --noEmit`, `eslint` (no new errors beyond the 8 pre-existing, since fixed in `d761e11`), `vitest run` (97/97).

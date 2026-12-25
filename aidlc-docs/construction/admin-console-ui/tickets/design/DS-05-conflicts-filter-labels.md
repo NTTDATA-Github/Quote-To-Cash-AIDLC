@@ -4,6 +4,7 @@ title: Conflicts' Type/Assigned/Status filters show no visible label
 category: Design
 severity: Low
 source: UX Audit §24
+status: Closed (commit 4181d45)
 ---
 
 # Conflicts' Type/Assigned/Status filters show no visible label
@@ -22,3 +23,7 @@ Give Type, Assigned, and Status the same visible `<label>` treatment Subsidiary 
 ## Acceptance criteria
 - [ ] All four Conflicts filters show a visible, consistent label above the control
 - [ ] No change to the existing `aria-label` values
+
+## Resolution (2026-12-24)
+
+Conflicts' Type/Assigned/Status filters get the same visible label Subsidiary already had. Part of a 13-ticket quick-win batch, commit `4181d45`. Verified at the time: `tsc --noEmit`, `eslint` (no new errors beyond the 8 pre-existing, since fixed in `d761e11`), `vitest run` (97/97).

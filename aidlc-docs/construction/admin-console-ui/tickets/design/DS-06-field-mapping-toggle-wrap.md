@@ -4,6 +4,7 @@ title: Field Mapping's Direction toggle wraps badly at mobile width
 category: Design
 severity: Low
 source: UX Audit, "What's already working well" note
+status: Closed (commit 4181d45)
 ---
 
 # Field Mapping's Direction toggle wraps badly at mobile width
@@ -21,3 +22,7 @@ Stack the two toggle options vertically below a width breakpoint, matching the p
 
 ## Acceptance criteria
 - [ ] At 375px, the Direction toggle's two options stack instead of wrapping mid-word
+
+## Resolution (2026-12-24)
+
+Field Mapping's Direction toggle stacks vertically below 480px. Part of a 13-ticket quick-win batch, commit `4181d45`. Verified at the time: `tsc --noEmit`, `eslint` (no new errors beyond the 8 pre-existing, since fixed in `d761e11`), `vitest run` (97/97).

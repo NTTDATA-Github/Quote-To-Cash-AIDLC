@@ -4,6 +4,7 @@ title: No dialog returns focus to what opened it when it closes
 category: Frontend
 severity: Medium
 source: UX Audit §18
+status: Closed (commit 4181d45)
 ---
 
 # No dialog returns focus to what opened it when it closes
@@ -22,3 +23,7 @@ Have `Dialog` store the element that had focus when it opened and restore it on 
 ## Acceptance criteria
 - [ ] Closing any dialog built from the shared `Dialog` component (via Escape, Close button, or action) returns focus to the element that opened it
 - [ ] Verified on at least two different dialogs, one route-based and one not
+
+## Resolution (2026-12-24)
+
+The shared Dialog restores focus to what opened it on close. Part of a 13-ticket quick-win batch, commit `4181d45`. Verified at the time: `tsc --noEmit`, `eslint` (no new errors beyond the 8 pre-existing, since fixed in `d761e11`), `vitest run` (97/97).

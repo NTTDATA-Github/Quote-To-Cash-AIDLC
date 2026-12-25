@@ -4,6 +4,7 @@ title: Signal that ERP types' technical tabs are IT-only
 category: Design
 severity: Medium
 source: UX Audit §15
+status: Closed (commit 4181d45)
 ---
 
 # Signal that ERP types' technical tabs are IT-only
@@ -22,3 +23,7 @@ Add a short, visible note on these tabs (or the ERP type page generally) stating
 ## Acceptance criteria
 - [ ] A visible note appears on Status rules, Errors and retries, and Request tester (or one shared banner above all three) stating the intended audience
 - [ ] Confirm with product whether this is in fact a deliberate scope decision, and word the note accordingly
+
+## Resolution (2026-12-24)
+
+Added a shared `IntegrationNote` banner to Status rules, Errors and retries, and Request tester, marking them as technical/integration-only. Part of a 13-ticket quick-win batch, commit `4181d45`. Verified at the time: `tsc --noEmit`, `eslint` (no new errors beyond the 8 pre-existing, since fixed in `d761e11`), `vitest run` (97/97).

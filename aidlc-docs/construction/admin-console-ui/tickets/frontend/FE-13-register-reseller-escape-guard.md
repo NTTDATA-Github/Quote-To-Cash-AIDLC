@@ -4,6 +4,7 @@ title: Register reseller — Escape silently discards a filled-in form
 category: Frontend
 severity: Medium
 source: UX Audit §14
+status: Closed (commit 4181d45)
 ---
 
 # Register reseller — Escape silently discards a filled-in form
@@ -22,3 +23,7 @@ Only close silently while the form is still empty; once any field has a value, c
 ## Acceptance criteria
 - [ ] Pressing Escape on an empty Register reseller form closes it as today
 - [ ] Pressing Escape with any field filled in prompts for confirmation before discarding
+
+## Resolution (2026-12-24)
+
+Escape on Register reseller with any field filled now confirms before discarding. Part of a 13-ticket quick-win batch, commit `4181d45`. Verified at the time: `tsc --noEmit`, `eslint` (no new errors beyond the 8 pre-existing, since fixed in `d761e11`), `vitest run` (97/97).
