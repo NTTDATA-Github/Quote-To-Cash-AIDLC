@@ -1,0 +1,69 @@
+.modeCaption {
+  padding: 0 16px 10px;
+}
+
+.lines {
+  overflow-x: auto;
+  padding: 10px 0;
+  background: var(--sunken);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.line,
+.lineChanged {
+  display: flex;
+  gap: 8px;
+  padding: 0 16px;
+  white-space: pre;
+}
+
+.lineChanged {
+  background: var(--wb);
+  color: var(--ink);
+}
+
+.lineNumber {
+  flex: none;
+  width: 34px;
+  text-align: right;
+  color: var(--muted);
+  user-select: none;
+}
+
+.lineMark {
+  flex: none;
+  width: 14px;
+  text-align: center;
+  color: var(--wf);
+  font-weight: 600;
+}
+
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.changes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.tabMap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
