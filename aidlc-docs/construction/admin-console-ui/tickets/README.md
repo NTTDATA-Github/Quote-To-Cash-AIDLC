@@ -7,14 +7,12 @@ Source: [ux-audit.md](../ux-audit.md). Each ticket below is a standalone markdow
 - **backend/** — needs real persistence, authorization, external integration, or server-side logic; several pair with a frontend ticket above.
 - **polish/** — a deliberate visual/UX polish pass (not bug fixes): design-system foundations, depth and motion, empty/loading states, and other "make it feel professional and crafted" work, scoped 2026-12-24 after the rest of this backlog was asked whether it would deliver that on its own (it doesn't — see [PL-01](polish/PL-01-design-foundations.md) onward).
 
-## Status as of 2026-12-25: 62 of 65 tickets closed (one partially)
+## Status as of 2026-12-25: 63 of 66 tickets closed (one partially)
 
 Reconciled against each ticket file's own `status:` frontmatter, not just this README's
 tables (a prior pass had let the tables drift stale relative to several already-closed
 tickets — fixed here). Only these are not fully closed:
 
-- **[BE-16](backend/BE-16-master-data-sync-layer.md)** — products resolved (no catalog);
-  customer/price-list/UOM-tax sub-questions still open, need a decision.
 - **[BE-24](backend/BE-24-mapping-assistant-falls-back-to-clarification.md)** — Closed,
   partial: the stub-vs-real routing bug is fixed and live-verified against a real
   GPT-4o-via-Foundry proposer (not the original "Claude via Foundry" — traced to
@@ -66,12 +64,10 @@ GraphQL schema (`src/api/graphql/operator/`), plus two things found along the wa
 
 ## What's left
 
-1. **[BE-16](backend/BE-16-master-data-sync-layer.md)** — decide the customer/price-list/
-   UOM-tax sub-questions (products are already resolved).
-2. **[BE-29](backend/BE-29-mapping-chat-no-field-id-scoping.md)** — wire the mapping chat's
+1. **[BE-29](backend/BE-29-mapping-chat-no-field-id-scoping.md)** — wire the mapping chat's
    real `field_id` scoping instead of relying on a text prefix and the model's own memory
    (BE-24's stub-vs-real routing itself is fully fixed and live-verified).
-3. **[BE-28](backend/BE-28-retry-backoff-schedule-not-app-level.md)** (new) — decide the
+2. **[BE-28](backend/BE-28-retry-backoff-schedule-not-app-level.md)** (new) — decide the
    retry-scheduling mechanism (app-level scheduler vs. a queue redelivery primitive) before
    building it; real infrastructure work, not a quick wiring pass.
 
@@ -159,7 +155,7 @@ tool, not a *polished* one — these were different problems, now both done.
 | [BE-13](backend/BE-13-mapping-chat-real-extraction.md) | CLOSED — real LLM extraction for the Field Mapping chat panel (copy/fixed transforms only, by design) | High |
 | [BE-14](backend/BE-14-reseller-email-communication-loop.md) | CLOSED — reseller-facing email: quote-out, PO-in extraction, status-out fallback | High |
 | [BE-15](backend/BE-15-finish-adapter-retirement.md) | CLOSED — SAP decision reconfirmed in code; `poc/` deleted; `mcp_erp.py` given MCP parity | Medium |
-| [BE-16](backend/BE-16-master-data-sync-layer.md) | OPEN, DECIDED (products) — no sync layer for products; customer/price-list/UOM-tax sub-questions still need a decision | Medium |
+| [BE-16](backend/BE-16-master-data-sync-layer.md) | CLOSED, DECIDED — no sync layer for products, customer master, or price lists; UOM/tax stays submission-scoped | Medium |
 | [BE-17](backend/BE-17-mapping-document-not-wired-to-delivery.md) | CLOSED — Field Mapping/Status Rules documents now drive live delivery and reconcile status | High |
 | [BE-18](backend/BE-18-dry-run-request-tester.md) | CLOSED — real dry run + Request Tester off the ported POC engine, 15 defects fixed | Medium |
 | [BE-19](backend/BE-19-signin-invite.md) | CLOSED — sign-in invite email, reusing BE-14's `EmailSender` | Low |

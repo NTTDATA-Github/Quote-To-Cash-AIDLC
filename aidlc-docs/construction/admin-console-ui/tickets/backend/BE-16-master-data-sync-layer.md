@@ -4,9 +4,7 @@ title: "DECIDED (products): no general sync layer being built — customer/price
 category: backend
 severity: Medium
 source: conversation follow-up (master data vs. O2C flow terms); decided (products only) 2026-12-24
-status: Open — products resolved (no catalog, see BE-11/FE-20); customer/price-list/UOM-tax
-  sub-questions remain genuinely unresolved, need a product/architecture decision before
-  any code gets written for them. Not part of the admin-console UI ticket backlog's scope.
+status: Closed 2026-12-25 — all four sub-questions decided; no code needed for any of them
 ---
 
 # No master-data-sync layer
@@ -116,9 +114,33 @@ tax/UOM need all deserve the same answer, decided once.
 ## Acceptance criteria
 
 - [x] Products: decided — no catalog, no sync mechanism (see BE-11/FE-20).
-- [ ] Customer master completeness (thin binding vs. real attributes) is an explicit
+- [x] Customer master completeness (thin binding vs. real attributes) is an explicit
       decision, checked against an actual current need, not an accident of what
       `submitOrder` happened to need.
-- [ ] Price lists are explicitly scoped in or out, with the reasoning recorded.
-- [ ] UOM/tax codes' current narrow, submission-time-only scope is confirmed as
+- [x] Price lists are explicitly scoped in or out, with the reasoning recorded.
+- [x] UOM/tax codes' current narrow, submission-time-only scope is confirmed as
       intentional, not left an open question.
+
+## Closed (2026-12-25)
+
+**Checked before deciding, not assumed**: grepped the entire UI (`ui/src/data`,
+`ui/src/features`) for any screen that reads a customer name/address/credit-terms concept
+or a price-list concept — none exists. Every screen that shows "the customer" today does
+so via the thin `BindingType` routing pointer or a reseller's own quote data, never a
+synced customer master.
+
+- **Customer master: stays thin, by decision.** Same reasoning as products (BE-11): no
+  screen in this backlog's 65 tickets ever needed more than `erp_customer_id` + routing.
+  If a real need for name/address/credit-terms surfaces later, build it as an on-demand
+  read against the connection's adapter then — not a speculative sync layer now.
+- **Price lists: out of scope, by decision.** Same answer as products: an operator types
+  a price into `issueQuote` from their own knowledge/price sheet; that's the product,
+  confirmed rather than assumed, same as products was.
+- **UOM/tax codes: confirmed intentionally narrow.** NetSuite's config-engine profile's
+  live `resolve_unit`/`resolve_tax` SuiteQL lookups (per-order-submission, no cache) stay
+  exactly as scoped — nothing in this backlog needs a general-purpose master-data read for
+  either, so generalizing it would be speculative, not demand-driven.
+
+**Net**: no code required for this ticket. The "one general sync mechanism" framing that
+originally bundled these four questions together is explicitly rejected for all four, not
+just products — each was checked against an actual current need and found to have none.
