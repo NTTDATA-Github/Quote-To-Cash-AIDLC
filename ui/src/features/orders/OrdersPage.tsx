@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { clsx } from "clsx";
-import { Page, PageHeader, Panel, QueryState } from "@/components";
+import { CardSkeleton, Page, PageHeader, Panel, QueryState } from "@/components";
 import { orderQueries } from "@/data/orders/queries";
 import { OrderDetailView } from "./OrderDetailView";
 import { OrderFilters } from "./OrderFilters";
@@ -11,10 +11,22 @@ import { toOrderFilter, type OrdersSearch } from "./search";
 
 const indexRoute = getRouteApi("/orders/");
 const orderRoute = getRouteApi("/orders/$orderId");
+const SEARCH_FILTER_KEYS = ["range", "problem", "q", "status", "subsidiary"] as const;
 
 function SelectedOrder({ orderId }: { orderId: string }) {
   const order = useQuery(orderQueries.detail(orderId));
-  return <QueryState query={order}>{(o) => <OrderDetailView key={o.id} order={o} />}</QueryState>;
+  return (
+    <QueryState
+      query={order}
+      skeleton={
+        <Panel>
+          <CardSkeleton />
+        </Panel>
+      }
+    >
+      {(o) => <OrderDetailView key={o.id} order={o} />}
+    </QueryState>
+  );
 }
 
 interface OrdersScreenProps {
@@ -27,6 +39,7 @@ interface OrdersScreenProps {
 function OrdersScreen({ search, orderId, onSearch }: OrdersScreenProps) {
   const list = useQuery(orderQueries.list(toOrderFilter(search)));
   const shownId = orderId ?? list.data?.items[0]?.id;
+  const hasActiveFilters = SEARCH_FILTER_KEYS.some((key) => search[key] !== undefined);
 
   return (
     <Page>
@@ -49,6 +62,13 @@ function OrdersScreen({ search, orderId, onSearch }: OrdersScreenProps) {
                 onPage={(page) => {
                   onSearch({ ...search, page: page > 1 ? page : undefined });
                 }}
+                onClearFilters={
+                  hasActiveFilters
+                    ? () => {
+                        onSearch({});
+                      }
+                    : undefined
+                }
               />
             )}
           </QueryState>
