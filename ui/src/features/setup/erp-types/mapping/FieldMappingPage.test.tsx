@@ -48,7 +48,11 @@ describe("Field mapping", () => {
 
     const after = fieldHeading().textContent;
     expect(after).not.toBe(before);
-    expect(screen.getByText(`Talking about: ${after}`)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        `Talking about: ${after}. A change here applies to every SAP connection, never just one.`,
+      ),
+    ).toBeInTheDocument();
   });
 
   it("sends a message, shows a structured proposal (never free text), and accepts it", async () => {

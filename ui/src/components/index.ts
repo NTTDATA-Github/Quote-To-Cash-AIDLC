@@ -10,6 +10,7 @@ export { Cluster, Divided, Page, Split, Stack, type Gap } from "./Layout/Layout"
 export { PageHeader } from "./PageHeader/PageHeader";
 export { Panel } from "./Panel/Panel";
 export { Segmented, type SegmentedOption } from "./Segmented/Segmented";
+export { SparkleIcon } from "./SparkleIcon/SparkleIcon";
 export { CardSkeleton, TableSkeleton } from "./Skeleton/Skeleton";
 export { TabLink, TabNav } from "./TabNav/TabNav";
 export { Table } from "./Table/Table";

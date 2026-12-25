@@ -40,7 +40,7 @@ function ChangeWithAssistant({
       <Caption as="p">
         {readOnly
           ? `v${edited.version} is live and read-only. Pick the draft to change it.`
-          : `This changes every ${type.shortName} connection. To change one connection only, use its page in ERP connections. Every change shows its test examples, and nothing reaches orders until someone approves it.`}
+          : "To change one connection only, use its page in ERP connections. Every change shows its test examples, and nothing reaches orders until someone approves it."}
       </Caption>
     </>
   );

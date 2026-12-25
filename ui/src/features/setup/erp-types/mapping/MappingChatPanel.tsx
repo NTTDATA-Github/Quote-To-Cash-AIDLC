@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Button, Caption, Cluster, Code, ErrorText, Panel } from "@/components";
+import { Button, Caption, Cluster, Code, ErrorText, Panel, SparkleIcon } from "@/components";
 import { describeRule, mappingApi } from "@/data/mapping/api";
 import type { ChatMessage, ProposedFieldChange } from "@/data/mapping/types";
 import type { Id } from "@/data/types";
@@ -83,10 +83,20 @@ export function MappingChatPanel({
   }
 
   return (
-    <Panel title={title} flush>
+    <Panel
+      title={
+        <span className={styles.title}>
+          <SparkleIcon />
+          {title}
+        </span>
+      }
+      flush
+      accent
+    >
       <div className={styles.body}>
         <p className={styles.scope}>
-          {fieldLabel ? `Talking about: ${fieldLabel}` : `Talking about the ${erpShortName} mapping`}
+          {fieldLabel ? `Talking about: ${fieldLabel}.` : `Talking about the ${erpShortName} mapping.`} A
+          change here applies to every {erpShortName} connection, never just one.
         </p>
         <div className={styles.messages} ref={messagesRef} role="log" aria-live="polite">
           {messages.length === 0 && <p className={styles.empty}>{emptyHint}</p>}
@@ -105,7 +115,7 @@ export function MappingChatPanel({
         {proposal && (
           <section className={styles.proposal} aria-label="Proposed change">
             <p className={styles.proposalText}>
-              Change <Code>{proposal.target}</Code> for all {erpShortName} connections: from{" "}
+              Change <Code>{proposal.target}</Code> for <strong>all {erpShortName} connections</strong>: from{" "}
               <Code>{describeRule(proposal.oldTransform, proposal.oldRule)}</Code> to{" "}
               <Code>{describeRule(proposal.newTransform, proposal.newRule)}</Code>.
             </p>

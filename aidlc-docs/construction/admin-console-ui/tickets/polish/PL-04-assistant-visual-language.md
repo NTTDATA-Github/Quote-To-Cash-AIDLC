@@ -59,3 +59,47 @@ user learns the pattern once.
 - [ ] The treatment is legible in both light and dark theme and with both brand colors
       (teal/blue) — `--acc`/`--accs` already have light/dark values; confirm the blue brand
       variant doesn't need its own override.
+
+## Resolution (2026-12-25)
+
+Done together with FE-14, as this ticket asks.
+
+- **One shared treatment, defined once**: added an opt-in `accent` prop to the shared
+  `Panel` component (`ui/src/components/Panel/Panel.tsx` /
+  `Panel.module.css`) — `border-color: var(--acc); background: var(--accs);` — rather than
+  repeating the rule per feature. The connection-level box (not a `Panel`, a plain
+  `.assistant` div in `ui/src/features/setup/connections/Connections.module.css`) already
+  had `border: 1px solid var(--acc)`; added the matching `background: var(--accs)` there so
+  all three read as the same treatment.
+- **Sparkle icon**: added `ui/src/components/SparkleIcon` (a small inline SVG, `currentColor`
+  fill, colored via `var(--acc)`), exported from `ui/src/components/index.ts`. Placed it
+  directly in front of all three box headings: Overview's and Field Mapping's (both render
+  through `MappingChatPanel`, so one change covers both: its `Panel`'s `title` is now an
+  icon + text span, with `accent` set), and the connection-level box's own `<h3>` in
+  `OwnChanges.tsx`. No stray whitespace was introduced into any heading's `textContent` (the
+  icon and text are adjacent in JSX, spaced by CSS `gap`, not a literal space) — confirmed
+  by the existing tests that filter headings by exact `textContent` (`FieldMappingPage.test.tsx`,
+  `FieldDetail.test.tsx`), which still pass unchanged.
+- **Top-nav icon**: confirmed directly in `ui/src/app/TopBar.tsx` that there is no
+  "Assistant" nav link at all right now (PL-06 had already found this — FE-18 removed it
+  before PL-06's base commit). Re-adding that link is out of scope for this ticket; the
+  sparkle was still applied consistently to all three boxes per the ticket's fallback
+  instruction.
+- **Legibility across theme/brand**: verified live against the running dev server (real
+  app, signed in, both pages, not a mockup) — screenshots taken for light/dark theme on all
+  three boxes (ERP connections' "Fix something for this connection", ERP type Overview's
+  "Change the SAP S/4HANA setup", and Field Mapping's "Ask about this mapping"), plus the
+  connection-level box under `data-brand="blue"` in both themes. In every case the
+  accent-tinted panel is clearly distinct from the ordinary white/dark panels around it,
+  and text inside it (ink on `--accs`) stays well above comfortable contrast. `--acc`/
+  `--accs` are not touched by `[data-brand="blue"]` in `ui/src/styles/tokens.css` (only
+  `--brand`/`--brandh`/`--soft`/`--onb` are), so the blue variant needed no override — the
+  indigo/lavender assistant accent and the blue brand color sit next to each other without
+  clashing. There is no runtime brand-switcher UI in the app yet (`data-brand` was set
+  directly for this check), consistent with tokens.css being the only place this variant
+  exists so far.
+
+Verified: `cd ui && npm run check` passes in full (typecheck, eslint --max-warnings 0,
+stylelint, prettier --check, vitest — 144/144 tests). The `accent` prop on `Panel` is
+additive and opt-in (defaults unset), so none of the ~25 other `<Panel>` call sites in the
+app are affected.

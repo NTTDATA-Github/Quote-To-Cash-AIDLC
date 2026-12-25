@@ -224,9 +224,13 @@
   padding: 14px;
   border: 1px solid var(--acc);
   border-radius: 10px;
+  background: var(--accs);
 }
 
 .assistantTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
   font-size: 14px;
   font-weight: 600;

@@ -13,6 +13,7 @@ import {
   ErrorText,
   Field,
   Panel,
+  SparkleIcon,
   TextInput,
 } from "@/components";
 import { connectionsApi } from "@/data/connections/api";
@@ -150,7 +151,10 @@ function FixWithAssistant({ connection }: { connection: ConnectionDetail }) {
   const clarification = propose.data?.clarification ?? null;
   return (
     <div className={styles.assistant}>
-      <h3 className={styles.assistantTitle}>Fix something for this connection</h3>
+      <h3 className={styles.assistantTitle}>
+        <SparkleIcon />
+        Fix something for this connection
+      </h3>
       <AssistantPrompt
         label={`Describe the change for ${connection.name}`}
         placeholder={`e.g. ${connection.typeShortName} rejects orders without a shipping condition here. Send 01.`}
