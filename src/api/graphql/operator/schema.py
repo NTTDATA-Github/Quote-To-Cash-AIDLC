@@ -102,6 +102,7 @@ from src.modules.reference.erp_instances.domain.errors import (
     ErpInstanceNotFound as ErpInstanceNotFoundRef,
 )
 from src.modules.reference.erp_instances.domain.models import normalize_erp_type
+from src.modules.reference.signin_invites.application.service import SignInInviteService
 from src.modules.reference.tenancy.application.service import BindingService
 from src.modules.sales.ordering.application.adapters import OrderReaderAdapter
 from src.modules.sales.ordering.domain.errors import OrderInvalidTransition
@@ -197,6 +198,7 @@ from .types import (
     SaveDocumentResultType,
     SecretInfoType,
     SeverityRuleType,
+    SignInInviteType,
     StatusRuleType,
     StatusTrialTraceType,
     StatusTrialType,
@@ -2715,6 +2717,32 @@ class Mutation:
         except ValueError as e:
             raise Exception(str(e)) from e
         return _erp_instance_to_gql(ctx, erp_instance)
+
+    @strawberry.mutation
+    def send_sign_in_invite(
+        self, info: Info[GraphQLContext, None], erp_instance_id: str, email: str
+    ) -> SignInInviteType:
+        """BE-19: emails `email` a time-limited, single-use link to finish signing in to
+        an in-progress connection (`is_live` still false) — no operator account needed on
+        their end."""
+        ctx = info.context
+        ctx.require_role("INTEGRATION")
+        service = SignInInviteService(
+            ctx.container.signin_invites,
+            ErpInstanceService(
+                ctx.container.erp_instances,
+                ctx.container.facts,
+                ctx.container.secrets,
+                ctx.container.erp_probe,
+            ),
+            ctx.container.email_sender,
+            ctx.container.settings.public_base_url,
+        )
+        try:
+            invite = service.invite(ErpInstanceId(erp_instance_id), email, invited_by=ctx.username)
+        except ValueError as e:
+            raise Exception(str(e)) from e
+        return SignInInviteType(email=invite.email, expires_at=invite.expires_at)
 
     @strawberry.mutation
     def test_erp_endpoint(

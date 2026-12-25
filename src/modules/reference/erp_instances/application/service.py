@@ -348,6 +348,32 @@ class ErpInstanceService:
         self._publish(erp_instance, ERP_INSTANCE_UPDATED)
         return erp_instance
 
+    def complete_sign_in(
+        self, erp_instance_id: ErpInstanceId, secret: str, *, saved_by: str = ""
+    ) -> ErpInstance:
+        """BE-19: sets the secret for a connection still waiting on one — the same effect
+        `update`'s own `secret` handling has, without the whole label/base_url/credentials
+        form resubmitted. The one field a sign-in invite's redeemer actually supplies."""
+        erp_instance = self._repository.get(erp_instance_id)
+        if erp_instance is None:
+            raise ErpInstanceNotFound(str(erp_instance_id))
+        if not erp_instance.secret_ref:
+            erp_instance.secret_ref = f"erp-erp_instance/{erp_instance_id}"
+        self._secrets.put_secret(erp_instance.secret_ref, secret)
+        erp_instance.secret_info = _secret_info(secret, saved_by=saved_by)
+        # Same "a fixed secret invalidates the last sign_in/reachable/sending/reading
+        # result" reasoning as `update`'s own `stale_checks` branch.
+        erp_instance.checks = {
+            kind: check
+            for kind, check in erp_instance.checks.items()
+            if kind not in ("sign_in", "reachable") and check.outcome != "failed"
+        }
+        if erp_instance.since is None and erp_instance.is_live:
+            erp_instance.since = _now_iso()
+        self._repository.update(erp_instance)
+        self._publish(erp_instance, ERP_INSTANCE_UPDATED)
+        return erp_instance
+
     def delete(self, erp_instance_id: ErpInstanceId) -> None:
         """Hard-removes a erp_instance. Callers (the GraphQL resolver) must check first
         that nothing still points at it — a binding or a subsidiary's ERP route — since

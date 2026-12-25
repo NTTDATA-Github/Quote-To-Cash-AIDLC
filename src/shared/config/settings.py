@@ -132,6 +132,10 @@ class Settings:
     # is not simply `llm_provider`/`mapping_llm_provider` (whose default can resolve to
     # "openai", which doesn't implement it). Defaults to "anthropic".
     po_extraction_llm_provider: str | None
+    # BE-19's sign-in invite link — the externally-reachable base URL of this API itself
+    # (not the admin console's own origin; the invited teammate completes sign-in on a
+    # plain page this backend serves, no operator login or SPA involved).
+    public_base_url: str
 
 
 def _parse_worker_roles(raw: str) -> frozenset[str]:
@@ -211,4 +215,5 @@ def get_settings() -> Settings:
         smtp_password=os.environ.get("SMTP_PASSWORD"),
         smtp_use_tls=os.environ.get("SMTP_USE_TLS", "true").lower() == "true",
         po_extraction_llm_provider=os.environ.get("PO_EXTRACTION_LLM_PROVIDER"),
+        public_base_url=os.environ.get("PUBLIC_BASE_URL", "http://localhost:8000"),
     )

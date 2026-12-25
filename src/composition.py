@@ -142,6 +142,12 @@ from src.modules.reference.erp_instances.infrastructure.memory import InMemoryEr
 from src.modules.reference.erp_instances.infrastructure.postgres import (
     PostgresErpInstanceRepository,
 )
+from src.modules.reference.signin_invites.infrastructure.memory import (
+    InMemorySignInInviteRepository,
+)
+from src.modules.reference.signin_invites.infrastructure.postgres import (
+    PostgresSignInInviteRepository,
+)
 from src.modules.reference.tenancy.application.service import BindingService
 from src.modules.reference.tenancy.infrastructure.memory import (
     InMemoryBindingRepository,
@@ -240,6 +246,7 @@ if TYPE_CHECKING:
         ErpInstanceRepository,
         NativeConnectionProbe,
     )
+    from src.modules.reference.signin_invites.application.ports import SignInInviteRepository
     from src.modules.reference.tenancy.application.ports import (
         BindingRepository,
         ResellerRepository,
@@ -741,6 +748,11 @@ class Container:
     # None when KEYCLOAK_ADMIN_CLIENT_SECRET isn't set - the page shows "unavailable"
     # rather than crash, same pattern as the LLM clients.
     user_admin: KeycloakAdminClient | None
+    # BE-19: time-limited, single-use sign-in invite tokens. A repository, not a built
+    # `SignInInviteService` - the GraphQL/HTTP layers build one per call the same
+    # economical way they already build `ErpInstanceService`, since the service itself
+    # holds no state beyond this repository and `email_sender`/`settings`.
+    signin_invites: SignInInviteRepository
 
 
 def _matched_lines(
@@ -1216,6 +1228,7 @@ def _build_memory_container(settings: Settings) -> Container:
         has_adapter=has_adapter,
         adapter_for=adapter_for,
         user_admin=_resolve_user_admin(settings, secrets),
+        signin_invites=InMemorySignInInviteRepository(),
         type_document_service=type_document_service,
         mapping_chat_proposer=mapping_chat_proposer,
         connection_override_proposer=connection_override_proposer,
@@ -1676,6 +1689,7 @@ def _build_postgres_container(settings: Settings) -> Container:
         has_adapter=has_adapter,
         adapter_for=adapter_for,
         user_admin=_resolve_user_admin(settings, secrets),
+        signin_invites=PostgresSignInInviteRepository(session_factory),
         type_document_service=type_document_service,
         mapping_chat_proposer=mapping_chat_proposer,
         connection_override_proposer=connection_override_proposer,

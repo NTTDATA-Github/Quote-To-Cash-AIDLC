@@ -251,6 +251,16 @@ class PollingConfigType:
 
 
 @strawberry.type
+class SignInInviteType:
+    """BE-19: matches the Connect wizard's own fixture shape
+    (`ui/src/data/connections/types.ts`'s `SignInInvite`) — `email`/`expiresAt` only;
+    the token itself never leaves the email it was sent in."""
+
+    email: str
+    expires_at: str
+
+
+@strawberry.type
 class ErpInstanceType:
     erp_instance_id: str
     erp_type: str

@@ -494,6 +494,35 @@ def test_track_request_decrements_even_when_the_wrapped_call_raises() -> None:
     assert svc.get(conn.erp_instance_id).in_use_requests == 0  # type: ignore[union-attr]
 
 
+def test_complete_sign_in_sets_the_secret_and_makes_the_connection_live() -> None:
+    svc = _service()
+    conn = _registered(svc, secret=None)
+    assert not conn.is_live
+
+    updated = svc.complete_sign_in(conn.erp_instance_id, "the-real-password", saved_by="alex")
+
+    assert updated.is_live
+    assert updated.since is not None
+    assert updated.secret_info is not None
+    assert updated.secret_info.saved_by == "alex"
+
+
+def test_complete_sign_in_clears_a_stale_failed_sign_in_check() -> None:
+    svc = _service()
+    conn = _registered(svc, secret=None)
+    svc.record_check(conn.erp_instance_id, "sign_in", "failed", note="no secret yet")
+
+    updated = svc.complete_sign_in(conn.erp_instance_id, "the-real-password")
+
+    assert "sign_in" not in updated.checks
+
+
+def test_complete_sign_in_on_an_unknown_erp_instance_raises() -> None:
+    svc = _service()
+    with pytest.raises(ErpInstanceNotFound):
+        svc.complete_sign_in(ErpInstanceId("inst_missing"), "a-secret")
+
+
 def test_odoo_catalog_entry_asks_for_exactly_what_registration_needs() -> None:
     spec = find_erp("ODOO")
     assert spec is not None
