@@ -15,36 +15,8 @@
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
   color: var(--ink);
   text-decoration: none;
-}
-
-.logo {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: var(--logo);
-  color: var(--onb);
-}
-
-.brandText {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.15;
-}
-
-.brandName {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.brandSub {
-  color: var(--muted);
-  font-size: 11px;
 }
 
 .mainNav {
@@ -123,22 +95,6 @@
   .brand {
     flex: 1 1 auto;
     min-width: 0;
-  }
-
-  .logo {
-    flex-shrink: 0;
-  }
-
-  .brandText {
-    min-width: 0;
-    overflow: hidden;
-  }
-
-  .brandName,
-  .brandSub {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
 
   .mainNav {

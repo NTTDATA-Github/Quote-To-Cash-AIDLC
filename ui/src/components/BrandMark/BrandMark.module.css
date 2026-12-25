@@ -1,0 +1,44 @@
+.lockup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.logo {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--logo);
+  color: var(--onb);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sub {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+@media (width <= 640px) {
+  .name,
+  .sub {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
