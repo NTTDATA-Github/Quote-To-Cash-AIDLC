@@ -116,8 +116,10 @@ def test_live_override_patches_only_that_connection() -> None:
         },
         "status_rule_overrides": {},
     }
-    svc.save_instance_override_draft("conn-a", "ODOO", json.dumps(override_content), "alice")
-    svc.approve_instance_override("conn-a", "bob")
+    override = svc.save_instance_override_draft(
+        "conn-a", "ODOO", json.dumps(override_content), "alice"
+    )
+    svc.approve_instance_override("conn-a", override.version, "bob")
 
     rows_a = svc.get_live_fields("ODOO", "conn-a")
     assert rows_a[0].rule == {"const": "OVERRIDDEN"}
@@ -132,9 +134,9 @@ def test_live_override_patches_only_that_connection() -> None:
 
 
 def test_live_override_ignores_its_own_pending_draft() -> None:
-    """Saving a new override draft replaces the single override row outright (no draft/live
-    split at that level) — so the connection must fall back to the type-level mapping, not
-    see the unapproved draft's content, while the draft is pending."""
+    """A connection's override draft is its own version row (BE-26), never the one real
+    delivery reads — with no live version yet for this connection, that means falling
+    back to the type-level mapping while the draft is pending, not serving its content."""
     svc = _service()
     _approve(svc, "ODOO", _FIELDS_CONTENT)
     override_content = {
@@ -158,6 +160,97 @@ def test_live_override_ignores_its_own_pending_draft() -> None:
     assert rows[0].rule == {"from": "po_number"}
 
 
+def test_editing_a_new_draft_does_not_clobber_the_live_override() -> None:
+    """BE-26's own bug: before the draft/live split, saving a second draft overwrote the
+    single override row outright, so the connection's already-approved, live override
+    vanished from real delivery the instant someone started editing it — reverting to the
+    type-level mapping until the new draft was itself approved. The live version must
+    keep applying, completely unaffected, for as long as the new draft stays unapproved."""
+    svc = _service()
+    _approve(svc, "ODOO", _FIELDS_CONTENT)
+    first_draft = {
+        "field_overrides": {
+            "f1": {
+                "id": "f1",
+                "direction": "send",
+                "target": "customer_po",
+                "technical_name": "submit.body.po_number",
+                "transform": "fixed",
+                "rule": {"const": "LIVE_VALUE"},
+                "missing": None,
+                "examples": [],
+            }
+        },
+        "status_rule_overrides": {},
+    }
+    override = svc.save_instance_override_draft("conn-a", "ODOO", json.dumps(first_draft), "alice")
+    svc.approve_instance_override("conn-a", override.version, "bob")
+    assert svc.get_live_fields("ODOO", "conn-a")[0].rule == {"const": "LIVE_VALUE"}
+
+    # Someone now starts editing a brand-new draft for the same connection...
+    second_draft = {
+        "field_overrides": {
+            "f1": {
+                "id": "f1",
+                "direction": "send",
+                "target": "customer_po",
+                "technical_name": "submit.body.po_number",
+                "transform": "fixed",
+                "rule": {"const": "DRAFT_IN_PROGRESS"},
+                "missing": None,
+                "examples": [],
+            }
+        },
+        "status_rule_overrides": {},
+    }
+    svc.save_instance_override_draft("conn-a", "ODOO", json.dumps(second_draft), "carol")
+
+    # ...and real delivery must still see the previously-approved live value, unaffected.
+    assert svc.get_live_fields("ODOO", "conn-a")[0].rule == {"const": "LIVE_VALUE"}
+
+    # The editor/preview, by contrast, now shows the new draft (draft-or-live precedence).
+    assert svc.get_merged_fields("ODOO", "conn-a")[0].field.rule == {"const": "DRAFT_IN_PROGRESS"}
+    assert svc.get_instance_override("conn-a").status == "draft"
+
+
+def test_discarding_an_in_progress_draft_leaves_the_live_override_exactly_as_it_was() -> None:
+    """Acceptance criterion: nothing about "discarding" a draft needs its own API — the
+    live row is a separate, untouched version the whole time a draft is being edited, so
+    simply never approving the draft (the only "discard" this app models) leaves the live
+    override exactly as approved."""
+    svc = _service()
+    _approve(svc, "ODOO", _FIELDS_CONTENT)
+    live_content = {
+        "field_overrides": {
+            "f1": {
+                "id": "f1",
+                "direction": "send",
+                "target": "customer_po",
+                "technical_name": "submit.body.po_number",
+                "transform": "fixed",
+                "rule": {"const": "LIVE_VALUE"},
+                "missing": None,
+                "examples": [],
+            }
+        },
+        "status_rule_overrides": {},
+    }
+    live_override = svc.save_instance_override_draft(
+        "conn-a", "ODOO", json.dumps(live_content), "alice"
+    )
+    svc.approve_instance_override("conn-a", live_override.version, "bob")
+    live_before = svc.get_live_fields("ODOO", "conn-a")
+
+    svc.save_instance_override_draft(
+        "conn-a",
+        "ODOO",
+        json.dumps({"field_overrides": {"f1": None}, "status_rule_overrides": {}}),
+        "carol",
+    )
+    # the draft is simply never approved — "discarding" it
+    assert svc.get_live_fields("ODOO", "conn-a") == live_before
+
+
 def test_removed_field_override_becomes_unset_not_dropped() -> None:
     svc = _service()
     _approve(svc, "ODOO", _FIELDS_CONTENT)
@@ -165,8 +258,10 @@ def test_removed_field_override_becomes_unset_not_dropped() -> None:
         "field_overrides": {"f1": None},
         "status_rule_overrides": {},
     }
-    svc.save_instance_override_draft("conn-a", "ODOO", json.dumps(override_content), "alice")
-    svc.approve_instance_override("conn-a", "bob")
+    override = svc.save_instance_override_draft(
+        "conn-a", "ODOO", json.dumps(override_content), "alice"
+    )
+    svc.approve_instance_override("conn-a", override.version, "bob")
 
     rows = svc.get_live_fields("ODOO", "conn-a")
     assert len(rows) == 1

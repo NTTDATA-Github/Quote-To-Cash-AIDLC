@@ -940,6 +940,15 @@ def _approval_appliers(
             approved.subject_id, int(approved.payload["version"]), approved.decided_by
         )
 
+    def apply_connection_override(approved: ApprovalRequest) -> None:
+        # BE-21/BE-26: `subject_id` is the `erp_instance_id`; `payload["version"]` is the
+        # specific draft version this request was opened for — same shape as
+        # `apply_erp_type_draft` above, mirrored onto the instance-level override's own
+        # draft/live/retired lifecycle.
+        type_document_service.approve_instance_override(
+            approved.subject_id, int(approved.payload["version"]), approved.decided_by
+        )
+
     def apply_subsidiary_move(approved: ApprovalRequest) -> None:
         quote_service.set_erp_route(
             approved.subject_id,
@@ -972,6 +981,7 @@ def _approval_appliers(
         "erp_type_draft": apply_erp_type_draft,
         "subsidiary_move": apply_subsidiary_move,
         "conflict_resolution": apply_conflict_resolution,
+        "connection_override": apply_connection_override,
     }
 
 

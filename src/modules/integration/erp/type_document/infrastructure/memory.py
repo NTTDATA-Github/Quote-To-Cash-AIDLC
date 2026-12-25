@@ -49,16 +49,47 @@ class MemoryTypeDocumentRepository:
 
 class MemoryInstanceOverrideRepository:
     def __init__(self) -> None:
-        self._overrides: dict[str, InstanceOverride] = {}
+        self._versions: dict[str, list[InstanceOverride]] = {}
 
-    def get(self, erp_instance_id: str) -> InstanceOverride | None:
-        return self._overrides.get(erp_instance_id)
+    def get_live(self, erp_instance_id: str) -> InstanceOverride | None:
+        return next(
+            (v for v in self._versions.get(erp_instance_id, []) if v.status == "live"), None
+        )
 
-    def save(self, override: InstanceOverride) -> None:
-        self._overrides[override.erp_instance_id] = override
+    def get_draft(self, erp_instance_id: str) -> InstanceOverride | None:
+        drafts = [v for v in self._versions.get(erp_instance_id, []) if v.status == "draft"]
+        return max(drafts, key=lambda v: v.version) if drafts else None
+
+    def get_version(self, erp_instance_id: str, version: int) -> InstanceOverride | None:
+        return next(
+            (v for v in self._versions.get(erp_instance_id, []) if v.version == version), None
+        )
+
+    def list_versions(self, erp_instance_id: str) -> list[InstanceOverride]:
+        return sorted(self._versions.get(erp_instance_id, []), key=lambda v: v.version)
+
+    def max_version(self, erp_instance_id: str) -> int:
+        return max((v.version for v in self._versions.get(erp_instance_id, [])), default=0)
+
+    def add(self, override: InstanceOverride) -> None:
+        self._versions.setdefault(override.erp_instance_id, []).append(override)
+
+    def mark_live(
+        self, erp_instance_id: str, version: int, approver: str, approved_at: str
+    ) -> None:
+        rows = self._versions.get(erp_instance_id, [])
+        for index, row in enumerate(rows):
+            if row.status == "live":
+                rows[index] = row.model_copy(update={"status": "retired"})
+            elif row.version == version:
+                rows[index] = row.model_copy(
+                    update={"status": "live", "approved_at": approved_at, "approved_by": approver}
+                )
 
     def list_for_type(self, erp_type: str) -> list[InstanceOverride]:
-        return [o for o in self._overrides.values() if o.erp_type == erp_type]
+        return [
+            v for versions in self._versions.values() for v in versions if v.erp_type == erp_type
+        ]
 
 
 class StubFieldMappingChatProposer:

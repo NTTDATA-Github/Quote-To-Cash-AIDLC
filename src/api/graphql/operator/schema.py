@@ -864,6 +864,20 @@ def _open_draft_approval(ctx: GraphQLContext, erp_type: str, result, requested_b
         )
 
 
+def _open_override_draft_approval(
+    ctx: GraphQLContext, erp_instance_id: str, version: int, requested_by: str
+) -> None:
+    """Opens a PENDING `connection_override` approval for a just-saved override version
+    (BE-21/BE-26) — the same pattern `_open_draft_approval` above uses for
+    `erp_type_draft`, called from both `saveConnectionOverrideDraft` and
+    `applyConnectionFieldOverride`. Unlike that one, there's no failed-save case to guard
+    against here: both callers raise before reaching this, never return with nothing
+    persisted."""
+    ctx.container.approvals.request(
+        "connection_override", erp_instance_id, {"version": str(version)}, requested_by
+    )
+
+
 def _mapping_job_to_gql(job: MappingJob) -> MappingJobType:
     return MappingJobType(
         job_id=job.job_id,
@@ -1913,8 +1927,9 @@ class Query:
         self, info: Info[GraphQLContext, None], kind: str | None = None
     ) -> list[ApprovalRequestType]:
         """Every PENDING request, optionally scoped to one `kind` ("erp_type_draft" /
-        "subsidiary_move") — lets a requester see their own request is still waiting, and
-        an approver see everything open, not just a count."""
+        "subsidiary_move" / "conflict_resolution" / "connection_override") — lets a
+        requester see their own request is still waiting, and an approver see everything
+        open, not just a count."""
         ctx = info.context
         ctx.require_role(*BACK_OFFICE_ROLES)
         return [
@@ -3152,29 +3167,18 @@ class Mutation:
         """`contentText` is an `InstanceOverrideContent` JSON blob — `fieldOverrides`/
         `statusRuleOverrides` keyed by the type-level id each replaces (see
         `InstanceOverrideContent`'s docstring); a fresh key with no matching type-level id
-        is a connection-only addition."""
+        is a connection-only addition. Always a new version (BE-26) — the connection's
+        existing live override, if any, keeps applying to real orders until this draft
+        goes through `approveRequest` (BE-21) like every other kind."""
         ctx = info.context
         ctx.require_role("INTEGRATION")
         try:
-            ctx.container.type_document_service.save_instance_override_draft(
+            override = ctx.container.type_document_service.save_instance_override_draft(
                 erp_instance_id, erp_type, content_text, ctx.username
             )
         except InvalidDocument as e:
             raise Exception(str(e)) from e
-        return True
-
-    @strawberry.mutation
-    def approve_connection_override(
-        self, info: Info[GraphQLContext, None], erp_instance_id: str
-    ) -> bool:
-        ctx = info.context
-        ctx.require_role("INTEGRATION")
-        try:
-            ctx.container.type_document_service.approve_instance_override(
-                erp_instance_id, ctx.username
-            )
-        except TypeDocumentNotFound as e:
-            raise Exception(str(e)) from e
+        _open_override_draft_approval(ctx, erp_instance_id, override.version, ctx.username)
         return True
 
     # --- BE-01: generic pending/approve/reject (ERP type drafts + subsidiary moves) ---
@@ -3371,11 +3375,14 @@ class Mutation:
         connection's own draft, keeping every other override as it was (see
         `apply_instance_field_override`). `baseToken` must be the value
         `proposeConnectionFieldOverride` returned — a stale value means someone else saved
-        for this connection since, so this is rejected rather than silently overwriting it."""
+        for this connection since, so this is rejected rather than silently overwriting it.
+        Always a new version (BE-26) that waits for `approveRequest` (BE-21) like
+        `saveConnectionOverrideDraft` — the connection's existing live override, if any, is
+        never touched by this."""
         ctx = info.context
         ctx.require_role("INTEGRATION")
         try:
-            ctx.container.type_document_service.apply_instance_field_override(
+            updated = ctx.container.type_document_service.apply_instance_field_override(
                 erp_instance_id,
                 erp_type,
                 field_key,
@@ -3386,6 +3393,7 @@ class Mutation:
             )
         except (StaleOverride, TypeDocumentNotFound) as e:
             raise Exception(str(e)) from e
+        _open_override_draft_approval(ctx, erp_instance_id, updated.version, ctx.username)
         return True
 
     @strawberry.mutation

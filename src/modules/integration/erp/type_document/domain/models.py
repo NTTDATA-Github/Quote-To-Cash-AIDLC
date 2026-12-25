@@ -21,8 +21,8 @@ instead of the static builtin one directly); a live Status Rules row is evaluate
 regenerates a `Profile`'s steps, resolutions or extracts from a document — only the one
 declared request position per field mapping is patched, so the static profile still
 supplies everything a document doesn't (BE-17's own report has the detail, including the
-gaps it left for later: error-settings wiring, and instance-override drafts clobbering a
-live override).
+gaps it left for later: error-settings wiring, and — fixed by BE-26, see `InstanceOverride`
+below — instance-override drafts clobbering a live override).
 """
 
 from __future__ import annotations
@@ -152,9 +152,15 @@ class InstanceOverrideContent(_Doc):
 
 
 class InstanceOverride(_Doc):
+    """One version of a connection's own override, same draft/live/retired lifecycle as
+    `TypeDocumentVersion` (BE-26) — `(erp_instance_id, version)` identifies a row, never
+    `erp_instance_id` alone, so saving a new draft can never overwrite the row real
+    delivery (`TypeDocumentService._live_override`) is still reading."""
+
     erp_instance_id: str
     erp_type: str
-    status: Literal["draft", "live"]
+    version: int
+    status: DocStatus
     content: InstanceOverrideContent
     updated_at: str
     updated_by: str
