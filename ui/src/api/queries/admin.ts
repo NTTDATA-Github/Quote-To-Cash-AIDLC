@@ -89,6 +89,9 @@ export interface OperatorOrder {
   orderId: string;
   tenantId: string;
   clientReference: string;
+  /** True when `clientReference` is the ERP's own order id/number, not the reseller's
+   * real PO number — only possible for an order adopted straight from the ERP. */
+  clientReferenceIsErpNative: boolean;
   status: string;
   owningErpInstanceId: string | null;
   erpOrderId: string | null;
@@ -321,6 +324,7 @@ const OPERATOR_ORDER_FIELDS = /* GraphQL */ `
   orderId
   tenantId
   clientReference
+  clientReferenceIsErpNative
   status
   owningErpInstanceId
   erpOrderId
@@ -357,6 +361,7 @@ export interface OperatorOrderSummary {
   orderId: string;
   tenantId: string;
   clientReference: string;
+  clientReferenceIsErpNative: boolean;
   status: string;
   displayStatus: string;
   hasProblem: boolean;
@@ -374,7 +379,7 @@ export interface OrderPage {
 }
 
 const ORDER_SUMMARY_FIELDS = /* GraphQL */ `
-  orderId tenantId clientReference status displayStatus hasProblem
+  orderId tenantId clientReference clientReferenceIsErpNative status displayStatus hasProblem
   owningErpInstanceId erpOrderId
   parties { endCustomerName shipTo subsidiaryId quoteId }
   timeline { status occurredAt }

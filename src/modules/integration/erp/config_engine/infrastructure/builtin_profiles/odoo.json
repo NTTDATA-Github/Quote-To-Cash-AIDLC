@@ -125,6 +125,7 @@
               "_join_key": "id",
               "erp_order_id": "name",
               "client_reference": "client_order_ref || name",
+              "client_reference_is_erp_native": "!client_order_ref",
               "erp_company_id": "company_id[0]",
               "currency": "currency_id[1]"
             }

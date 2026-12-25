@@ -47,7 +47,8 @@
               "erp_order_id": "SalesOrder",
               "_join_key": "SalesOrder",
               "erp_company_id": "SalesOrganization",
-              "currency": "TransactionCurrency"
+              "currency": "TransactionCurrency",
+              "client_reference_is_erp_native": "`true`"
             },
             "pick_where": {"SoldToParty": "partner_id"}
           }

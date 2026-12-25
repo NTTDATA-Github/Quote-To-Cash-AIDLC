@@ -127,7 +127,8 @@
         "save_as": "order",
         "extract": {
           "erp_order_id": "id",
-          "client_reference": "externalId || tranId || id"
+          "client_reference": "externalId || tranId || id",
+          "client_reference_is_erp_native": "!externalId"
         }
       },
       {
@@ -172,6 +173,7 @@
             "fields": {
               "erp_order_id": "id",
               "client_reference": "externalid || tranid || id",
+              "client_reference_is_erp_native": "!externalid",
               "erp_company_id": "subsidiary"
             }
           }

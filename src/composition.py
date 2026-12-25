@@ -635,6 +635,7 @@ def _discover_new_orders(
                 client_reference=erp_order.client_reference,
                 lines=erp_order.lines,
                 subsidiary_id=subsidiary_id,
+                client_reference_is_erp_native=erp_order.client_reference_is_erp_native,
             )
             if adopted is not None:
                 ids.append(erp_order.erp_order_id)

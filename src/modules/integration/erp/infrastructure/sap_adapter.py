@@ -143,6 +143,9 @@ class SapAdapter:
                     client_reference=order_id,
                     lines=tuple(lines),
                     erp_company_id=str(order.get("SalesOrganization") or ""),
+                    # SAP's sales-order OData surface has no reseller-reference field at
+                    # all (BE-04) — the ERP order id always stands in for one.
+                    client_reference_is_erp_native=True,
                 )
             )
         return found

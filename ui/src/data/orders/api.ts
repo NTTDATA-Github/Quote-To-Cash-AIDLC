@@ -70,6 +70,7 @@ function summary(o: OrderDetail): OrderSummary {
   return {
     id: o.id,
     number: o.number,
+    numberIsErpNative: o.numberIsErpNative,
     status: o.status,
     reseller: o.reseller,
     subsidiary: o.subsidiary,
@@ -188,6 +189,7 @@ function toSummary(o: OperatorOrderSummary, lookups: Lookups): OrderSummary {
   return {
     id: o.orderId,
     number: o.clientReference || o.orderId,
+    numberIsErpNative: o.clientReferenceIsErpNative,
     status,
     reseller: { id: o.tenantId, name: resellerName, shortName: resellerName },
     subsidiary: { id: subsidiaryId, name: lookups.subsidiaryName.get(subsidiaryId) ?? subsidiaryId },
@@ -280,6 +282,7 @@ function toDetail(o: OperatorOrderDetail, lookups: Lookups): OrderDetail {
   return {
     id: o.orderId,
     number: o.clientReference || o.orderId,
+    numberIsErpNative: o.clientReferenceIsErpNative,
     status: o.displayStatus as OrderStatus,
     reseller: { id: o.tenantId, name: resellerName, shortName: resellerName },
     subsidiary: { id: subsidiaryId, name: lookups.subsidiaryName.get(subsidiaryId) ?? subsidiaryId },

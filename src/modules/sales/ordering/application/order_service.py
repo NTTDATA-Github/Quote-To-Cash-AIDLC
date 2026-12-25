@@ -48,6 +48,7 @@ class OrderService:
         client_reference: str,
         lines: list[ObservedLine] | tuple[ObservedLine, ...],
         subsidiary_id: str,
+        client_reference_is_erp_native: bool = False,
     ) -> OrderId | None:
         """Adopt `erp_order_id` if we have not already. The id is stable so a second poll
         is a no-op even before the projection has caught up.
@@ -95,6 +96,7 @@ class OrderService:
             erp_instance_id=erp_instance_id,
             erp_order_id=erp_order_id,
             subsidiary_id=subsidiary_id,
+            client_reference_is_erp_native=client_reference_is_erp_native or not client_reference,
         )
         self._repository.save(order)
         return order_id

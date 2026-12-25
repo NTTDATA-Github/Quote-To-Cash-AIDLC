@@ -367,6 +367,7 @@ def _order_to_gql(
         display_status=display_status,
         has_problem=_has_problem(display_status, view.order_id in failed_delivery_order_ids),
         connection_label=erp_instance.label if erp_instance is not None else None,
+        client_reference_is_erp_native=view.client_reference_is_erp_native,
     )
 
 
