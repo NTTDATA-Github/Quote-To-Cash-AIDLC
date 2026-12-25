@@ -1,0 +1,185 @@
+.backLink {
+  color: var(--brand);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.toCheck {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--wf);
+}
+
+.allChecked {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--sf);
+}
+
+/* ---------- Progress ---------- */
+
+.progress {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.progressStep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  font-size: 14px;
+}
+
+.progressStep.current {
+  border: 2px solid var(--brand);
+  padding: 13px 15px;
+  font-weight: 500;
+}
+
+.progressMark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.progressStep.done .progressMark {
+  background: var(--sb);
+  color: var(--sf);
+}
+
+.progressStep.current .progressMark {
+  background: var(--brand);
+  color: var(--onb);
+}
+
+/* ---------- Items ---------- */
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raised);
+}
+
+.itemPending {
+  border-color: var(--wf);
+}
+
+.itemBody {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.itemTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.itemSummary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.question {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--wf);
+  border-radius: 10px;
+  background: var(--wb);
+  color: var(--wf);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* ---------- Sidebar ---------- */
+
+.documents,
+.credentials {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.credentials {
+  padding-left: 18px;
+  list-style: disc;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.document {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 14px;
+}
+
+.documentKind {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--soft);
+  color: var(--brand);
+}
+
+.documentNone {
+  color: var(--muted);
+}
+
+.documentNone .documentKind {
+  background: var(--sunken);
+  color: var(--muted);
+}
