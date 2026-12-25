@@ -2,7 +2,18 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { clsx } from "clsx";
 import { useId, useState } from "react";
-import { Badge, Caption, Page, PageHeader, QueryState, Segmented, Table } from "@/components";
+import {
+  Badge,
+  Button,
+  Caption,
+  EmptyState,
+  Page,
+  PageHeader,
+  QueryState,
+  Segmented,
+  Table,
+  TableSkeleton,
+} from "@/components";
 import { conflictQueries } from "@/data/conflicts/queries";
 import type { ConflictBoard, ConflictGroup, ConnectionIncident } from "@/data/conflicts/types";
 import { oneOf } from "@/lib/ids";
@@ -159,16 +170,35 @@ function Filters({
   );
 }
 
+function ClearFiltersEmptyState({ onClear }: { onClear: (() => void) | undefined }) {
+  return (
+    <EmptyState
+      heading="No conflicts match these filters."
+      action={
+        onClear && (
+          <Button size="small" onClick={onClear}>
+            Clear filters
+          </Button>
+        )
+      }
+    >
+      Try a different type, subsidiary, or assignee.
+    </EmptyState>
+  );
+}
+
 function CauseList({
   groups,
   board,
   selectedId,
   onSelect,
+  onClearFilters,
 }: {
   groups: ConflictGroup[];
   board: ConflictBoard;
   selectedId: string | undefined;
   onSelect: (id: string) => void;
+  onClearFilters: (() => void) | undefined;
 }) {
   const headingId = useId();
   const summary = summarize(groups, board.asOf);
@@ -190,7 +220,7 @@ function CauseList({
         <span>Owner</span>
       </div>
       {shown.length === 0 ? (
-        <p className={styles.empty}>No conflicts match these filters.</p>
+        <ClearFiltersEmptyState onClear={onClearFilters} />
       ) : (
         <ul className={styles.causeList} aria-label="Causes">
           {shown.map((g) => {
@@ -236,7 +266,15 @@ function CauseList({
   );
 }
 
-function EveryOrder({ groups, board }: { groups: ConflictGroup[]; board: ConflictBoard }) {
+function EveryOrder({
+  groups,
+  board,
+  onClearFilters,
+}: {
+  groups: ConflictGroup[];
+  board: ConflictBoard;
+  onClearFilters: (() => void) | undefined;
+}) {
   const rows = everyOrder(groups);
   const total = groups.reduce((n, g) => n + g.orderCount, 0);
   const headingId = useId();
@@ -251,7 +289,7 @@ function EveryOrder({ groups, board }: { groups: ConflictGroup[]; board: Conflic
         </Caption>
       </div>
       {rows.length === 0 ? (
-        <p className={styles.empty}>No conflicts match these filters.</p>
+        <ClearFiltersEmptyState onClear={onClearFilters} />
       ) : (
         <Table
           label="Orders with a conflict"
@@ -283,6 +321,8 @@ function EveryOrder({ groups, board }: { groups: ConflictGroup[]; board: Conflic
   );
 }
 
+const SEARCH_FILTER_KEYS = ["q", "type", "subsidiary", "owner", "state"] as const;
+
 function Board({ board }: { board: ConflictBoard }) {
   const search = route.useSearch();
   const navigate = route.useNavigate();
@@ -293,6 +333,13 @@ function Board({ board }: { board: ConflictBoard }) {
     void navigate({ search: { ...search, ...patch }, replace: true });
   };
 
+  const hasActiveFilters = SEARCH_FILTER_KEYS.some((key) => search[key] !== undefined);
+  const clearFilters = hasActiveFilters
+    ? () => {
+        update({ q: undefined, type: undefined, subsidiary: undefined, owner: undefined, state: undefined });
+      }
+    : undefined;
+
   return (
     <>
       {board.incidents.map((i) => (
@@ -302,7 +349,7 @@ function Board({ board }: { board: ConflictBoard }) {
       <div className={styles.layout}>
         <div className={styles.main}>
           {search.view === "every" ? (
-            <EveryOrder groups={groups} board={board} />
+            <EveryOrder groups={groups} board={board} onClearFilters={clearFilters} />
           ) : (
             <CauseList
               groups={groups}
@@ -311,6 +358,7 @@ function Board({ board }: { board: ConflictBoard }) {
               onSelect={(group) => {
                 update({ group });
               }}
+              onClearFilters={clearFilters}
             />
           )}
         </div>
@@ -337,7 +385,16 @@ export function ConflictsPage() {
         title="Conflicts"
         description="Orders the ERP refused or that need a decision. Repeated problems are grouped, so you fix each cause once."
       />
-      <QueryState query={board}>{(b) => <Board board={b} />}</QueryState>
+      <QueryState
+        query={board}
+        skeleton={
+          <Table label="Loading conflicts" headers={["Problem", "Orders", "Severity", "Due", "Owner"]}>
+            <TableSkeleton columns={5} />
+          </Table>
+        }
+      >
+        {(b) => <Board board={b} />}
+      </QueryState>
     </Page>
   );
 }
