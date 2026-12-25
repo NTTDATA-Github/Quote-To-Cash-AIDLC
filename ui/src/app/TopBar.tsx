@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { TabLink, TabNav } from "@/components";
+import { useState } from "react";
+import { Dialog, NavList, NavListLink, TabLink, TabNav } from "@/components";
 import { queries } from "@/data/queries";
 import { ProfileMenu } from "./ProfileMenu";
 import { SearchBox } from "./SearchBox";
@@ -20,6 +21,7 @@ function countLabel(n: number): string {
 export function TopBar({ inSetup }: { inSetup: boolean }) {
   const counts = useQuery(queries.consoleCounts());
   const open = counts.data?.openConflicts ?? 0;
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <header className={styles.bar}>
@@ -63,6 +65,28 @@ export function TopBar({ inSetup }: { inSetup: boolean }) {
         </nav>
 
         <div className={styles.end}>
+          <button
+            type="button"
+            className={styles.menuButton}
+            aria-label="Open navigation menu"
+            aria-expanded={menuOpen}
+            onClick={() => {
+              setMenuOpen(true);
+            }}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
           <SearchBox />
           <ProfileMenu />
         </div>
@@ -78,6 +102,59 @@ export function TopBar({ inSetup }: { inSetup: boolean }) {
             ))}
           </TabNav>
         </div>
+      )}
+
+      {menuOpen && (
+        <Dialog
+          title="Menu"
+          onClose={() => {
+            setMenuOpen(false);
+          }}
+        >
+          <NavList label="Main">
+            <NavListLink
+              to="/conflicts"
+              onClick={() => {
+                setMenuOpen(false);
+              }}
+            >
+              Conflicts
+              {open > 0 && (
+                <span className={styles.count} aria-label={`${open} open`}>
+                  {countLabel(open)}
+                </span>
+              )}
+            </NavListLink>
+            <NavListLink
+              to="/orders"
+              onClick={() => {
+                setMenuOpen(false);
+              }}
+            >
+              Orders
+            </NavListLink>
+            <NavListLink
+              to="/setup"
+              onClick={() => {
+                setMenuOpen(false);
+              }}
+            >
+              Setup
+            </NavListLink>
+            {SETUP_TABS.map((t) => (
+              <NavListLink
+                key={t.to}
+                to={t.to}
+                className={styles.drawerSubLink}
+                onClick={() => {
+                  setMenuOpen(false);
+                }}
+              >
+                {t.label}
+              </NavListLink>
+            ))}
+          </NavList>
+        </Dialog>
       )}
     </header>
   );

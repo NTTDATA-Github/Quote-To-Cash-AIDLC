@@ -33,6 +33,16 @@
   font-size: 11px;
 }
 
+@media (width <= 640px) {
+  .search {
+    width: 120px;
+  }
+
+  .kbd {
+    display: none;
+  }
+}
+
 .menu {
   position: absolute;
   top: 40px;

@@ -4,6 +4,7 @@ title: Top nav has no real mobile pattern — it wraps instead of collapsing
 category: Polish
 severity: High
 source: UI/UX polish-pass audit (2026-12-24), observed directly at 375px width
+status: Closed (commit 767e104)
 ---
 
 # Top nav has no real mobile pattern — it wraps instead of collapsing
@@ -53,3 +54,33 @@ before this point; wrapping text in the nav bar is not a pattern any of them use
       primary nav item including `Setup`'s own sub-navigation.
 - [ ] Logo, search, and profile avatar remain visible and usable at every width down to
       375px.
+
+## Resolution (2026-12-25)
+
+Below `@media (width <= 640px)` (the mobile breakpoint already used by `Orders.module.css`,
+`Conflicts.module.css` and `Connections.module.css`), `TopBar`'s `.mainNav` (`Conflicts`,
+`Orders`, `Setup`) is hidden and a menu button appears instead. It opens the existing
+`Dialog` component (native `<dialog>`, focus-trapped, Escape-to-close) listing the same
+links plus `Setup`'s four sub-tabs (`ERP types`, `ERP connections`, `Subsidiaries`,
+`Resellers`) nested right below the `Setup` row; clicking any link in the drawer navigates
+and closes it. (`Assistant` was removed from the nav entirely by FE-18 before this ticket's
+base commit, so there is currently nothing by that name to collapse — the drawer is built
+from the same data the desktop `.mainNav` renders, so it will pick up an `Assistant` entry
+automatically if a later ticket adds one back.)
+
+The brand/logo, search box and profile avatar stay visible at every width. The brand
+wordmark gets `min-width: 0` + ellipsis truncation at this breakpoint (a safety margin, not
+the primary fix) and `SearchBox`'s fixed 280px width/`Ctrl K` hint shrink to 120px with the
+hint hidden, since otherwise there isn't enough horizontal room at 375px for the search box,
+menu button and avatar together. `.row` switches to `flex-wrap: nowrap` at this breakpoint
+so nothing can fall back to wrapping onto a second line.
+
+Added `src/app/TopBar.test.tsx`: the menu button's `aria-expanded` state, that the opened
+drawer lists every primary link and all four Setup sub-tabs, that clicking a drawer link
+navigates and closes the drawer, that the close button closes it, and that search/profile
+controls stay reachable alongside the trigger. As with FE-07, jsdom doesn't evaluate
+`@media`, so these verify the DOM/ARIA contract; the no-wrap-at-375/480px layout was checked
+by hand against the stylelint-clean module files.
+
+Verified: `npm run check` — `tsc --noEmit`, `eslint --max-warnings 0`, `stylelint`,
+`prettier --check`, `vitest run` (24 files, 134 tests, all passing) — exit 0.

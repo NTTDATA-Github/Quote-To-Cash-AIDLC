@@ -91,7 +91,66 @@
   margin-left: auto;
 }
 
+.menuButton {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--lines);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--ink);
+  cursor: pointer;
+}
+
 .setupNav {
   padding: 0 24px;
   border-top: 1px solid var(--line);
+}
+
+.drawerSubLink {
+  padding-left: 32px;
+}
+
+@media (width <= 640px) {
+  .row {
+    flex-wrap: nowrap;
+    gap: 12px;
+    padding: 0 12px;
+  }
+
+  .brand {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .logo {
+    flex-shrink: 0;
+  }
+
+  .brandText {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .brandName,
+  .brandSub {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .mainNav {
+    display: none;
+  }
+
+  .end {
+    flex-shrink: 0;
+    gap: 8px;
+  }
+
+  .menuButton {
+    display: inline-flex;
+  }
 }
