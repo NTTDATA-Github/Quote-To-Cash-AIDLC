@@ -4,6 +4,7 @@ title: Build the missing JSON (advanced) view for an ERP type's draft
 category: Frontend
 severity: High
 source: UX Audit §5
+status: Closed (commit 42f7e94)
 ---
 
 # Build the missing JSON (advanced) view for an ERP type's draft

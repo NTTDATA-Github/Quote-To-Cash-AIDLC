@@ -4,6 +4,7 @@ title: Field Mapping has no way to choose a source field
 category: Frontend
 severity: High
 source: UX Audit §4
+status: Closed (commit 42f7e94)
 ---
 
 # Field Mapping has no way to choose a source field

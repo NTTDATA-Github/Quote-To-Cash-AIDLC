@@ -4,6 +4,7 @@ title: "\"Fix sign-in\" lands on a buried control, and on the wrong page at mobi
 category: Frontend
 severity: High
 source: UX Audit §3
+status: Closed (commit 42f7e94)
 ---
 
 # "Fix sign-in" lands on a buried control, and on the wrong page at mobile width

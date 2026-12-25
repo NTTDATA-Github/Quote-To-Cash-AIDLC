@@ -4,6 +4,7 @@ title: On mobile, a selected item's detail renders below the entire list
 category: Frontend
 severity: High
 source: UX Audit §9
+status: Closed (commit 42f7e94)
 ---
 
 # On mobile, a selected item's detail renders below the entire list
