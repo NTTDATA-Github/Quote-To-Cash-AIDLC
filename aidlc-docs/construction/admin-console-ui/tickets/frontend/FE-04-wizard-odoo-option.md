@@ -4,6 +4,7 @@ title: Connect-an-ERP wizard's ERP picker omits Odoo
 category: Frontend
 severity: High
 source: UX Audit §6
+status: Closed (commit 074cb67)
 ---
 
 # Connect-an-ERP wizard's ERP picker omits Odoo

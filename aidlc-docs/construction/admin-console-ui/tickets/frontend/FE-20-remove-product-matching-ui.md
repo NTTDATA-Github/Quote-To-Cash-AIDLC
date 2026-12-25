@@ -4,6 +4,7 @@ title: Remove the wizard's product-matching step and SubsidiaryDetail's products
 category: frontend
 severity: Medium
 source: BE-11/BE-16 decision (2026-12-24) — no product catalog, stored or live-queried
+status: Closed (commit 074cb67)
 ---
 
 # Remove the wizard's product-matching step and SubsidiaryDetail's products summary

@@ -4,6 +4,7 @@ title: Connect wizard's "Go live" creates nothing real — no backend mutation e
 category: backend
 severity: Critical
 source: advisor() review during the production-readiness pass (2026-12-25) — read-only audit of what's real vs. fixture across ui/src/data/*/api.ts
+status: Closed (commit 074cb67)
 ---
 
 # "Go live" creates nothing real

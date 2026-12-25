@@ -4,6 +4,7 @@ title: Persist wizard drafts and in-progress setup state server-side
 category: Backend
 severity: Medium
 source: UX Audit, fixture note
+status: Closed (commit 074cb67)
 ---
 
 # Persist wizard drafts and in-progress setup state server-side

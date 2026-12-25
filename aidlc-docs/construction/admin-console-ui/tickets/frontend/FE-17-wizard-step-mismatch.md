@@ -4,6 +4,7 @@ title: Wizard lets you continue past unmatched products, then blocks go-live for
 category: Frontend
 severity: Medium
 source: UX Audit §19
+status: Closed (commit 074cb67)
 ---
 
 # Wizard lets you continue past unmatched products, then blocks go-live for it
