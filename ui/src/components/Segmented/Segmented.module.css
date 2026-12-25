@@ -13,6 +13,9 @@
   color: var(--muted);
   font-size: 13px;
   cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
 
 .option + .option {

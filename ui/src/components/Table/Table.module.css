@@ -32,3 +32,11 @@
 .table tbody tr:last-child td {
   border-bottom: none;
 }
+
+.table tbody tr {
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.table tbody tr:hover {
+  background: var(--sunken);
+}
