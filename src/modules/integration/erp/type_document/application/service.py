@@ -23,6 +23,7 @@ from ..domain.errors import InvalidDocument, StaleOverride, StaleVersion, TypeDo
 from ..domain.evaluate import ExampleRun, FieldTestResult, StatusTrial, run_example, run_field_rule
 from ..domain.evaluate import run_status_trial as _run_status_trial
 from ..domain.models import (
+    ErrorRuleSpec,
     FieldMapping,
     InstanceOverride,
     InstanceOverrideContent,
@@ -267,6 +268,13 @@ class TypeDocumentService:
         current = self._effective_for_edit(erp_type)
         content = current.content if current else TypeDocumentContent()
         return content.error_rules, content.retry
+
+    def get_live_error_rules(self, erp_type: str) -> list[ErrorRuleSpec]:
+        """BE-27: the live error-action rules real delivery should classify an ERP error
+        against — same live-only rule as `get_live_fields`/`get_live_status_rules` above.
+        Not instance-overridable (error_rules are type-level only, per BE-08), so unlike
+        those two this takes no `connection_id`."""
+        return self._live_content(erp_type).error_rules
 
     def _merge(self, live_content: TypeDocumentContent, connection_id: str) -> TypeDocumentContent:
         override = self._overrides.get(connection_id)

@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal
 
+from .models import BodyRule
+
 if TYPE_CHECKING:
     from .models import ErrorRules
 
@@ -51,6 +53,20 @@ _MESSAGE_PATHS = (
     "error.message.value",  # SAP OData v2
     "title",  # RFC 7807 problem+json
 )
+
+
+def message_body_rules(
+    contains: str, *, then: Classification, reseller_message: str | None = None
+) -> list[BodyRule]:
+    """A `BodyRule` per known error-body shape (`_MESSAGE_PATHS`) that matches when the
+    *extracted message* — the same text `_message()` below would show a reseller/operator
+    — contains `contains`, regardless of which shape this particular ERP response actually
+    uses. Lets a caller express "classify by message text" (BE-27's `ErrorRuleSpec.match.
+    message_contains`) without needing to know the profile's own error-body shape."""
+    return [
+        BodyRule(path=path, contains=contains, then=then, reseller_message=reseller_message)
+        for path in _MESSAGE_PATHS
+    ]
 
 
 def classify_status(errors: ErrorRules, status: int, body: Any) -> ProfileHttpError:

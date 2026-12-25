@@ -9,9 +9,12 @@ import json
 
 import pytest
 
+from src.modules.integration.erp.config_engine.domain.errors import classify_status
 from src.modules.integration.erp.config_engine.domain.mapping import MappingError
 from src.modules.integration.erp.config_engine.domain.models import (
     AuthConfig,
+    BodyRule,
+    ErrorRules,
     Profile,
     Step,
 )
@@ -25,7 +28,7 @@ from src.modules.integration.erp.type_document.infrastructure.memory import (
 )
 
 
-def _rest_profile() -> Profile:
+def _rest_profile(errors: ErrorRules | None = None) -> Profile:
     return Profile(
         erp_type="TESTERP",
         name="Test",
@@ -45,6 +48,7 @@ def _rest_profile() -> Profile:
             ],
             "fetch_status": [Step(name="get", path="/orders/{erp_order_id}")],
         },
+        errors=errors or ErrorRules(),
     )
 
 
@@ -89,9 +93,27 @@ def _field(technical_name: str, rule: dict) -> dict:
     }
 
 
-def _approved_service(fields: list[dict]) -> TypeDocumentService:
+def _error_rule(statuses: list, action: str, message_contains: str | None = None) -> dict:
+    return {
+        "id": "e1",
+        "match": {"statuses": statuses, "message_contains": message_contains},
+        "action": action,
+        "reseller_message": None,
+        "silent_note": None,
+        "built_in": False,
+    }
+
+
+def _approved_service(
+    fields: list[dict], error_rules: list[dict] | None = None
+) -> TypeDocumentService:
     svc = TypeDocumentService(MemoryTypeDocumentRepository(), MemoryInstanceOverrideRepository())
-    content = {"fields": fields, "status_rules": [], "error_rules": [], "retry": {}}
+    content = {
+        "fields": fields,
+        "status_rules": [],
+        "error_rules": error_rules or [],
+        "retry": {},
+    }
     svc.save_draft("TESTERP", json.dumps(content), base_version=0, author="alice")
     svc.approve_version("TESTERP", 1, approver="bob")
     return svc
@@ -172,3 +194,108 @@ def test_read_direction_fields_are_never_applied() -> None:
 
     profile = repo.get("TESTERP")
     assert profile == _rest_profile()
+
+
+# ---------- BE-27: error-action rules ----------
+
+
+def test_retry_backoff_rule_makes_an_otherwise_terminal_status_transient() -> None:
+    """The static profile has no transient statuses at all — a live `retry_backoff` rule
+    is the only reason this 418 is ever retried instead of rejecting the order outright."""
+    builtin = _StaticBuiltin(_rest_profile(ErrorRules()))
+    documents = _approved_service([], [_error_rule([418], "retry_backoff")])
+    repo = DocumentBackedProfileRepository(builtin, documents)
+
+    profile = repo.get("TESTERP")
+
+    error = classify_status(profile.errors, 418, None)
+    assert error.terminal is False
+    # the static profile's own (empty) list is untouched by this read
+    assert _rest_profile().errors.transient == []
+
+
+def test_non_retry_action_forces_an_individually_listed_status_terminal() -> None:
+    """The static profile already retries 503 — a live `stop_alert` rule overrides that
+    for this erp_type, same "operator's approved document wins" principle as field
+    mappings overriding the static request body."""
+    builtin = _StaticBuiltin(_rest_profile(ErrorRules(transient=[503])))
+    documents = _approved_service([], [_error_rule([503], "stop_alert")])
+    repo = DocumentBackedProfileRepository(builtin, documents)
+
+    profile = repo.get("TESTERP")
+
+    error = classify_status(profile.errors, 503, None)
+    assert error.terminal is True
+
+
+def test_wildcard_transient_entry_is_left_alone() -> None:
+    """A status only covered by the "5XX" wildcard can't be safely carved out of it — this
+    documents the limitation rather than silently doing nothing useful."""
+    builtin = _StaticBuiltin(_rest_profile(ErrorRules(transient=["5XX"])))
+    documents = _approved_service([], [_error_rule([503], "stop_alert")])
+    repo = DocumentBackedProfileRepository(builtin, documents)
+
+    profile = repo.get("TESTERP")
+
+    error = classify_status(profile.errors, 503, None)
+    assert error.terminal is False  # still transient via the untouched "5XX" wildcard
+
+
+def test_message_contains_rule_classifies_across_known_error_body_shapes() -> None:
+    """`message_contains` is the one `ErrorMatch` field, besides `statuses`, an operator
+    can actually author through `ErrorRuleForm` — wired by checking the extracted message
+    against every known error-body shape, not just one ERP's own (NetSuite's, here)."""
+    builtin = _StaticBuiltin(_rest_profile())
+    documents = _approved_service(
+        [], [_error_rule([], "retry_backoff", message_contains="temporarily unavailable")]
+    )
+    repo = DocumentBackedProfileRepository(builtin, documents)
+
+    profile = repo.get("TESTERP")
+
+    netsuite_shaped = {"o:errorDetails": [{"detail": "temporarily unavailable, try later"}]}
+    error = classify_status(profile.errors, 400, netsuite_shaped)
+    assert error.terminal is False
+
+    unrelated_body = {"o:errorDetails": [{"detail": "invalid field value"}]}
+    still_terminal = classify_status(profile.errors, 400, unrelated_body)
+    assert still_terminal.terminal is True
+
+
+def test_message_contains_rule_is_checked_before_the_static_profiles_own_body_rules() -> None:
+    """The operator's approved rule wins over whatever the static profile would otherwise
+    have classified this same message as — same "document overrides the static default"
+    principle as a field mapping overriding the request body."""
+    static_errors = ErrorRules(
+        body_rules=[BodyRule(path="title", contains="rate limited", then="terminal")]
+    )
+    builtin = _StaticBuiltin(_rest_profile(static_errors))
+    documents = _approved_service(
+        [], [_error_rule([], "retry_backoff", message_contains="rate limited")]
+    )
+    repo = DocumentBackedProfileRepository(builtin, documents)
+
+    profile = repo.get("TESTERP")
+
+    error = classify_status(profile.errors, 429, {"title": "rate limited, slow down"})
+    assert error.terminal is False  # the live rule's "transient", not the static "terminal"
+
+
+def test_timeout_token_is_ignored_not_wired() -> None:
+    """`"TIMEOUT"` names a network-level failure `classify_status` never sees (it only
+    classifies HTTP responses) — present in `match.statuses` today without error, but
+    inert until there's a call site for it."""
+    builtin = _StaticBuiltin(_rest_profile())
+    documents = _approved_service([], [_error_rule(["TIMEOUT"], "retry_backoff")])
+    repo = DocumentBackedProfileRepository(builtin, documents)
+
+    profile = repo.get("TESTERP")
+    assert profile.errors == ErrorRules()
+
+
+def test_no_error_rules_leaves_the_static_profile_unchanged() -> None:
+    builtin = _StaticBuiltin(_rest_profile(ErrorRules(transient=[503])))
+    documents = _approved_service([])
+    repo = DocumentBackedProfileRepository(builtin, documents)
+
+    assert repo.get("TESTERP") == _rest_profile(ErrorRules(transient=[503]))
