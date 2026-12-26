@@ -7,7 +7,7 @@ Source: [ux-audit.md](../ux-audit.md). Each ticket below is a standalone markdow
 - **backend/** — needs real persistence, authorization, external integration, or server-side logic; several pair with a frontend ticket above.
 - **polish/** — a deliberate visual/UX polish pass (not bug fixes): design-system foundations, depth and motion, empty/loading states, and other "make it feel professional and crafted" work, scoped 2026-12-24 after the rest of this backlog was asked whether it would deliver that on its own (it doesn't — see [PL-01](polish/PL-01-design-foundations.md) onward).
 
-## Status as of 2026-12-26: 66 of 67 tickets closed (two partially)
+## Status as of 2026-12-26: 67 of 69 tickets closed (two partially)
 
 Reconciled against each ticket file's own `status:` frontmatter, not just this README's
 tables (a prior pass had let the tables drift stale relative to several already-closed
@@ -20,17 +20,34 @@ tickets — fixed here).
   deployment exists; switched providers to match what's actually deployed). One acceptance
   criterion split out as **[BE-29](backend/BE-29-mapping-chat-no-field-id-scoping.md)**,
   now itself closed.
-- **[BE-30](backend/BE-30-no-seed-data-for-type-documents.md)** (new, **Critical**, open)
-  — found while independently re-verifying BE-29's live claim: this environment's real
-  `TypeDocumentRepository` has **never been seeded with any field-mapping content, for
-  any ERP type, in either profile** — `fieldMappings(erpType: ...)` returns `[]` for
-  everything. Every Field Mapping/Status Rules/Errors page's rich-looking content ("v1
-  live," "Draft v2," a working "Unit price" calculation) is `mappingFixtures`, never the
-  real backend BE-08 through BE-29 all actually built — confirmed directly by querying the
-  real GraphQL API, not by reading the UI. This also means BE-24's and BE-29's own "live
-  verified" claims need the correction now recorded in both those tickets: the real LLM
-  calls and wiring genuinely work, but field *resolution* against real data has never
-  actually been exercised, because there was never any real data to resolve against.
+- **[BE-30](backend/BE-30-no-seed-data-for-type-documents.md)** — closed 2026-12-26: added
+  a real seed path (`scripts/seed_demo.py`) for `sap-s4`/`netsuite`/`odoo` `TypeDocument`s
+  covering `copy`/`calculate`/`condition`/`fixed` transforms, status rules, error rules and
+  a retry schedule, in both the memory and postgres profiles — every `technical_name`/
+  `rule.from`/status-rule key checked against the real builtin profiles and
+  `OrderReaderAdapter`'s real order scope (not just plausible-sounding), and proved correct
+  via a direct `DocumentBackedProfileRepository` check, not just asserted. Live-verified in
+  the browser: a chat message naming a real seeded field resolved via `fields_by_id` to the
+  real field id and, once accepted, genuinely changed the stored document (confirmed by a
+  direct `fieldMappings` re-query) — the first real proof that BE-24's field resolution
+  actually works, not just that the LLM call succeeds. A second check, direct against
+  `proposeFieldMappingChange` (bypassing the UI, since its chat panel prefixes the message
+  with the open field's own label text, which would have confounded this), sent a message
+  naming no field at all, once with no `fieldId` (an honest clarification came back) and
+  once with a real seeded `fieldId` (it resolved against that field) — BE-29's scoping
+  works end to end, though which exact code branch fired isn't distinguishable from this
+  test alone (unit tests cover that). The real Request Tester
+  (`prepareTesterRequest`, not `runFieldMappingTest` as an earlier pass claimed) was
+  exercised directly against a temporary sandbox connection. Two items recorded rather than
+  attempted: the Field Mapping/Overview/Status Rules/Errors pages' own display (and the
+  JSON/diff editor) are still 100% fixture-backed and don't read this new real data at all
+  — filed as **[BE-31](backend/BE-31-mapping-pages-still-fixture-only.md)** (new, Medium,
+  open); and a real-delivery gap found while verifying this, and live-reproduced (not just
+  traced) — the UI/chat's lowercase `erpType` key and a registered connection's uppercase
+  `erp_type` are never reconciled anywhere, so a document saved through the real console
+  can never reach a real delivered order — filed as
+  **[BE-32](backend/BE-32-type-document-erp-type-key-case-mismatch.md)** (new, High, open).
+  Both are separately-scoped decisions, not quick follow-ons.
 
 **[BE-28](backend/BE-28-retry-backoff-schedule-not-app-level.md)** and
 **[BE-29](backend/BE-29-mapping-chat-no-field-id-scoping.md)** — both new, both closed
@@ -80,13 +97,21 @@ GraphQL schema (`src/api/graphql/operator/`), plus two things found along the wa
 
 ## What's left
 
-**[BE-30](backend/BE-30-no-seed-data-for-type-documents.md)** (Critical) — seed real
-`TypeDocument` content for at least one ERP type, then re-verify BE-24/BE-29's chat
-behavior against it. This is the one thing standing between "the code is genuinely
-correct" (true, independently re-verified) and "the Field Mapping chat has actually been
-demonstrated working against real data" (not yet true, in this environment).
+**[BE-31](backend/BE-31-mapping-pages-still-fixture-only.md)** (Medium) — the Field
+Mapping/Overview/Status Rules/Errors pages and the JSON/diff editor still read
+`mappingFixtures`, not the real `TypeDocument` backend BE-30 just seeded and
+live-verified. Recorded as its own scoped decision (type-shape reconciliation, no backend
+catalog concept, draft/version state) rather than folded into BE-30 or silently deferred.
 
-**BE-13 through BE-30 were added after the original gap
+**[BE-32](backend/BE-32-type-document-erp-type-key-case-mismatch.md)** (High) — found while
+live-verifying BE-30: the UI/chat's `erpType` key (lowercase, e.g. `"netsuite"`) and the
+registered connection's `erp_type` real delivery looks up by (uppercase, `"NETSUITE"`) are
+different strings, and nothing anywhere normalizes between them — confirmed by reading
+`document_backed_profiles.py` and grepping the whole `type_document` module for case
+normalization (none). A document an operator edits through the real console can never
+reach a real delivered order; BE-17's live wiring silently does nothing for it.
+
+**BE-13 through BE-32 were added after the original gap
 analysis**, from hands-on conversation and a production-readiness pass that followed it
 (testing the field-mapping chat panel live, walking the reseller order/quote lifecycle end
 to end, auditing what the config-engine migration left unfinished, a read-only audit of
@@ -184,4 +209,6 @@ tool, not a *polished* one — these were different problems, now both done.
 | [BE-27](backend/BE-27-error-retry-settings-not-enforced.md) | CLOSED, partial by design — error-action rules wired to live delivery; retry/backoff schedule split out as BE-28 | Medium |
 | [BE-28](backend/BE-28-retry-backoff-schedule-not-app-level.md) | CLOSED — app-level retry sweep (`RetrySweeper`/`RetryScheduler`, new `next_retry_at` column); no live schedule leaves delivery unchanged | Medium |
 | [BE-29](backend/BE-29-mapping-chat-no-field-id-scoping.md) | CLOSED — real `fieldId` sent as a GraphQL variable; also fixed the real proposer never using it as a fallback (only the stub did) | Medium |
-| [BE-30](backend/BE-30-no-seed-data-for-type-documents.md) | OPEN (new) — no ERP type document has ever been seeded with real field-mapping data, in any profile; the UI's rich field lists are all fixture | Critical |
+| [BE-30](backend/BE-30-no-seed-data-for-type-documents.md) | CLOSED — real `sap-s4`/`netsuite`/`odoo` TypeDocuments seeded (both profiles), chat field resolution live-verified against them | Critical |
+| [BE-31](backend/BE-31-mapping-pages-still-fixture-only.md) | OPEN (new) — Field Mapping/Overview/Status Rules/Errors pages and the JSON/diff editor still read `mappingFixtures`, not the real backend BE-30 seeded | Medium |
+| [BE-32](backend/BE-32-type-document-erp-type-key-case-mismatch.md) | OPEN (new) — the UI/chat's lowercase `erpType` key and the registered connection's uppercase `erp_type` are never reconciled; a real document can never reach live delivery | High |
