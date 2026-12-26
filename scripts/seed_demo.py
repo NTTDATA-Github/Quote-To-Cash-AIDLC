@@ -214,14 +214,14 @@ def _seed_odoo() -> dict[str, str]:
     return partner_ids
 
 
-def _access_token() -> str:
-    """The demo operator's Keycloak token. Its tenant_id claim scopes every call below."""
+def _access_token(username: str = SEED_USER, password: str = SEED_PASSWORD) -> str:
+    """A demo user's Keycloak token. Its tenant_id claim scopes every call below."""
     body = urllib.parse.urlencode(
         {
             "grant_type": "password",
             "client_id": KEYCLOAK_CLIENT_ID,
-            "username": SEED_USER,
-            "password": SEED_PASSWORD,
+            "username": username,
+            "password": password,
         }
     ).encode("utf-8")
     request = urllib.request.Request(
@@ -234,14 +234,17 @@ def _access_token() -> str:
         return str(json.loads(response.read())["access_token"])
 
 
-def _gql(path: str, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+def _gql(
+    path: str, query: str, variables: dict[str, Any], *, as_user: str | None = None
+) -> dict[str, Any]:
+    token = _access_token(as_user, as_user) if as_user else _access_token()
     body = json.dumps({"query": query, "variables": variables}).encode("utf-8")
     request = urllib.request.Request(
         f"{API_URL}{path}",
         data=body,
         headers={
             "Content-Type": "application/json",
-            "Authorization": f"Bearer {_access_token()}",
+            "Authorization": f"Bearer {token}",
         },
         method="POST",
     )
@@ -252,8 +255,10 @@ def _gql(path: str, query: str, variables: dict[str, Any]) -> dict[str, Any]:
     return parsed["data"]
 
 
-def _operator(query: str, variables: dict[str, Any]) -> dict[str, Any]:
-    return _gql("/graphql/operator", query, variables)
+def _operator(
+    query: str, variables: dict[str, Any], *, as_user: str | None = None
+) -> dict[str, Any]:
+    return _gql("/graphql/operator", query, variables, as_user=as_user)
 
 
 _REGISTER_ERP_INSTANCE = """
@@ -449,6 +454,533 @@ def _seed_new_resellers(partner_ids: dict[str, str], odoo_id: str, odoo_subsidia
         print(f"{reseller['name']}: order {order['orderId']} ({order['status']})")
 
 
+INTEGRATION_USER = os.environ.get("INTEGRATION_USER", "integration1")
+
+# BE-30: one real BE-08 TypeDocument per ERP type the UI's Field Mapping/Status Rules/Error
+# Handling pages link to (ui/src/data/fixtures/erpTypes.ts's `id`, lowercase - a free-text
+# key unrelated to the erp_instance "ODOO"/"NETSUITE" registered above). Rich enough to
+# exercise copy/calculate/condition/fixed transforms, status rules and error rules, not a
+# one-field stub - this is what BE-24/BE-29's chat claims were actually missing.
+TYPE_DOCUMENTS: dict[str, dict[str, Any]] = {
+    # The one erp_type whose UI fixture (ui/src/data/fixtures/erpTypes.ts) ships an open
+    # draft version ("in_review") rather than only a live one - the fixture-level "pick a
+    # draft to change it" gate that disables the mapping chat's text box only lets go for
+    # this erp_type, so this is the one to drive live chat verification against.
+    "sap-s4": {
+        "fields": [
+            {
+                "id": "sap-unit-price",
+                "direction": "send",
+                "target": "Unit price",
+                "technical_name": "createSalesOrder.body.to_Item.NetPriceAmount",
+                "transform": "calculate",
+                # "net_price" (not "list_price" - that's only a test-fixture name in
+                # type_document/tests/test_chat_proposal.py, never a real order-line scope
+                # key) is what config_engine/application/order_lines.py's
+                # normalize_order_lines actually produces - the only real resolvable
+                # per-line price field.
+                "rule": {"from": "net_price", "multiply": 0.95, "format": "number"},
+                "missing": {
+                    "situation": "no net price on the order line",
+                    "choice": "leave_empty",
+                },
+                "examples": [
+                    {
+                        "id": "ex-1",
+                        "label": "Standard reseller discount (5%)",
+                        "inputs": {"net_price": "200"},
+                        "expected": "190",
+                    }
+                ],
+            },
+            {
+                # Matches ui/src/data/mapping/fixtures.ts's own "sap-s-po" send field id
+                # (target "PurchaseOrderByCustomer") - the chat panel sends the UI's own
+                # fixture field id as fieldId, so only a seed id that matches one lets a
+                # live browser chat test (BE-29) resolve against this real document.
+                "id": "sap-s-po",
+                "direction": "send",
+                "target": "Customer PO number",
+                "technical_name": "createSalesOrder.body.PurchaseOrderByCustomer",
+                "transform": "copy",
+                # "client_reference" (not "po_reference", which exists nowhere in the real
+                # order payload - see OrderReaderAdapter.read_payload) is the real scope key
+                # carrying the reseller's own PO number (FR-A2).
+                "rule": {"from": "client_reference"},
+                "examples": [
+                    {
+                        "id": "ex-1",
+                        "label": "Reseller PO reference",
+                        "inputs": {"client_reference": "PO-10456"},
+                        "expected": "PO-10456",
+                    }
+                ],
+            },
+            {
+                # Matches fixtures.ts's "sap-s-type" send field id (target "SalesOrderType").
+                "id": "sap-s-type",
+                "direction": "send",
+                "target": "SAP sales order type",
+                "technical_name": "createSalesOrder.body.SalesOrderType",
+                "transform": "condition",
+                # ponytail: "priority" demonstrates the condition transform mechanically
+                # (passes its own examples below) but isn't a real order attribute -
+                # OrderReaderAdapter.read_payload carries no rush/priority concept, so
+                # against a genuine order this always falls to "otherwise". Upgrade: add a
+                # real priority/rush field to the Order aggregate first, if this is ever
+                # wired to real delivery.
+                "rule": {
+                    "cases": [
+                        {"when": {"priority": ["urgent", "rush"]}, "then": {"const": "ZOR-RUSH"}}
+                    ],
+                    "otherwise": {"const": "OR"},
+                },
+                "examples": [
+                    {
+                        "id": "ex-1",
+                        "label": "Rush order",
+                        "inputs": {"priority": "urgent"},
+                        "expected": "ZOR-RUSH",
+                    },
+                    {
+                        "id": "ex-2",
+                        "label": "Standard order",
+                        "inputs": {"priority": "standard"},
+                        "expected": "OR",
+                    },
+                ],
+            },
+            {
+                # Matches fixtures.ts's "sap-s-sold" send field id (target "SoldToParty").
+                "id": "sap-s-sold",
+                "direction": "send",
+                "target": "Sold-to party",
+                "technical_name": "createSalesOrder.body.SoldToParty",
+                "transform": "fixed",
+                "rule": {"const": "0000100001"},
+                "examples": [
+                    {
+                        "id": "ex-1",
+                        "label": "Demo account mapping",
+                        "inputs": {},
+                        "expected": "0000100001",
+                    }
+                ],
+            },
+        ],
+        # "status_text" matches builtin_profiles/sap.json's own fetch_status extract key
+        # (derived from OverallSDProcessStatus: 'A'/'B'/'C' -> "Not Processed"/"In
+        # Process"/"Completed"). No SAP adapter is registered (registry.py has none), so
+        # unlike netsuite/odoo below this is never exercised against a real connection;
+        # "cancelled" has no real derivation in that formula, so this rule is illustrative.
+        "status_rules": [
+            {
+                "id": "sap-status-confirmed",
+                "name": "Order being processed in SAP",
+                "when": {"status_text": ["Not Processed", "In Process"]},
+                "then": "CONFIRMED",
+                "why": "SAP accepted the sales order and is processing it.",
+            },
+            {
+                "id": "sap-status-closed",
+                "name": "Order completed",
+                "when": {"status_text": ["Completed"]},
+                "then": "CLOSED",
+                "why": "",
+            },
+            {
+                "id": "sap-status-cancelled",
+                "name": "Order rejected in SAP",
+                "when": {"status_text": ["Rejected"]},
+                "then": "CANCELLED",
+                "why": "",
+            },
+        ],
+        "error_rules": [
+            {
+                "id": "sap-err-token",
+                "match": {"statuses": [401]},
+                "action": "refresh_token_retry_once",
+            },
+            {
+                "id": "sap-err-timeout",
+                "match": {"statuses": ["TIMEOUT"]},
+                "action": "retry_backoff",
+            },
+            {
+                "id": "sap-err-otherwise",
+                "match": {"otherwise": True},
+                "action": "needs_decision",
+                "reseller_message": "We're looking into an issue with your order - more soon.",
+            },
+        ],
+        "retry": {
+            "schedule_minutes": [5, 15, 60],
+            "then_every_minutes": 240,
+            "give_up_after_hours": 48,
+        },
+    },
+    "netsuite": {
+        "fields": [
+            {
+                # Operation is "submit" (builtin_profiles/netsuite.json), not
+                # "createSalesOrder" - and the real per-line rate rule lives nested at
+                # body.item.items.map.rate (an each/map over order lines), not a plain
+                # body.item.rate sibling, or this patch would land on a dead branch that
+                # DocumentBackedProfileRepository builds but the real request never reads.
+                "id": "ns-unit-price",
+                "direction": "send",
+                "target": "Unit price",
+                "technical_name": "submit.body.item.items.map.rate",
+                "transform": "calculate",
+                "rule": {"from": "net_price", "multiply": 0.95, "format": "number"},
+                "missing": {
+                    "situation": "no net price on the order line",
+                    "choice": "leave_empty",
+                },
+                "examples": [
+                    {
+                        "id": "ex-1",
+                        "label": "Standard reseller discount (5%)",
+                        "inputs": {"net_price": "200"},
+                        "expected": "190",
+                    }
+                ],
+            },
+            {
+                "id": "ns-po-number",
+                "direction": "send",
+                "target": "Customer PO number",
+                "technical_name": "submit.body.otherRefNum",
+                "transform": "copy",
+                # "client_reference" (not "po_reference", which exists nowhere in the real
+                # order payload - see OrderReaderAdapter.read_payload) is the real scope key
+                # carrying the reseller's own PO number (FR-A2).
+                "rule": {"from": "client_reference"},
+                "examples": [
+                    {
+                        "id": "ex-1",
+                        "label": "Reseller PO reference",
+                        "inputs": {"client_reference": "PO-77231"},
+                        "expected": "PO-77231",
+                    }
+                ],
+            },
+            {
+                "id": "ns-order-priority",
+                "direction": "send",
+                "target": "NetSuite order priority",
+                "technical_name": "submit.body.customFieldList.priority",
+                "transform": "condition",
+                # ponytail: same real-order-attribute gap as sap-s-type's condition above -
+                # "priority" passes its own examples but isn't in OrderReaderAdapter's
+                # payload, so this always falls to "otherwise" against a genuine order.
+                "rule": {
+                    "cases": [
+                        {"when": {"priority": ["urgent", "rush"]}, "then": {"const": "HIGH"}}
+                    ],
+                    "otherwise": {"const": "NORMAL"},
+                },
+                "examples": [
+                    {
+                        "id": "ex-1",
+                        "label": "Rush order",
+                        "inputs": {"priority": "urgent"},
+                        "expected": "HIGH",
+                    },
+                    {
+                        "id": "ex-2",
+                        "label": "Standard order",
+                        "inputs": {"priority": "standard"},
+                        "expected": "NORMAL",
+                    },
+                ],
+            },
+            {
+                # Not the real customer id (submit.body.entity.id is already populated
+                # per-order `from: erp_customer_id` - hardcoding that would send every
+                # order under the same NetSuite customer). customFieldList.channel is a
+                # new top-level key that doesn't shadow any real field the static profile
+                # defines - but unlike the other fixes above, this key isn't verified
+                # against a real NetSuite REST API response/schema, only against this
+                # repo's own profile JSON (see BE-32's note on this).
+                "id": "ns-order-channel",
+                "direction": "send",
+                "target": "NetSuite order source channel",
+                "technical_name": "submit.body.customFieldList.channel",
+                "transform": "fixed",
+                "rule": {"const": "WEB"},
+                "examples": [
+                    {"id": "ex-1", "label": "Demo account mapping", "inputs": {}, "expected": "WEB"}
+                ],
+            },
+        ],
+        # "status" matches builtin_profiles/netsuite.json's own fetch_status extract key
+        # (resolve_canonical_status's native_fields dict) - a "native_status" key would
+        # never match anything real, silently disabling CONFIRMED/CLOSED/CANCELLED for
+        # every live sweep once this document goes live (the hardcoded STATUS_MAPPERS
+        # fallback only applies with zero live rules at all).
+        # Values copied from the real STATUS_MAPPERS mapper this live rule set would
+        # replace (src/modules/integration/erp/domain/status_mapping.py's _map_netsuite,
+        # itself fed already-lowercased/stripped text) - not guessed. Note "pending
+        # approval" is deliberately excluded from CONFIRMED there (no-transition), so it's
+        # excluded here too.
+        "status_rules": [
+            {
+                "id": "ns-status-confirmed",
+                "name": "Order accepted in NetSuite",
+                "when": {"status": ["pending fulfillment", "partially fulfilled"]},
+                "then": "CONFIRMED",
+                "why": "NetSuite moves a new sales order to Pending Fulfillment once accepted.",
+            },
+            {
+                "id": "ns-status-closed",
+                "name": "Order fully shipped and billed",
+                "when": {"status": ["billed", "fully billed", "closed"]},
+                "then": "CLOSED",
+                "why": "Closed/fully billed means NetSuite considers the order complete.",
+            },
+            {
+                "id": "ns-status-cancelled",
+                "name": "Order cancelled in NetSuite",
+                "when": {"status": ["cancelled", "canceled"]},
+                "then": "CANCELLED",
+                "why": "",
+            },
+        ],
+        "error_rules": [
+            {
+                "id": "ns-err-token",
+                "match": {"statuses": [401], "message_contains": "INVALID_LOGIN_ATTEMPT"},
+                "action": "refresh_token_retry_once",
+            },
+            {
+                "id": "ns-err-timeout",
+                "match": {"statuses": ["TIMEOUT"]},
+                "action": "retry_backoff",
+            },
+            {
+                "id": "ns-err-otherwise",
+                "match": {"otherwise": True},
+                "action": "needs_decision",
+                "reseller_message": "We're looking into an issue with your order - more soon.",
+            },
+        ],
+        "retry": {
+            "schedule_minutes": [5, 15, 60],
+            "then_every_minutes": 240,
+            "give_up_after_hours": 48,
+        },
+    },
+    "odoo": {
+        "fields": [
+            {
+                # Operation is "submit" (builtin_profiles/odoo.json); args is
+                # [[{top-level vals}], {}], and the real per-line price_unit rule sits at
+                # order_line.map[2] (Odoo's (0, 0, {vals}) one2many create tuple), not a
+                # plain order_line.price_unit sibling.
+                "id": "odoo-unit-price",
+                "direction": "send",
+                "target": "Unit price",
+                "technical_name": "submit.args.0.0.order_line.map.2.price_unit",
+                "transform": "calculate",
+                "rule": {"from": "net_price", "multiply": 0.95, "format": "number"},
+                "missing": {
+                    "situation": "no net price on the order line",
+                    "choice": "leave_empty",
+                },
+                "examples": [
+                    {
+                        "id": "ex-1",
+                        "label": "Standard reseller discount (5%)",
+                        "inputs": {"net_price": "200"},
+                        "expected": "190",
+                    }
+                ],
+            },
+            {
+                "id": "odoo-po-ref",
+                "direction": "send",
+                "target": "Customer PO reference",
+                # NOT client_order_ref: odoo.json's find_existing searches
+                # `client_order_ref == order_id` for idempotency (OrderReaderAdapter's own
+                # comment: the platform order_id is the idempotency key, never
+                # client_reference, which isn't unique) - overwriting it with the PO number
+                # would break retry dedup and could create duplicate orders. "origin" is a
+                # real, unused sale.order field (Odoo's own "Source Document" reference).
+                "technical_name": "submit.args.0.0.origin",
+                "transform": "copy",
+                # "client_reference" (not "po_reference", which exists nowhere in the real
+                # order payload - see OrderReaderAdapter.read_payload) is the real scope key
+                # carrying the reseller's own PO number (FR-A2).
+                "rule": {"from": "client_reference"},
+                "examples": [
+                    {
+                        "id": "ex-1",
+                        "label": "Reseller PO",
+                        "inputs": {"client_reference": "PO-48213"},
+                        "expected": "PO-48213",
+                    }
+                ],
+            },
+            {
+                "id": "odoo-warehouse",
+                "direction": "send",
+                "target": "Fulfilling warehouse",
+                "technical_name": "submit.args.0.0.warehouse_id",
+                "transform": "condition",
+                # ponytail: "ship_to_country" demonstrates the condition transform (passes
+                # its own examples) but isn't a real scope key - OrderReaderAdapter's
+                # `ship_to` is a single address string, not split into a country field, so
+                # this always falls to "otherwise" against a genuine order.
+                # format: integer - matches the real profile's own convention for Odoo
+                # relational ids (partner_id uses "format": "integer" too), since Odoo's
+                # JSON-RPC create() expects a real int, not a numeric string.
+                "rule": {
+                    "cases": [
+                        {
+                            "when": {"ship_to_country": ["CA"]},
+                            "then": {"const": "2", "format": "integer"},
+                        }
+                    ],
+                    "otherwise": {"const": "1", "format": "integer"},
+                },
+                "examples": [
+                    {
+                        "id": "ex-1",
+                        "label": "Canadian shipment routes to warehouse 2",
+                        "inputs": {"ship_to_country": "CA"},
+                        "expected": "2",
+                    },
+                    {
+                        "id": "ex-2",
+                        "label": "Everything else routes to warehouse 1",
+                        "inputs": {"ship_to_country": "US"},
+                        "expected": "1",
+                    },
+                ],
+            },
+            {
+                "id": "odoo-company",
+                "direction": "send",
+                "target": "Odoo company id",
+                "technical_name": "submit.args.0.0.company_id",
+                "transform": "fixed",
+                # format: integer - same reasoning as odoo-warehouse above.
+                "rule": {"const": "1", "format": "integer"},
+                "examples": [
+                    {
+                        "id": "ex-1",
+                        "label": "Single-company demo tenant",
+                        "inputs": {},
+                        "expected": "1",
+                    }
+                ],
+            },
+        ],
+        # "state"/"invoice_status" match builtin_profiles/odoo.json's own fetch_status
+        # extract keys, and the when/then values copied from the real mapper this live
+        # rule set would replace (status_mapping.py's _map_odoo) - not guessed. Note CLOSED
+        # there comes from invoice_status == "invoiced", not state == "done" ("done" is
+        # CONFIRMED, same as "sale" - delivery is tracked separately via Fulfillment
+        # records, not this status).
+        "status_rules": [
+            {
+                "id": "odoo-status-confirmed",
+                "name": "Sales order confirmed",
+                "when": {"state": ["sale", "done"]},
+                "then": "CONFIRMED",
+                "why": "Odoo's sale.order moves to state 'sale' once confirmed.",
+            },
+            {
+                "id": "odoo-status-closed",
+                "name": "Order fully invoiced",
+                "when": {"invoice_status": ["invoiced"]},
+                "then": "CLOSED",
+                "why": "",
+            },
+            {
+                "id": "odoo-status-cancelled",
+                "name": "Order cancelled",
+                "when": {"state": ["cancel"]},
+                "then": "CANCELLED",
+                "why": "",
+            },
+        ],
+        "error_rules": [
+            {
+                "id": "odoo-err-auth",
+                "match": {"statuses": [200], "message_contains": "Access Denied"},
+                "action": "needs_decision",
+                "reseller_message": "We hit a permissions issue sending your order - we're on it.",
+            },
+            {
+                "id": "odoo-err-timeout",
+                "match": {"statuses": ["TIMEOUT"]},
+                "action": "retry_backoff",
+            },
+            {
+                "id": "odoo-err-otherwise",
+                "match": {"otherwise": True},
+                "action": "needs_decision",
+                "silent_note": "Unclassified Odoo JSON-RPC error - check the fault string.",
+            },
+        ],
+        "retry": {
+            "schedule_minutes": [10, 30, 90],
+            "then_every_minutes": 180,
+            "give_up_after_hours": 24,
+        },
+    },
+}
+
+_SAVE_TYPE_DOCUMENT_DRAFT = """
+mutation($erpType: String!, $baseVersion: Int!, $contentText: String!) {
+  saveTypeDocumentDraft(erpType: $erpType, baseVersion: $baseVersion, contentText: $contentText) {
+    saved
+    checks { id state detail }
+  }
+}
+"""
+_PENDING_APPROVALS = """
+query($kind: String!) { pendingApprovals(kind: $kind) { approvalId subjectId } }
+"""
+_APPROVE_REQUEST = """
+mutation($approvalId: String!) { approveRequest(approvalId: $approvalId) { status } }
+"""
+_TYPE_DOCUMENT_VERSION = """
+query($erpType: String!) { typeDocument(erpType: $erpType) { version } }
+"""
+
+
+def _seed_type_documents() -> None:
+    """Saves + approves one real TypeDocument draft per `TYPE_DOCUMENTS` entry (BE-30).
+    Saving must be done by an INTEGRATION user and approving by an ADMIN one - the same
+    user can't do both (BE-01's self-approval rule) - so this is the one seeding step that
+    can't just reuse SEED_USER/SEED_PASSWORD throughout. Skips an erp_type that already has
+    a version (same "run once per API start, but don't blow up if it already ran" pattern
+    _seed_odoo's existing_order check uses) - a hardcoded baseVersion=0 would otherwise
+    raise StaleVersion on a second run."""
+    for erp_type, content in TYPE_DOCUMENTS.items():
+        current_version = _operator(_TYPE_DOCUMENT_VERSION, {"erpType": erp_type})["typeDocument"][
+            "version"
+        ]
+        if current_version:
+            print(f"type document already seeded, skipping: {erp_type} (v{current_version})")
+            continue
+        result = _operator(
+            _SAVE_TYPE_DOCUMENT_DRAFT,
+            {"erpType": erp_type, "baseVersion": 0, "contentText": json.dumps(content)},
+            as_user=INTEGRATION_USER,
+        )["saveTypeDocumentDraft"]
+        if not result["saved"]:
+            raise RuntimeError(f"type document '{erp_type}' failed its checks: {result['checks']}")
+        pending = _operator(_PENDING_APPROVALS, {"kind": "erp_type_draft"})["pendingApprovals"]
+        approval = next(a for a in pending if a["subjectId"] == erp_type)
+        _operator(_APPROVE_REQUEST, {"approvalId": approval["approvalId"]})
+        print(f"type document seeded + approved: {erp_type}")
+
+
 def main() -> None:
     odoo_partner_id = os.environ.get("ODOO_PARTNER_ID")
     partner_ids = {"tnt_acme": odoo_partner_id} if odoo_partner_id else _seed_odoo()
@@ -456,6 +988,7 @@ def main() -> None:
     _seed_reseller()
     if not odoo_partner_id:
         _seed_new_resellers(partner_ids, odoo_id, odoo_subsidiary_id)
+    _seed_type_documents()
     print("demo data seeded")
 
 
