@@ -97,7 +97,7 @@ export interface ConnectionsApi {
   testDraftSignIn: (
     input: { draftId: Id; secret: string } & Pick<
       DraftSignIn,
-      "method" | "loginUrl" | "appId" | "secretExpiresOn"
+      "method" | "loginUrl" | "appId" | "database" | "secretExpiresOn"
     >,
   ) => Promise<ConnectionDraft>;
   sendSignInInvite: (input: { draftId: Id; email: string }) => Promise<SignInInvite>;
@@ -479,6 +479,7 @@ function fromDraftReply(d: ConnectionDraftReply): ConnectionDraft {
       method: d.signIn.method as DraftSignIn["method"],
       loginUrl: d.signIn.loginUrl,
       appId: d.signIn.appId,
+      database: d.signIn.database ?? null,
       secret: secretInfo
         ? {
             savedAt: secretInfo.savedAt,

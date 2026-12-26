@@ -124,8 +124,11 @@ export function StepSubsidiaries({ draft, type }: StepProps) {
           + Add a subsidiary
         </Button>
         <span className={styles.hint}>
-          We check each {isSap ? "sales area" : "subsidiary ID"} exists in {type.shortName} before you
-          continue.
+          {/* BE-33: this used to claim a live check against {type.shortName} that never
+           * ran. We don't verify these IDs yet — a typo here only shows up as failed
+           * orders after go-live, so double-check the number before continuing. */}
+          We don&apos;t check these against {type.shortName} yet — double-check the{" "}
+          {isSap ? "sales area codes" : "subsidiary ID"} before you continue.
         </span>
       </div>
       <WizardFooter step={4} draftId={draft.id} pending={save.isPending} error={save.error?.message} />

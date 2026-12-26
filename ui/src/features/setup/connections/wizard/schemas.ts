@@ -4,6 +4,7 @@ import type {
   ConnectionSubsidiary,
   DraftPatch,
   Environment,
+  ErpCompany,
 } from "@/data/connections/types";
 import type { Id } from "@/data/types";
 import { newId, oneOf } from "@/lib/ids";
@@ -61,28 +62,42 @@ export function toNameAddressPatch(values: NameAddressValues): DraftPatch {
 
 // ---------- Step 3 ----------
 
-export const signInSchema = z.object({
-  method: z.enum(SIGN_IN_METHODS),
-  loginUrl: z.string().trim(),
-  appId: required("Enter the app ID or user name.").max(120, "Keep it under 120 characters."),
-  /** Typed only to test sign-in; never saved in the draft. */
-  secret: z.string().max(512, "That is longer than any secret we accept."),
-  secretExpiresOn: z
-    .string()
-    .refine((v) => isOptionalFutureDate(v, new Date()), "Pick a date that hasn't passed yet."),
-  secretSaved: z.boolean().refine((v) => v, "Save and test sign-in before you continue."),
-});
-export type SignInValues = z.infer<typeof signInSchema>;
+/** Odoo's JSON-RPC sign-in needs a database name the other ERPs don't ask for (BE-33) —
+ * NetSuite's real auth can't be verified by this wizard at all (its auth_type is `NONE`,
+ * a per-request OAuth1 signature, same documented limit a registered NetSuite
+ * connection's own "test connection" already has). */
+export function needsDatabase(typeId: Id): boolean {
+  return typeId === "odoo";
+}
 
-/** What "Save and test sign-in" needs before it can try. */
+export function signInSchema(typeId: Id) {
+  return z.object({
+    method: z.enum(SIGN_IN_METHODS),
+    loginUrl: z.string().trim(),
+    appId: required("Enter the app ID or user name.").max(120, "Keep it under 120 characters."),
+    database: needsDatabase(typeId)
+      ? required("Enter the database name.").max(120, "Keep it under 120 characters.")
+      : z.string().max(120, "Keep it under 120 characters."),
+    /** Typed only to test sign-in; never saved in the draft. */
+    secret: z.string().max(512, "That is longer than any secret we accept."),
+    secretExpiresOn: z
+      .string()
+      .refine((v) => isOptionalFutureDate(v, new Date()), "Pick a date that hasn't passed yet."),
+    secretSaved: z.boolean().refine((v) => v, "Save and test sign-in before you continue."),
+  });
+}
+export type SignInValues = z.infer<ReturnType<typeof signInSchema>>;
+
+/** What "Save and test sign-in" needs before it can try — the real check (BE-33) is what
+ * actually proves it's correct, so this only rules out an empty field. */
 export const secretToTestSchema = z
   .string()
-  .min(8, "A secret has at least 8 characters.")
+  .min(1, "Enter the secret.")
   .refine((s) => s.trim() === s, "Remove the spaces at the start or end.");
 
 /** The sign-in details last tested; continuing with other details needs a new test. */
 export function signInChanged(values: SignInValues, draft: ConnectionDraft): boolean {
-  return values.appId !== draft.signIn.appId;
+  return values.appId !== draft.signIn.appId || values.database !== (draft.signIn.database ?? "");
 }
 
 export function toSignInPatch(values: SignInValues): DraftPatch {
@@ -91,6 +106,7 @@ export function toSignInPatch(values: SignInValues): DraftPatch {
       method: values.method,
       loginUrl: "",
       appId: values.appId,
+      database: values.database || null,
       secretExpiresOn: values.secretExpiresOn || null,
     },
   };
@@ -170,20 +186,25 @@ export function subsidiariesSchema(typeId: Id) {
 }
 export type SubsidiariesValues = z.infer<ReturnType<typeof subsidiariesSchema>>;
 
+function erpCompanyFor(r: SubsidiaryRow, typeId: Id): ErpCompany {
+  if (typeId === "sap-s4") {
+    return {
+      kind: "sap_sales_area",
+      salesOrg: r.salesOrg.toUpperCase(),
+      channel: r.channel.toUpperCase(),
+      division: r.division.toUpperCase(),
+    };
+  }
+  if (typeId === "netsuite") return { kind: "netsuite_subsidiary", subsidiaryId: r.subsidiaryId };
+  return { kind: "odoo_company", companyId: r.subsidiaryId };
+}
+
 export function toSubsidiariesPatch(values: SubsidiariesValues, typeId: Id): DraftPatch {
   return {
     subsidiaries: values.rows.map((r) => ({
       id: r.id,
       name: r.name,
-      erpCompany:
-        typeId === "sap-s4"
-          ? {
-              kind: "sap_sales_area",
-              salesOrg: r.salesOrg.toUpperCase(),
-              channel: r.channel.toUpperCase(),
-              division: r.division.toUpperCase(),
-            }
-          : { kind: "netsuite_subsidiary", subsidiaryId: r.subsidiaryId },
+      erpCompany: erpCompanyFor(r, typeId),
     })),
   };
 }

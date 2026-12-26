@@ -58,6 +58,6 @@ describe("Wizard Sign-in step's assistant entry point (FE-21)", () => {
     await screen.findByText("Sign-in questions?", {}, { timeout: 5000 });
     await user.click(screen.getByRole("button", { name: "Save and test sign-in" }));
 
-    expect(await screen.findByText("A secret has at least 8 characters.")).toBeInTheDocument();
+    expect(await screen.findByText("Enter the secret.")).toBeInTheDocument();
   });
 });

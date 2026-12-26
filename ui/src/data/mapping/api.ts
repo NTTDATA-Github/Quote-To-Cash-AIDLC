@@ -8,6 +8,15 @@
  * not reading or writing the fixture store above. Real extraction has nothing to extract
  * from in a fixture, and the document it writes into is BE-08's real, versioned one, kept
  * entirely apart from this page's fixture `FieldMapping` rows.
+ *
+ * Staying fixture-only for the rest of this file is a recorded decision, not an oversight
+ * — see BE-31. Moving the *display* side onto the same real document needs its own scoped
+ * plan first: the UI's fixture-era display types carry fields (health, per-connection
+ * usage, formula/sampleResult) the backend's GraphQL types don't return yet; there's no
+ * backend-side catalog behind `/setup/erp-types`' own list; and the backend's real
+ * draft/live/retired state would have to replace this file's invented version/`in_review`
+ * state machine. Revisit before the first real customer onboarding, or sooner if an
+ * operator is relying on what this page shows to mean what the chat just changed.
  */
 import { graphqlRequest } from "@/api/client";
 import {

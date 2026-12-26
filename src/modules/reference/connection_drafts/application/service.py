@@ -6,15 +6,28 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from src.modules.reference.erp_instances.domain.erp_catalog import find_erp
+from src.modules.reference.erp_instances.domain.models import normalize_erp_type
+from src.shared.erp_auth import AuthConfig, AuthType
+from src.shared.erp_probe import SampleRequestSpec
 from src.shared.types import generate_id
 
 from ..domain.errors import ConnectionDraftNotFound
 from ..domain.models import MAX_REACHED_STEP, ConnectionDraft, DraftSecretInfo
 
 if TYPE_CHECKING:
+    from src.modules.reference.erp_instances.application.ports import NativeConnectionProbe
+    from src.shared.erp_probe import ErpProbe, ProbeSample
     from src.shared.secrets import SecretStore
 
     from .ports import ConnectionDraftRepository
+
+# NetSuite's real auth is a per-request OAuth1 signature (erp_catalog.py's own
+# `auth_type="NONE"` there is honest, not a placeholder) — nothing this service's probe
+# strategies can produce from a password alone, same documented limit as a registered
+# NetSuite connection's own "test erp_instance" check. BE-33 fixes the one ERP whose
+# `auth_type` a probe actually can verify (Odoo, BASIC); NONE stays unverified here too.
+_UNVERIFIABLE_AUTH_TYPES = frozenset({"NONE"})
 
 
 def _now_iso() -> str:
@@ -22,9 +35,17 @@ def _now_iso() -> str:
 
 
 class ConnectionDraftService:
-    def __init__(self, repository: ConnectionDraftRepository, secrets: SecretStore) -> None:
+    def __init__(
+        self,
+        repository: ConnectionDraftRepository,
+        secrets: SecretStore,
+        probe: ErpProbe,
+        native_probe: NativeConnectionProbe | None = None,
+    ) -> None:
         self._repository = repository
         self._secrets = secrets
+        self._probe = probe
+        self._native_probe = native_probe
 
     def create(self, type_id: str) -> ConnectionDraft:
         if not type_id.strip():
@@ -87,14 +108,35 @@ class ConnectionDraftService:
         secret: str,
         secret_expires_on: str | None,
         saved_by: str,
+        database: str | None = None,
     ) -> ConnectionDraft:
         """Saves the tested secret into the secret store (SECURITY-12 — the same
         discipline as `ErpInstanceService.register`/`update`), never into the draft row
         itself. A fresh `secret_ref` is minted once, the first time this draft's sign-in
-        is tested, and reused for every later retest of the same draft."""
-        if len(secret.strip()) < 8:
-            raise ValueError("The secret is too short.")
+        is tested, and reused for every later retest of the same draft — but only once a
+        test actually succeeds (BE-33): a failed retest must never overwrite an
+        already-working secret a previous successful test saved.
+
+        Odoo's JSON-RPC login needs a database name the wizard's simplified two-field
+        sign-in doesn't otherwise collect (`appId`/`secret` only) — `database` is that one
+        extra value, optional because `_UNVERIFIABLE_AUTH_TYPES` erp_types never read it."""
+        if not secret.strip():
+            raise ValueError("Enter the secret.")
         draft = self.get(draft_id)
+        erp_type = normalize_erp_type(draft.type_id)
+        spec = find_erp(erp_type)
+        # No catalog entry (SAP S/4, Dynamics 365 today) means no adapter either — `go
+        # live` already refuses those with "isn't supported yet", so there is nothing a
+        # real probe could usefully check; treat it the same as an unverifiable auth_type
+        # rather than guessing "BASIC" and probing an address with no real ERP behind it.
+        auth_type = spec.auth_type if spec is not None else "NONE"
+        if auth_type not in _UNVERIFIABLE_AUTH_TYPES:
+            credentials = {"username": app_id, **({"database": database} if database else {})}
+            sample = self._probe_credentials(
+                erp_type, draft.address, credentials, secret, auth_type
+            )
+            if sample.error is not None:
+                raise ValueError(sample.error)
         if not draft.secret_ref:
             draft.secret_ref = f"connection-draft/{draft_id}"
         self._secrets.put_secret(draft.secret_ref, secret)
@@ -102,6 +144,7 @@ class ConnectionDraftService:
             "method": method,
             "loginUrl": login_url,
             "appId": app_id,
+            "database": database,
             "secretExpiresOn": secret_expires_on,
         }
         draft.secret_info = DraftSecretInfo(
@@ -109,6 +152,34 @@ class ConnectionDraftService:
         )
         self._repository.update(draft)
         return draft
+
+    def _probe_credentials(
+        self,
+        erp_type: str,
+        base_url: str,
+        credentials: dict[str, str],
+        secret: str,
+        auth_type: str,
+    ) -> ProbeSample:
+        """Same "native adapter check, else the generic `AuthConfig` probe" order as
+        `ErpInstanceService._probe_now` — not a second network path, so this gets the same
+        `ERP_PROBE_ALLOW_PRIVATE_ADDRESSES`-gated SSRF guard the real probe already has.
+        The generic path needs a `secret_ref`; a scratch one, never the draft's own, so a
+        bad candidate secret is never the value `resolve_secret` could read."""
+        if self._native_probe is not None:
+            native = self._native_probe(erp_type, base_url, credentials, secret)
+            if native is not None:
+                return native
+        scratch_ref = f"connection-draft/sign-in-test/{generate_id('secret')}"
+        self._secrets.put_secret(scratch_ref, secret)
+        auth = AuthConfig(auth_type=AuthType(auth_type), params=credentials)
+        [sample] = self._probe.fetch_samples(
+            base_url=base_url,
+            auth=auth,
+            secret_ref=scratch_ref,
+            requests=[SampleRequestSpec(label="test", path="")],
+        )
+        return sample
 
     def resolve_secret(self, draft_id: str) -> str | None:
         """The raw secret last tested for this draft, for `createConnectionFromDraft`

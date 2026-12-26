@@ -1623,6 +1623,19 @@ class Query:
         return [_conflict_group_to_gql(g, pending) for g in groups]
 
     @strawberry.field
+    def open_conflict_count(self, info: Info[GraphQLContext, None]) -> int:
+        """BE-35: the nav badge's count, real — same "open" definition `conflictGroups`
+        itself uses, just the number alone (polled every 60s; no point shipping the full
+        group list for this). 0 for a role that can't see conflicts at all, same as
+        `pendingApprovalCount`'s own pattern, so a polled nav badge never has to branch on
+        role itself."""
+        ctx = info.context
+        if not any(r in ctx.roles for r in BACK_OFFICE_ROLES):
+            return 0
+        conflict_service = ctx.container.conflicts
+        return sum(1 for c in conflict_service.list() if conflict_service.is_open(c))
+
+    @strawberry.field
     def resolved_conflict_groups(
         self, info: Info[GraphQLContext, None], since_days: int = 30
     ) -> list[ConflictGroupType]:
@@ -2296,7 +2309,9 @@ class Mutation:
     ) -> ConnectionDraftType:
         ctx = info.context
         ctx.require_role("INTEGRATION")
-        service = ConnectionDraftService(ctx.container.connection_drafts, ctx.container.secrets)
+        service = ConnectionDraftService(
+            ctx.container.connection_drafts, ctx.container.secrets, ctx.container.erp_probe
+        )
         try:
             draft = service.create(type_id)
         except ValueError as e:
@@ -2313,12 +2328,15 @@ class Mutation:
     ) -> ConnectionDraftType:
         ctx = info.context
         ctx.require_role("INTEGRATION")
-        service = ConnectionDraftService(ctx.container.connection_drafts, ctx.container.secrets)
+        service = ConnectionDraftService(
+            ctx.container.connection_drafts, ctx.container.secrets, ctx.container.erp_probe
+        )
         sign_in = (
             {
                 "method": patch.sign_in.method,
                 "loginUrl": patch.sign_in.login_url,
                 "appId": patch.sign_in.app_id,
+                "database": patch.sign_in.database,
                 "secretExpiresOn": patch.sign_in.secret_expires_on,
             }
             if patch.sign_in is not None
@@ -2359,10 +2377,16 @@ class Mutation:
         app_id: str,
         secret: str,
         secret_expires_on: str | None = None,
+        database: str | None = None,
     ) -> ConnectionDraftType:
         ctx = info.context
         ctx.require_role("INTEGRATION")
-        service = ConnectionDraftService(ctx.container.connection_drafts, ctx.container.secrets)
+        service = ConnectionDraftService(
+            ctx.container.connection_drafts,
+            ctx.container.secrets,
+            ctx.container.erp_probe,
+            ctx.container.native_erp_probe,
+        )
         try:
             draft = service.test_sign_in(
                 draft_id,
@@ -2372,6 +2396,7 @@ class Mutation:
                 secret=secret,
                 secret_expires_on=secret_expires_on,
                 saved_by=ctx.username,
+                database=database,
             )
         except ConnectionDraftNotFound as e:
             raise Exception("This setup was not found.") from e
@@ -2393,7 +2418,7 @@ class Mutation:
         ctx = info.context
         ctx.require_role("INTEGRATION")
         draft_service = ConnectionDraftService(
-            ctx.container.connection_drafts, ctx.container.secrets
+            ctx.container.connection_drafts, ctx.container.secrets, ctx.container.erp_probe
         )
         try:
             draft = draft_service.get(draft_id)
@@ -2422,7 +2447,18 @@ class Mutation:
                 erp_type=erp_type,
                 label=draft.name,
                 base_url=draft.address,
-                credentials={"appId": draft.sign_in.get("appId", "")},
+                # BE-33: "username", matching what `AuthType.BASIC`/`OdooJsonRpcSender`
+                # actually read from `credentials` — "appId" here was never read by either,
+                # so Basic auth silently sent an empty username for every wizard-created
+                # connection until this fix.
+                credentials={
+                    "username": draft.sign_in.get("appId", ""),
+                    **(
+                        {"database": draft.sign_in["database"]}
+                        if draft.sign_in.get("database")
+                        else {}
+                    ),
+                },
                 secret=secret,
                 auth_type=auth_type,
                 environment="sandbox" if draft.environment == "sandbox" else "production",

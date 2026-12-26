@@ -299,3 +299,30 @@ def test_no_error_rules_leaves_the_static_profile_unchanged() -> None:
     repo = DocumentBackedProfileRepository(builtin, documents)
 
     assert repo.get("TESTERP") == _rest_profile(ErrorRules(transient=[503]))
+
+
+# ---------- BE-32: the UI's lowercase `erpType` key vs. the adapter's uppercase key ----------
+
+
+def test_document_saved_under_the_uis_lowercase_key_patches_a_real_uppercase_adapter_call() -> None:
+    """The UI/chat only ever sends lowercase `erpType` (`erpTypes.ts`'s `typeId`), but a
+    real registered connection's adapter is bound to the uppercase `erp_type` the registry
+    uses (BE-32). `TypeDocumentService` must reconcile the two, or a document an operator
+    saves through the real UI is silently invisible at real delivery time — exactly the gap
+    BE-32 found live."""
+    builtin = _StaticBuiltin(_rest_profile())
+    svc = TypeDocumentService(MemoryTypeDocumentRepository(), MemoryInstanceOverrideRepository())
+    content = {
+        "fields": [_field("submit.body.po_number", {"from": "po_number"})],
+        "status_rules": [],
+        "error_rules": [],
+        "retry": {},
+    }
+    svc.save_draft("testerp", json.dumps(content), base_version=0, author="alice")
+    svc.approve_version("testerp", 1, approver="bob")
+    repo = DocumentBackedProfileRepository(builtin, svc)
+
+    # a real adapter (`registry.py`) always calls `.get()` with its own uppercase key
+    profile = repo.get("TESTERP")
+
+    assert profile.operations["submit"][0].body["po_number"] == {"from": "po_number"}

@@ -3,15 +3,13 @@
  * It exists only so the screens can be built before their APIs. Do not use it as seed
  * data, and do not treat any name, number or account here as real.
  */
-import type { AssistantDraft, ConsoleCounts, CurrentUser, ErpTypeDetail, ErpTypeSummary } from "../types";
+import type { AssistantDraft, CurrentUser, ErpTypeDetail, ErpTypeSummary } from "../types";
 
 export const currentUser: CurrentUser = {
   name: "Sample Operator",
   initials: "AR",
   roles: ["ADMIN"],
 };
-
-export const consoleCounts: ConsoleCounts = { openConflicts: 135 };
 
 export const erpTypes: ErpTypeSummary[] = [
   {

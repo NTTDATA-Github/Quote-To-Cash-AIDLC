@@ -12,6 +12,7 @@ from src.api.graphql.context import GraphQLContext
 from src.api.graphql.operator.schema import build_operator_schema
 from src.composition import build_container
 from src.shared.config import Settings, get_settings
+from src.shared.erp_probe import StubErpProbe
 
 _SCHEMA = build_operator_schema()
 
@@ -128,6 +129,10 @@ def test_go_live_is_refused_without_a_tested_sign_in() -> None:
 
 def test_go_live_persists_a_real_erp_instance_and_it_survives_a_reload() -> None:
     container = build_container(_settings())
+    # This test is about BE-25's persistence, not the sign-in network check — swap in the
+    # stub probe so it doesn't depend on a real Odoo at `_NAME_ADDRESS_PATCH`'s fake address.
+    container.erp_probe = StubErpProbe()
+    container.native_erp_probe = None
     ctx = _context(container)
     draft_id = _create_draft(ctx)
     _SCHEMA.execute_sync(

@@ -198,6 +198,8 @@ export interface DraftSignIn {
   method: SignInMethod;
   loginUrl: string;
   appId: string;
+  /** Odoo's JSON-RPC login needs a database name (BE-33) — null for every other ERP. */
+  database: string | null;
   /** Set once sign-in was tested and the secret saved. */
   secret: SecretInfo | null;
   secretExpiresOn: string | null;
@@ -222,7 +224,7 @@ export interface DraftPatch {
   name?: string;
   address?: string;
   environment?: Environment;
-  signIn?: Pick<DraftSignIn, "method" | "loginUrl" | "appId" | "secretExpiresOn">;
+  signIn?: Pick<DraftSignIn, "method" | "loginUrl" | "appId" | "database" | "secretExpiresOn">;
   subsidiaries?: ConnectionSubsidiary[];
   mapping?: "standard" | "custom";
 }

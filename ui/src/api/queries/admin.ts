@@ -699,6 +699,14 @@ export const CONFLICT_GROUPS_QUERY = /* GraphQL */ `
   }
 `;
 
+// BE-35: the nav badge's count alone - not the full group list above, since this is
+// polled every 60s.
+export const OPEN_CONFLICT_COUNT_QUERY = /* GraphQL */ `
+  query OpenConflictCount {
+    openConflictCount
+  }
+`;
+
 // BE-22: the Resolved tab's history view - same shape as an open group, but sourced
 // from conflicts already closed (RESOLVED or DISMISSED) within a trailing window.
 export const RESOLVED_CONFLICT_GROUPS_QUERY = /* GraphQL */ `
@@ -1428,7 +1436,13 @@ export interface ConnectionDraftReply {
   name: string;
   address: string;
   environment: string | null;
-  signIn: { method: string; loginUrl: string; appId: string; secretExpiresOn: string | null };
+  signIn: {
+    method: string;
+    loginUrl: string;
+    appId: string;
+    database: string | null;
+    secretExpiresOn: string | null;
+  };
   secretInfo: { savedAt: string; savedBy: string; last4: string | null } | null;
   subsidiaries: { id: string; name: string; erpCompany: Record<string, unknown> }[];
   mapping: string;
@@ -1485,6 +1499,7 @@ export const TEST_CONNECTION_DRAFT_SIGN_IN_MUTATION = /* GraphQL */ `
     $appId: String!
     $secret: String!
     $secretExpiresOn: String
+    $database: String
   ) {
     testConnectionDraftSignIn(
       draftId: $draftId
@@ -1493,6 +1508,7 @@ export const TEST_CONNECTION_DRAFT_SIGN_IN_MUTATION = /* GraphQL */ `
       appId: $appId
       secret: $secret
       secretExpiresOn: $secretExpiresOn
+      database: $database
     ) {
       ${CONNECTION_DRAFT_FIELDS}
     }

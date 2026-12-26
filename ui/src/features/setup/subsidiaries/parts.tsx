@@ -38,7 +38,7 @@ export function DetailHeader({
           </h2>
           {badges}
         </div>
-        <p className={styles.subtitle}>{subtitle}</p>
+        <div className={styles.subtitle}>{subtitle}</div>
       </div>
       <div className={styles.actions}>{actions}</div>
     </section>

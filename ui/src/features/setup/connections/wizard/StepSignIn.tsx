@@ -8,7 +8,14 @@ import type { ConnectionDraft } from "@/data/connections/types";
 import { formatDay } from "@/lib/format";
 import { sameDay } from "../wording";
 import { InviteBox } from "./InviteBox";
-import { secretToTestSchema, signInChanged, signInSchema, toSignInPatch, type SignInValues } from "./schemas";
+import {
+  needsDatabase,
+  secretToTestSchema,
+  signInChanged,
+  signInSchema,
+  toSignInPatch,
+  type SignInValues,
+} from "./schemas";
 import { SignInHelp } from "./SignInHelp";
 import { useSetDraft, useStepSave, type StepProps } from "./useStepSave";
 import styles from "./Wizard.module.css";
@@ -37,20 +44,22 @@ export function StepSignIn({ draft, type }: StepProps) {
     clearErrors,
     formState: { errors },
   } = useForm<SignInValues>({
-    resolver: zodResolver(signInSchema),
+    resolver: zodResolver(signInSchema(type.id)),
     defaultValues: {
       method: draft.signIn.method,
       loginUrl: draft.signIn.loginUrl,
       appId: draft.signIn.appId,
+      database: draft.signIn.database ?? "",
       secret: "",
       secretExpiresOn: draft.signIn.secretExpiresOn ?? "",
       secretSaved: draft.signIn.secret !== null,
     },
   });
   const saved = savedText(draft, type.shortName);
+  const showDatabase = needsDatabase(type.id);
 
   const saveAndTest = async () => {
-    const ok = await trigger(["appId", "secretExpiresOn"]);
+    const ok = await trigger(["appId", "database", "secretExpiresOn"]);
     const values = getValues();
     const secret = secretToTestSchema.safeParse(values.secret);
     if (!secret.success) {
@@ -95,6 +104,15 @@ export function StepSignIn({ draft, type }: StepProps) {
         <p className={styles.stepIntro}>We sign in as a dedicated integration user, never as a person.</p>
       </div>
       <SignInHelp erpShortName={type.shortName} />
+      {showDatabase && (
+        <Field label="Database" hint={errors.database?.message ?? "The database name shown when you sign in"}>
+          <TextInput
+            className={styles.big}
+            aria-invalid={Boolean(errors.database)}
+            {...register("database")}
+          />
+        </Field>
+      )}
       <Field label="User name" hint={errors.appId?.message}>
         <TextInput className={styles.big} aria-invalid={Boolean(errors.appId)} {...register("appId")} />
       </Field>

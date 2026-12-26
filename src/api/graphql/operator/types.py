@@ -342,6 +342,9 @@ class ConnectionDraftSignInInput:
     login_url: str
     app_id: str
     secret_expires_on: str | None = None
+    # Odoo's JSON-RPC login needs a database name (BE-33) — unused for an erp_type whose
+    # auth can't be verified this way (NetSuite's OAuth1, auth_type "NONE").
+    database: str | None = None
 
 
 @strawberry.input

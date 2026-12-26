@@ -2,6 +2,15 @@
  * ERP type document operations. Each becomes one operator GraphQL operation when its
  * backend lands; until then `fixtureTypeDocumentApi` serves fictional samples from an
  * in-memory store, and a stand-in assistant knows a few canned changes.
+ *
+ * Staying fixture-only is a recorded decision, not an oversight — see BE-31 (this file has
+ * no real-GraphQL exception at all, unlike `mapping/api.ts`'s chat carve-out). Moving onto
+ * the real `typeDocument`/`saveTypeDocumentDraft`/`approveRequest` operations needs its own
+ * scoped plan: a display-type reconciliation with the backend's `DocumentViewType`, a
+ * decision on whether `/setup/erp-types`' catalog list gets a backend-side equivalent, and
+ * replacing this file's own draft/version state machine with the backend's real one.
+ * Revisit before the first real customer onboarding, or sooner if an operator edits this
+ * raw-document view expecting it to be the same document the chat panel changes.
  */
 import { newId } from "@/lib/ids";
 import { NotFoundError, RejectedError, respond } from "../client";

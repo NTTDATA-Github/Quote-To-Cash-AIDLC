@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from src.modules.integration.erp.config_engine.domain.models import StatusRule
 from src.modules.integration.erp.config_engine.domain.status import evaluate
 from src.modules.integration.erp.domain.status_mapping import map_native_status
+from src.modules.reference.erp_instances.domain.models import normalize_erp_type
 
 from ..domain.checks import DocumentCheck, compute_checks
 from ..domain.diff import changed_line_numbers
@@ -105,6 +106,7 @@ class TypeDocumentService:
         )
 
     def get_document_view(self, erp_type: str, connection_id: str | None = None) -> DocumentView:
+        erp_type = normalize_erp_type(erp_type)
         current = self._effective_for_edit(erp_type)
         if current is None:
             return self._empty_view(erp_type, connection_id)
@@ -157,6 +159,7 @@ class TypeDocumentService:
     def get_merged_fields(
         self, erp_type: str, connection_id: str | None
     ) -> list[MergedFieldMapping]:
+        erp_type = normalize_erp_type(erp_type)
         current = self._effective_for_edit(erp_type)
         content = current.content if current else TypeDocumentContent()
         override = self._effective_override(connection_id) if connection_id else None
@@ -180,6 +183,7 @@ class TypeDocumentService:
     def get_merged_status_rules(
         self, erp_type: str, connection_id: str | None
     ) -> list[StatusRuleSpec]:
+        erp_type = normalize_erp_type(erp_type)
         current = self._effective_for_edit(erp_type)
         content = current.content if current else TypeDocumentContent()
         override = self._effective_override(connection_id) if connection_id else None
@@ -213,6 +217,7 @@ class TypeDocumentService:
         explicit `unset` rule here rather than just disappearing — so the static profile's
         pre-document default for that same wire path doesn't quietly reappear once a
         document governs it, matching what the removal looks like in the editor."""
+        erp_type = normalize_erp_type(erp_type)
         content = self._live_content(erp_type)
         override = self._live_override(erp_type, connection_id)
         field_overrides = override.content.field_overrides if override else {}
@@ -239,6 +244,7 @@ class TypeDocumentService:
     ) -> list[StatusRuleSpec]:
         """The live status rules a real status resolution should evaluate — same live-only
         rule as `get_live_fields` above."""
+        erp_type = normalize_erp_type(erp_type)
         content = self._live_content(erp_type)
         override = self._live_override(erp_type, connection_id)
         rule_overrides = override.content.status_rule_overrides if override else {}
@@ -260,6 +266,7 @@ class TypeDocumentService:
         here exactly as it does there). With no live rule at all — nothing has been
         authored for this erp_type yet — this falls back to `STATUS_MAPPERS`, unchanged,
         so every connection with no document keeps working exactly as before BE-17."""
+        erp_type = normalize_erp_type(erp_type)
         rules = self.get_live_status_rules(erp_type, connection_id)
         if not rules:
             return map_native_status(erp_type, native_fields)
@@ -280,6 +287,7 @@ class TypeDocumentService:
         return self._overrides.get_live(connection_id)
 
     def get_error_settings(self, erp_type: str) -> tuple[list, object]:
+        erp_type = normalize_erp_type(erp_type)
         current = self._effective_for_edit(erp_type)
         content = current.content if current else TypeDocumentContent()
         return content.error_rules, content.retry
@@ -289,7 +297,7 @@ class TypeDocumentService:
         against — same live-only rule as `get_live_fields`/`get_live_status_rules` above.
         Not instance-overridable (error_rules are type-level only, per BE-08), so unlike
         those two this takes no `connection_id`."""
-        return self._live_content(erp_type).error_rules
+        return self._live_content(normalize_erp_type(erp_type)).error_rules
 
     def get_live_retry_policy(self, erp_type: str) -> RetryPolicySpec | None:
         """BE-28: the live retry/backoff schedule real delivery should apply — same
@@ -298,7 +306,7 @@ class TypeDocumentService:
         empty (an operator who never touched Error Handling still gets a default, empty
         `RetryPolicySpec` — nothing to compute a delay from) — delivery then falls back to
         the queue's own fixed redrive, unchanged, same as BE-27's own "no live rule" case."""
-        retry = self._live_content(erp_type).retry
+        retry = self._live_content(normalize_erp_type(erp_type)).retry
         return retry if retry.schedule_minutes else None
 
     def _merge(self, live_content: TypeDocumentContent, connection_id: str) -> TypeDocumentContent:
@@ -334,6 +342,7 @@ class TypeDocumentService:
     def save_draft(
         self, erp_type: str, content_text: str, base_version: int, author: str
     ) -> SaveResult:
+        erp_type = normalize_erp_type(erp_type)
         max_version = self._documents.max_version(erp_type)
         if base_version != max_version:
             raise StaleVersion(expected=max_version, got=base_version)
@@ -387,6 +396,7 @@ class TypeDocumentService:
         draft-or-live content and saves it through `save_draft` — the exact same
         versioning/stale-check/checks path a hand-edited save goes through, so an accepted
         proposal behaves identically to a manual edit."""
+        erp_type = normalize_erp_type(erp_type)
         current = self._effective_for_edit(erp_type)
         content = current.content if current else TypeDocumentContent()
         if not any(f.id == field_id for f in content.fields):
@@ -402,6 +412,7 @@ class TypeDocumentService:
         return self.save_draft(erp_type, text, base_version, author)
 
     def approve_version(self, erp_type: str, version: int, approver: str) -> DocumentView:
+        erp_type = normalize_erp_type(erp_type)
         doc = self._documents.get_version(erp_type, version)
         if doc is None:
             raise TypeDocumentNotFound(f"{erp_type} v{version}")
@@ -414,6 +425,7 @@ class TypeDocumentService:
         """Always writes a brand-new version (BE-26) — never a row this connection's
         currently-live override (if any) also occupies, so that live version keeps
         applying to real orders, unaffected, for as long as this draft stays unapproved."""
+        erp_type = normalize_erp_type(erp_type)
         try:
             content = InstanceOverrideContent.model_validate_json(content_text)
         except (ValueError, ValidationError) as exc:
@@ -458,7 +470,7 @@ class TypeDocumentService:
         time and carry it through to the accept step (`applyFieldMappingChatChange`)
         instead of re-reading it there, or the stale-version guard compares the document
         to itself and never rejects anything."""
-        return self._documents.max_version(erp_type)
+        return self._documents.max_version(normalize_erp_type(erp_type))
 
     def apply_instance_field_override(
         self,
@@ -478,6 +490,7 @@ class TypeDocumentService:
         since the proposal was made. Like `save_instance_override_draft`, this always
         writes a fresh version (BE-26): if the current override is `live`, that stays in
         effect for real orders (BE-17) until this new draft is itself approved."""
+        erp_type = normalize_erp_type(erp_type)
         current = self._effective_override(erp_instance_id)
         current_token = current.updated_at if current is not None else None
         if base_token != current_token:

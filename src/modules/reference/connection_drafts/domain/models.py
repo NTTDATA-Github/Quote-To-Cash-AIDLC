@@ -27,7 +27,13 @@ MAX_REACHED_STEP = 6
 
 
 def default_sign_in() -> dict[str, Any]:
-    return {"method": "password", "loginUrl": "", "appId": "", "secretExpiresOn": None}
+    return {
+        "method": "password",
+        "loginUrl": "",
+        "appId": "",
+        "database": None,
+        "secretExpiresOn": None,
+    }
 
 
 @dataclass

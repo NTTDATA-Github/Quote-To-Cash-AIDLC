@@ -2,7 +2,14 @@
  * The one door between screens and data. Each method becomes one operator GraphQL
  * operation when its backend lands; until then `fixtureApi` serves fictional samples
  * from an in-memory store, so edits survive until the page is reloaded.
+ *
+ * `consoleCounts` is the one exception (BE-35), same carve-out `mapping/api.ts`'s
+ * `chat()` already established: it always calls the real `openConflictCount` query,
+ * never the fixture's hardcoded `135` below.
  */
+import { graphqlRequest } from "@/api/client";
+import { OPEN_CONFLICT_COUNT_QUERY } from "@/api/queries/admin";
+import { getIdToken } from "@/auth/AuthContext";
 import { evaluateStatusRules } from "./fixtures/engine";
 import { errorFixtures } from "./fixtures/errorRules";
 import * as erpFx from "./fixtures/erpTypes";
@@ -97,9 +104,19 @@ function errorSet({ typeId, version }: VersionRef): ErrorSettings {
   return { typeId, version, rules: fx.rules, retry: fx.retry };
 }
 
+async function openConflictCount(): Promise<ConsoleCounts> {
+  const data = await graphqlRequest<{ openConflictCount: number }>(
+    "operator",
+    OPEN_CONFLICT_COUNT_QUERY,
+    {},
+    getIdToken(),
+  );
+  return { openConflicts: data.openConflictCount };
+}
+
 export const fixtureApi: Api = {
   currentUser: () => respond(erpFx.currentUser),
-  consoleCounts: () => respond(erpFx.consoleCounts),
+  consoleCounts: openConflictCount,
   erpTypes: () => respond(erpFx.erpTypes),
   erpType: async (id) => respond(typeDetail(id)),
   erpTypeAssistantDraft: () => respond(erpFx.erpTypeAssistantDraft),

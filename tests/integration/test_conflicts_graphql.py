@@ -107,6 +107,32 @@ def test_conflict_groups_aggregates_by_cause_subsidiary_and_connection() -> None
     assert len(sub_1_group["conflictIds"]) == 2
 
 
+def test_open_conflict_count_matches_the_real_number_of_open_conflicts() -> None:
+    """BE-35: the nav badge's count, wired to the same "open" definition as
+    `conflictGroups` itself — never a hardcoded fixture number."""
+    container = build_container(_settings())
+    ctx = _context(container)
+    order_1 = _submit_order(container, subsidiary_id="sub_1", erp_instance_id="conn_1")
+    order_2 = _submit_order(container, subsidiary_id="sub_1", erp_instance_id="conn_1")
+    _fail_delivery(container, order_1, reason_code="erp_rejected", reason="customer on hold")
+    _fail_delivery(container, order_2, reason_code="erp_rejected", reason="customer on hold")
+
+    result = _SCHEMA.execute_sync("{ openConflictCount }", context_value=ctx)
+
+    assert not result.errors, result.errors
+    assert result.data["openConflictCount"] == 2
+
+
+def test_open_conflict_count_is_zero_for_a_role_that_cannot_see_conflicts() -> None:
+    container = build_container(_settings())
+    ctx = GraphQLContext(container=container, tenant_id="tnt_demo", roles=(), username="guest")
+
+    result = _SCHEMA.execute_sync("{ openConflictCount }", context_value=ctx)
+
+    assert not result.errors, result.errors
+    assert result.data["openConflictCount"] == 0
+
+
 def test_unrelated_causes_do_not_merge_into_one_group() -> None:
     container = build_container(_settings())
     ctx = _context(container)
@@ -370,9 +396,7 @@ def test_resolved_conflict_groups_excludes_conflicts_still_open() -> None:
     order_id = _submit_order(container, subsidiary_id="sub_1", erp_instance_id="conn_1")
     _fail_delivery(container, order_id, reason_code="erp_rejected", reason="on hold")
 
-    result = _SCHEMA.execute_sync(
-        "{ resolvedConflictGroups { orderCount } }", context_value=ctx
-    )
+    result = _SCHEMA.execute_sync("{ resolvedConflictGroups { orderCount } }", context_value=ctx)
     assert not result.errors, result.errors
     assert result.data["resolvedConflictGroups"] == []
 

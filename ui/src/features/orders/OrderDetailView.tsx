@@ -54,9 +54,9 @@ function Header({ order }: { order: OrderDetail }) {
               <Caption>No PO on file — this is the ERP's own order reference</Caption>
             )}
           </Cluster>
-          <p className={styles.ourOrder}>
+          <div className={styles.ourOrder}>
             <CopyId label="Our order" id={order.id} />
-          </p>
+          </div>
         </div>
         <Cluster>
           <Button
