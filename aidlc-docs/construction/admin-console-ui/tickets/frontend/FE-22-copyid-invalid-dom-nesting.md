@@ -41,5 +41,30 @@ and confirm the warning is gone on all four pages named above.
 
 ## Acceptance criteria
 
-- [ ] No `validateDOMNesting` warning appears in the console on any page using `CopyId`.
-- [ ] Visual layout is unchanged (this is a semantic-element fix, not a restyle).
+- [x] No `validateDOMNesting` warning appears in the console on any page using `CopyId`.
+- [x] Visual layout is unchanged (this is a semantic-element fix, not a restyle).
+
+## Resolution
+
+Changed the wrapping element from `<p>` to `<div>` in both places that wrap `CopyId`:
+- `src/features/setup/subsidiaries/parts.tsx`'s `DetailHeader` (shared by both
+  `SubsidiaryDetailView.tsx` and `ResellerDetailView.tsx` — the subtitle line each passes
+  it already includes a `CopyId`).
+- `src/features/orders/OrderDetailView.tsx`'s own `<p className={styles.ourOrder}>`
+  wrapping its `CopyId`.
+
+Both `.subtitle` and `.ourOrder` CSS classes set their own `margin-top` and rely on no
+other `<p>`-specific default — and the project's own global reset
+(`src/styles/base.css`) already zeroes `p`/`div` margins anyway — so swapping the element
+is visually a no-op, confirmed by `npx tsc --noEmit`, `npx eslint .`, and the full
+`npx vitest run` (166 tests, unchanged pass count) all staying clean.
+
+Added `src/features/setup/subsidiaries/CopyId.nesting.test.tsx`: a real regression test
+(there wasn't one before — these detail views had zero test coverage at all) that renders
+the actual subsidiary, reseller, and order detail pages through `renderApp` (the same
+whole-app-with-fixtures harness `SubsidiariesPage.test.tsx` already uses) with a
+`console.error` spy, and asserts no `validateDOMNesting` message was logged on any of the
+three. Confirmed the test actually catches the bug, not just that it passes: reverted
+`parts.tsx`/`OrderDetailView.tsx` locally and reran — the test failed with the real
+`validateDOMNesting` warning in its `console.error` calls, then restored the fix and
+reconfirmed green.

@@ -41,6 +41,23 @@ real type; this wizard step doesn't).
 
 ## Acceptance criteria
 
-- [ ] A subsidiary added while connecting an Odoo/SAP/other non-NetSuite ERP gets the
+- [x] A subsidiary added while connecting an Odoo/SAP/other non-NetSuite ERP gets the
       correct `erpCompany.kind` for that ERP, not `"netsuite_subsidiary"`.
-- [ ] A NetSuite connection still gets `"netsuite_subsidiary"`, unchanged.
+- [x] A NetSuite connection still gets `"netsuite_subsidiary"`, unchanged.
+
+## Resolution
+
+`ui/src/features/setup/connections/wizard/schemas.ts` gained `erpCompanyFor(typeId,
+subsidiaryId)`, a three-way branch on the draft's own `typeId` (the ERP chosen in step 1,
+already available to this step): `"netsuite"` → `{kind: "netsuite_subsidiary", ...}`,
+`"odoo"` → `{kind: "odoo_company", companyId: subsidiaryId}`, everything else (SAP and any
+future catalog entry) → `{kind: "generic_subsidiary", subsidiaryId}`. Wired into
+`StepSubsidiaries.tsx` in place of the hardcoded literal. Covered by a new
+`schemas.test.ts` (two tests: the NetSuite case unchanged, the Odoo case now
+`odoo_company`/`companyId`).
+
+**Live-verified together with BE-33** (same wizard run, 2026-12-26): walked a real Odoo
+connection through the wizard end to end and queried the saved draft directly —
+`"erpCompany":{"kind":"odoo_company","companyId":"1"}` — no more hardcoded
+`netsuite_subsidiary`. See BE-33's own ticket for the full walkthrough (sign-in, then this
+same subsidiary step, in one continuous session).

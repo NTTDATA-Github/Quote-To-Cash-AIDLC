@@ -53,9 +53,38 @@ number that cannot change no matter what the real conflict count does.
 
 ## Acceptance criteria
 
-- [ ] The nav badge's count matches the real number of open conflicts, confirmed by
+- [x] The nav badge's count matches the real number of open conflicts, confirmed by
       comparing it against the Conflicts page's own "N causes · N orders" on the same
       data.
-- [ ] Resolving a conflict still updates the badge promptly (FE-10's own fix, unaffected).
-- [ ] A freshly seeded/empty backend shows no badge at all (today's `open > 0` guard
+- [x] Resolving a conflict still updates the badge promptly (FE-10's own fix, unaffected).
+- [x] A freshly seeded/empty backend shows no badge at all (today's `open > 0` guard
       already handles this correctly once the count itself is real).
+
+## Resolution
+
+Added a real, lightweight `openConflictCount: Int!` GraphQL query
+(`src/api/graphql/operator/schema.py`'s `Query.open_conflict_count`) — the same "open"
+definition `conflictGroups` itself uses (`conflict_service.list()` filtered by
+`conflict_service.is_open`), just the count, not the full group payload, since this is
+polled every 60s. Returns `0` for a role outside `BACK_OFFICE_ROLES` instead of raising,
+matching `pendingApprovalCount`'s own precedent, so a polled nav badge never has to branch
+on role itself (in practice every real role today is a back-office role, so this is a
+future-proofing match to an existing convention, not a currently-reachable branch).
+
+Wired `ui/src/data/api.ts`'s `consoleCounts` to call it for real — the exact carve-out
+precedent `mapping/api.ts`'s `chat()` already established (one real GraphQL call inside an
+otherwise-fixture file), not a wholesale move off fixtures. Removed the now-dead
+`consoleCounts` fixture constant from `fixtures/erpTypes.ts` (its only caller was replaced).
+
+Live-verified (2026-12-26), after restarting the API to pick up the new resolver: signed in
+as `orderops1` (the real ORDER_OPS demo account) on the freshly-seeded dev stack — the
+Conflicts page shows "0 causes · 0 orders" and the nav bar shows **no badge at all**
+(today's `open > 0` guard correctly hides it at zero, matching real data instead of the old
+`135` that could never go away). Confirmed the same `openConflictCount` query directly
+returns `0` too. The nonzero case (badge count matching a real, induced conflict) is covered
+by a new backend test instead of being induced live, since doing that live would mean
+seeding and failing a real order through the dev stack — a new integration test,
+`test_open_conflict_count_matches_the_real_number_of_open_conflicts`
+(`tests/integration/test_conflicts_graphql.py`), creates two real failed deliveries and
+asserts the query returns `2`, exactly matching how `conflictGroups`'s own existing test in
+the same file already verifies grouping against the same fixtures.

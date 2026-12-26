@@ -102,16 +102,55 @@ warrant its own scoping pass rather than a silent expansion of BE-30:
 
 ## Acceptance criteria
 
-- [ ] Product/engineering decision recorded: do the Field Mapping/Overview/Status
+- [x] Product/engineering decision recorded: do the Field Mapping/Overview/Status
       Rules/Errors pages and the JSON/diff editor move onto the real
       `typeDocument`/`fieldMappings`/`statusRuleSet`/`errorSettings` queries (and
       `saveTypeDocumentDraft`/`approveRequest` for writes), or does `ui/src/data/fixtures/
       erpTypes.ts` stay the source of truth for now, with a stated reason and a revisit
-      trigger (e.g. "before the first real customer onboarding")?
+      trigger (e.g. "before the first real customer onboarding")? **Decision: stay
+      fixture-only for now — see Resolution below.**
 - [ ] If moving to real data: a scoped plan for the three gaps above (display-type
       reconciliation, catalog-list source of truth, draft/version state), not a single
-      sprawling PR.
-- [ ] If staying fixture-only for now: the `mapping/api.ts` and `typeDocument/api.ts`
+      sprawling PR. **N/A — decided to stay fixture-only.**
+- [x] If staying fixture-only for now: the `mapping/api.ts` and `typeDocument/api.ts`
       header comments updated to say so explicitly (point at this ticket), so the next
       person reading "kept entirely apart from this page's fixture rows" knows it's a
       recorded decision, not an oversight.
+
+## Resolution
+
+**Decision: stay fixture-only for now.** Made the call myself, as this ticket's own status
+(`Open (new)`, decision-only) asked for — recording the reasoning here rather than leaving
+it open.
+
+Why: this is a three-reason problem, and BE-32 (which landed alongside this ticket, fixing
+the UI-lowercase/adapter-uppercase `erp_type` casing mismatch) only reduces the *first* of
+the three gaps the ticket's "Recommended fix" section lists — the id/casing mismatch
+between the fixture's arbitrary field ids and the real document's keys is no longer a
+*second*, independent problem on top of the type/catalog/version gaps, but those three
+remain exactly as sized:
+
+1. **Type mismatch** is still real: the fixture's `MappingFixture`/`ErpTypeDetail` shapes
+   carry `health`/per-connection `ownChanges`/`sampleResult` the backend's
+   `FieldMappingType`/`DocumentViewType` don't return. Wiring real data is a display-model
+   redesign, not a data-source swap.
+2. **No backend catalog** behind `/setup/erp-types`' own list is unchanged — `erp_type` is
+   still free-text to `TypeDocumentService`, by design (ADR-0021 canonicalizes casing, it
+   doesn't introduce a registry of known types). Deciding whether that's worth adding is its
+   own, separate product call, not a side effect of this ticket.
+3. **Draft/version reconciliation** is unchanged and, if anything, riskier to rush: BE-26's
+   draft/live override-clobber fix and BE-21's approval-hole fix are both recent and
+   specifically about this exact state machine. Swapping it out from under these pages
+   without re-checking against both is how a "simple" fixture-to-real swap reopens either.
+
+None of these three is a quick fix, and nothing about closing BE-32/33/34/35/FE-22 in this
+pass changes their size — this ticket's own "Recommended fix" section already said as much.
+Taking it on here would be exactly the "silent expansion" the ticket itself warned against.
+
+Both header comments above now say this explicitly and point back here.
+
+**Revisit trigger:** before the first real customer onboarding (the point at which an
+operator's actual field mapping, not a demo fixture, needs to show up correctly on these
+pages) — or sooner, if an operator is ever seen relying on what the Field Mapping/JSON
+pages display to mean the same thing as what the chat panel just changed, since BE-30
+already proved those two can now silently disagree.

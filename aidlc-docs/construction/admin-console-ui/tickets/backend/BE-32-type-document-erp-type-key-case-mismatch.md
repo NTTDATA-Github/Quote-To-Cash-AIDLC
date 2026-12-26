@@ -97,11 +97,89 @@ ticket settles on, not a third independent choice.
 
 ## Acceptance criteria
 
-- [ ] One documented, canonical `erp_type` casing/format used consistently by: the UI
+- [x] One documented, canonical `erp_type` casing/format used consistently by: the UI
       catalog / chat `erpType` argument, `registerErpInstance`'s `erp_type`, `registry.py`'s
       adapter keys, and every `TypeDocumentRepository`/`InstanceOverrideRepository` key.
-- [ ] A document saved for a real, registered connection's erp_type is proven, live, to
+- [x] A document saved for a real, registered connection's erp_type is proven, live, to
       patch that connection's real delivered request (not just that `fieldMappings` reads
       it back) — the actual gap BE-30 didn't close.
-- [ ] A regression test: seeding a document under the UI's key and submitting a real order
+- [x] A regression test: seeding a document under the UI's key and submitting a real order
       through that erp_type's adapter shows the document's field mapping actually applied.
+
+## Resolution
+
+**Canonical casing (AC1):** normalized inside `TypeDocumentService` itself, at the single
+chokepoint every caller already passes through — reused the pre-existing, already-
+established `normalize_erp_type` (`value.strip().upper()`, ADR-0021), not a second,
+competing normalization scheme. Added `erp_type = normalize_erp_type(erp_type)` as the
+first real use of the parameter in every public method (`get_document_view`,
+`get_merged_fields`, `get_merged_status_rules`, `get_live_fields`,
+`get_live_status_rules`/`resolve_canonical_status`, `get_error_settings`,
+`get_live_error_rules`, `get_live_retry_policy`, `save_draft`, `apply_field_change`,
+`approve_version`, `save_instance_override_draft`, `current_version`,
+`apply_instance_field_override`) in
+`src/modules/integration/erp/type_document/application/service.py`. Both the UI/chat's
+lowercase key and a real adapter's uppercase key now converge on the same canonical form
+before touching any repository — neither side had to change its own casing.
+
+**Wire-level regression test (AC3):** added
+`tests/integration/test_be32_document_patches_real_odoo_submit.py`, which saves and
+approves a document under lowercase `"odoo"` (the exact field BE-30 already seeds for real
+— `odoo-po-ref`, `submit.args.0.0.origin` ← `client_reference`), wires it through
+`DocumentBackedProfileRepository` exactly the way `registry.py`'s real `build_adapter_registry`
+does, builds a real `ConfigEngineAdapter("ODOO", ...)`, and submits a fake order through it
+with a faked Odoo JSON-RPC transport (same depth as `test_odoo_engine_against_fake_rpc.py`'s
+own fakes) — asserting the actual captured `create` call's `origin` field equals the
+submitted order's `client_reference`. This is deliberately a separate file from
+`type_document/tests/test_document_backed_profiles.py` (whose own docstring already says it
+proves the overlay "in isolation from any real HTTP transport," pointing at
+`test_odoo_engine_against_fake_rpc.py` "for the wire-level proof" — this ticket's AC3 is
+exactly that wire-level proof, so it belongs beside that file, not inside the isolated-unit
+one). The existing, shallower unit test in `test_document_backed_profiles.py`
+(`test_document_saved_under_the_uis_lowercase_key_patches_a_real_uppercase_adapter_call`)
+is left in place too — it still correctly proves the overlay mechanism itself in isolation.
+
+**Live proof (AC2), against the real running dev stack (2026-12-26), after restarting the
+API to pick up this fix:**
+1. Saved and approved a real `TypeDocument` under lowercase `"odoo"` via
+   `saveTypeDocumentDraft`/`approveRequest` directly against the real GraphQL API (the exact
+   same `odoo-po-ref` field as the regression test above) — the Field Mapping page's own
+   chat UI refused to accept input here ("v1 of Odoo is live and read-only," a client-side
+   gate on the fixture's own version state, BE-31's own known gap — called the mutations
+   directly instead, same as BE-30's own live verification did for a different field).
+2. Registered a brand-new, real Odoo connection (`inst_20729c8eaa79`, "BE-32 live verify")
+   through the actual Connect wizard end to end — real sign-in against the live local Odoo,
+   a real subsidiary, "Follow the Odoo standard mapping" (i.e., this connection has no
+   override of its own — whatever it receives comes from the type-level document above) —
+   and went live.
+3. Step 6's own dry-run preview ("What your Odoo will receive") showed
+   `[0][0].origin: SAMPLE-0001` — the type document's rule, genuinely applied, on a real
+   registered connection, through the real resolution path (product/uom/tax ids looked up
+   live against the real Odoo).
+4. Re-confirmed the same result independently through the Request Tester (BE-18) in "Send
+   for real" mode for this exact connection's "Submit the order" operation: the fields-sent
+   preview again showed `[0][0].origin: SAMPLE-0001`, resolved from this connection's own
+   real credentials and a live product/uom/tax lookup, not a canned sample. (The actual send
+   itself is blocked for a "production"-environment connection — a separate, existing safety
+   guard; the point of this check was the resolved request body, which is built the same way
+   whether or not the send itself proceeds.)
+
+This closes the live gap this ticket's own earlier "Live reproduction" section demonstrated
+(step 6's dry-run / the Request Tester showing the *unmodified* static profile, with no
+`origin`/`warehouse_id`/`company_id` at all) — the same two live surfaces now show the real
+document's field genuinely applied.
+
+The verification connection/document are left in place in this memory-profile dev stack;
+both disappear on the next API restart (nothing here is migrated or persisted beyond this
+process's lifetime).
+
+**Scope note — a Postgres migration for already-persisted lowercase rows is not attempted
+here, deliberately:** `erp_type_documents`/`erp_instance_overrides` have a real
+`PostgresTypeDocumentRepository`, so a production/staging Postgres deployment carrying
+lowercase rows saved before this fix would need one. This ticket's own AC names none, and
+nothing found in this engagement indicates such an environment exists yet (this repo's only
+running instance in this engagement is the local memory-profile dev stack, which has no
+persistence across a restart to strand). Flagging it here rather than silently skipping it:
+whoever first points this fix at a real Postgres environment with pre-existing documents
+should check for stranded lowercase `erp_type` rows (and the `(erp_type, version)` collision
+case a migration would need to handle) before relying on them being found post-fix.
