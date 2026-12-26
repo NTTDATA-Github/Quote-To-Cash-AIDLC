@@ -4,6 +4,7 @@ consumer), and feeds the reverse-routing locator when an order gets its ERP id.
 
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Protocol
 
@@ -34,7 +35,6 @@ _STATE_EVENTS: dict[str, OrderState] = {
     "OrderConfirmed": OrderState.CONFIRMED,
     "OrderClosed": OrderState.CLOSED,
     "OrderRejected": OrderState.REJECTED,
-    "OrderRetrying": OrderState.RETRYING,
     "OrderCancelled": OrderState.CANCELLED,
     # "OrderFulfilled" intentionally absent — FULFILLED left the lifecycle (FR-A6).
 }
@@ -108,6 +108,16 @@ class OrderProjector:
                 self._locator.record(
                     ErpInstanceId(operator.owning_erp_instance_id), erp_order_id, OrderId(order_id)
                 )
+
+        if event.event_type == "OrderRetrying":
+            # BE-28: the scheduler's own scan needs this persisted, not just applied to the
+            # aggregate — "" (no live schedule, or this attempt gave up) means `None`, same
+            # sentinel meaning as everywhere else this field's ISO string is produced/read.
+            next_retry_at_raw = str(payload.get("next_retry_at") or "")
+            next_retry_at = datetime.fromisoformat(next_retry_at_raw) if next_retry_at_raw else None
+            self._store.set_next_retry_at(order_id, next_retry_at)
+            self._store.set_state(order_id, OrderState.RETRYING, at)
+            return
 
         if event.event_type == "OrderLineFulfilled":
             key = str(payload.get("line_id") or payload.get("product_key") or "")

@@ -16,6 +16,9 @@ interface MappingChatPanelProps {
   readOnly: boolean;
   /** The field currently open in the detail pane, for context; null when none is selected. */
   fieldLabel: string | null;
+  /** That field's real id (BE-29), sent as a structured GraphQL variable instead of relying
+   * only on `fieldLabel`'s text prefix and the model re-inferring scope each turn. */
+  fieldId: Id | null;
   /** Lets a type-level caller (Overview, BE-02) reuse this panel with its own wording;
    * Field Mapping's own field-level defaults are unchanged when these are omitted. */
   title?: string;
@@ -34,6 +37,7 @@ export function MappingChatPanel({
   erpShortName,
   readOnly,
   fieldLabel,
+  fieldId,
   title = "Ask about this mapping",
   placeholder = "e.g. Use the price before discount instead",
   emptyHint = 'Describe a change in your own words, e.g. "Use the price before discount instead."',
@@ -46,7 +50,7 @@ export function MappingChatPanel({
 
   const send = useMutation({
     mutationFn: (message: string) =>
-      mappingApi.chat({ typeId, version, history: messages, message, fieldLabel }),
+      mappingApi.chat({ typeId, version, history: messages, message, fieldLabel, fieldId }),
     onSuccess: (reply) => {
       setMessages((prev) => [...prev, reply.message]);
       setProposal(reply.proposal);

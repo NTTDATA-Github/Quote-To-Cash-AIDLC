@@ -163,6 +163,11 @@ function MappingWorkbench({ set, erpName, erpShortName, readOnly }: WorkbenchPro
           erpShortName={erpShortName}
           readOnly={readOnly}
           fieldLabel={selected?.target ?? null}
+          // Chat only ever edits the type-level field (never one connection's own change —
+          // see the panel's own "applies to every connection" copy below), so a selected
+          // row that IS a connection's override sends the type-level id it replaces, not
+          // its own (BE-29) — the real document has no field at an override's own id.
+          fieldId={(selected && (selected.replaces ?? selected.id)) ?? null}
         />
       }
     />

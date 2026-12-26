@@ -1088,7 +1088,9 @@ def _build_memory_container(settings: Settings) -> Container:
     )
     delivery = DeliveryHandler(
         erp_instances=ErpInstancesResolver(erp_instances, secrets),
-        orders_read=OrderReaderAdapter(projections, TenancyCustomerDirectory(bindings)),
+        orders_read=OrderReaderAdapter(
+            projections, TenancyCustomerDirectory(bindings), repository=repo
+        ),
         orders_cmd=OrderCommandAdapter(repo),
         adapter_for=adapter_for,
         failures=OrderConflictRecorder(conflicts, projections),
@@ -1096,6 +1098,7 @@ def _build_memory_container(settings: Settings) -> Container:
             eid, "sending", "passed" if ok else "failed", note=note
         ),
         request_tracker=lambda eid: erp_instances_checks.track_request(ErpInstanceId(eid)),
+        retry_policy_for=type_document_service.get_live_retry_policy,
     )
     projector = OrderProjector(projections, locator=locator)
 
@@ -1573,7 +1576,9 @@ def _build_postgres_container(settings: Settings) -> Container:
     )
     delivery = DeliveryHandler(
         erp_instances=erp_instances_resolver,
-        orders_read=OrderReaderAdapter(projections, TenancyCustomerDirectory(bindings)),
+        orders_read=OrderReaderAdapter(
+            projections, TenancyCustomerDirectory(bindings), repository=repo
+        ),
         orders_cmd=OrderCommandAdapter(repo),
         adapter_for=adapter_for,
         failures=OrderConflictRecorder(conflicts, projections),
@@ -1581,6 +1586,7 @@ def _build_postgres_container(settings: Settings) -> Container:
             eid, "sending", "passed" if ok else "failed", note=note
         ),
         request_tracker=lambda eid: erp_instances_checks.track_request(ErpInstanceId(eid)),
+        retry_policy_for=type_document_service.get_live_retry_policy,
     )
     projector = OrderProjector(projections, locator=locator)
 

@@ -148,6 +148,12 @@ class OrderReader(Protocol):
     """Reads the ERP-neutral order payload needed to build the ERP request."""
 
     def read_payload(self, order_id: OrderId) -> dict[str, Any] | None: ...
+    def read_retry_attempt(self, order_id: OrderId) -> int:
+        """BE-28: this order's current retry count, straight off the aggregate (always
+        current — never the eventually-consistent projection) — the delivery handler reads
+        this only when a live `RetryPolicySpec` exists, to know which schedule slot its
+        NEXT attempt falls into."""
+        ...
 
 
 class OrderCommandPort(Protocol):

@@ -46,5 +46,5 @@ class LlmFieldMappingChatProposer:
         system = build_system_prompt(fields, sources)
         user = build_user_prompt(message, history, open_field_id)
         return retry_with_backoff(
-            lambda: parse_response(self._client.ask(system, user), fields, sources)
+            lambda: parse_response(self._client.ask(system, user), fields, sources, open_field_id)
         )

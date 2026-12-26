@@ -33,6 +33,7 @@ function ChangeWithAssistant({
         erpShortName={type.shortName}
         readOnly={readOnly}
         fieldLabel={null}
+        fieldId={null}
         title={`Change the ${type.name} setup`}
         placeholder={PLACEHOLDER}
         emptyHint={`Describe a change to one of the mapped fields, e.g. "${PLACEHOLDER.replace("e.g. ", "")}."`}

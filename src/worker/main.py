@@ -33,6 +33,7 @@ from sqlalchemy import Column, MetaData, String, Table, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from src.composition import build_container
+from src.modules.integration.erp.application.retry_sweep import RetrySweeper
 from src.modules.integration.mapping.application.processing import process_pending_jobs
 from src.shared.config import get_settings
 from src.shared.messaging.azure import ServiceBusConsumerRunner, ServiceBusPublisher
@@ -41,6 +42,7 @@ from src.shared.persistence.relay import OutboxRelay
 
 from .instance_lock import PostgresErpInstanceLock
 from .relay_runner import RelayRunner
+from .retry_scheduler import RetryScheduler
 from .scheduler import ReconcileScheduler
 
 if TYPE_CHECKING:
@@ -56,6 +58,10 @@ log = logging.getLogger("worker")
 
 _TERMINAL_STATES = ("CLOSED", "CANCELLED", "REJECTED")
 _MAPPING_POLL_SECONDS = 5.0
+# BE-28: a schedule's own fastest interval can be minute-level (`schedule_minutes`), so
+# this ticks much more often than `RECONCILE_INTERVAL_SECONDS` (default 900s) — that
+# default would flatten a minute-scale schedule into an hour-scale one.
+_RETRY_POLL_SECONDS = 30.0
 
 _processed_events = Table(
     "processed_events",
@@ -126,6 +132,33 @@ def _open_orders_provider(session_factory: sessionmaker[Session]):
         finally:
             session.close()
         return [(row[0], row[1]) for row in rows]
+
+    return provider
+
+
+def _due_retry_order_ids_provider(session_factory: sessionmaker[Session]):
+    """BE-28: order ids a live `RetryPolicySpec` schedule has made due — `RetrySweeper`
+    re-checks each on the real aggregate before redriving it, so this is a cheap, possibly
+    slightly-stale candidate scan, not the source of truth. `LIMIT` keeps one slow tick
+    bounded; a backlog beyond it just waits for the next tick.
+    ponytail: no lock across worker replicas (unlike `ReconcileScheduler`'s own
+    `PostgresErpInstanceLock`) — two replicas could both pick up the same order_id in the
+    same tick. Harmless today: `RetrySweeper.save` catches the loser's `ConcurrencyError`.
+    Add a lock only if that log noise or the wasted work ever actually matters."""
+
+    def provider() -> list[str]:
+        session = session_factory()
+        try:
+            rows = session.execute(
+                text(
+                    "SELECT order_id FROM orders "
+                    "WHERE state = 'RETRYING' AND next_retry_at IS NOT NULL "
+                    "AND next_retry_at <= now() LIMIT 200"
+                )
+            ).all()
+        finally:
+            session.close()
+        return [row[0] for row in rows]
 
     return provider
 
@@ -212,6 +245,18 @@ def main() -> None:  # pragma: no cover - process entrypoint
         )
         threads.append(
             threading.Thread(target=scheduler.run_forever, name="reconcile-scheduler", daemon=True)
+        )
+
+    if "retry" in roles:
+        retry_scheduler = RetryScheduler(
+            RetrySweeper(container.orders),
+            due_order_ids_provider=_due_retry_order_ids_provider(session_factory),
+            interval_seconds=_RETRY_POLL_SECONDS,
+        )
+        threads.append(
+            threading.Thread(
+                target=retry_scheduler.run_forever, name="retry-scheduler", daemon=True
+            )
         )
 
     stop = threading.Event()

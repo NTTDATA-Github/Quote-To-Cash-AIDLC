@@ -63,6 +63,11 @@ class Order(Aggregate):
         self.owning_erp_instance_id: ErpInstanceId | None = None
         self.erp_order_id: str | None = None
         self.retry_attempt: int = 0
+        # BE-28: the live `RetryPolicySpec`'s own schedule set this; "" means either no
+        # schedule is approved for this erp_type, or this attempt gave up on one. Needed
+        # (not just `retry_attempt`) so `_apply_OrderReadyForDelivery` can tell a scheduled
+        # sweep redrive from an operator-initiated one — see its own comment.
+        self.retry_next_retry_at: str = ""
         # Orthogonal to `state` (ADR-0014), all keyed by line_id (FR-A3):
         # - shipped: fulfillment "score" (FulfillmentStatus)
         # - delivered: the delivered fact (DeliveryStatus) — box needs carrier/POD, FR-D2
@@ -407,6 +412,13 @@ class Order(Aggregate):
         self.state = OrderState.VALIDATED
 
     def _apply_OrderReadyForDelivery(self, e: OrderReadyForDelivery) -> None:
+        # BE-28: a scheduled sweep redrive (the only thing that ever re-emits this from
+        # RETRYING with a live `next_retry_at`) continues the same attempt sequence;
+        # anything else reaching here (a fresh submission, or an operator's manual
+        # "Retry" after a reject/give-up) starts a fresh one.
+        if not (self.state is OrderState.RETRYING and self.retry_next_retry_at):
+            self.retry_attempt = 0
+            self.retry_next_retry_at = ""
         self.state = OrderState.ACCEPTED
 
     def _apply_OrderRejected(self, e: OrderRejected) -> None:
@@ -418,6 +430,7 @@ class Order(Aggregate):
 
     def _apply_OrderRetrying(self, e: OrderRetrying) -> None:
         self.retry_attempt = e.attempt
+        self.retry_next_retry_at = e.next_retry_at
         self.state = OrderState.RETRYING
 
     def _apply_OrderConfirmed(self, e: OrderConfirmed) -> None:
@@ -471,6 +484,7 @@ class Order(Aggregate):
             else None,
             "erp_order_id": self.erp_order_id,
             "retry_attempt": self.retry_attempt,
+            "retry_next_retry_at": self.retry_next_retry_at,
             "shipped_qty_by_line": {k: str(v) for k, v in self.shipped_qty_by_line.items()},
             "delivered_qty_by_line": {k: str(v) for k, v in self.delivered_qty_by_line.items()},
             "invoiced_qty_by_line": {k: str(v) for k, v in self.invoiced_qty_by_line.items()},
@@ -495,6 +509,7 @@ class Order(Aggregate):
         )
         self.erp_order_id = state["erp_order_id"]
         self.retry_attempt = state["retry_attempt"]
+        self.retry_next_retry_at = state.get("retry_next_retry_at", "")
         # Legacy snapshots used `fulfilled_qty_by_line` keyed by product_key — read it as
         # the shipped map so a pre-increment snapshot still restores.
         shipped = state.get("shipped_qty_by_line", state.get("fulfilled_qty_by_line", {}))

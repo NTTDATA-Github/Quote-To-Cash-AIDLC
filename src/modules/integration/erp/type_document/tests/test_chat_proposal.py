@@ -139,6 +139,45 @@ def test_parse_response_rejects_unknown_field_as_clarification_not_exception() -
     assert reply.clarification is not None
 
 
+def test_parse_response_falls_back_to_the_open_field_when_the_model_names_no_real_field() -> None:
+    """BE-29: the turn-5 failure BE-24 live-verified — the model returns a `field_id` that
+    matches nothing, on a message about the field the UI has kept open the whole time."""
+    text = json.dumps(
+        {
+            "change": {
+                "field_id": "not-a-real-field-id",
+                "new_transform": "copy",
+                "new_rule": {"from": "discount_pct"},
+                "why": "x",
+                "confidence": 90,
+            }
+        }
+    )
+    reply = parse_response(text, _FIELDS, _SOURCES, open_field_id="f1")
+    assert reply.clarification is None
+    assert reply.change is not None
+    assert reply.change.field_id == "f1"
+
+
+def test_parse_response_prefers_the_models_own_field_over_the_open_one() -> None:
+    """A valid id for a DIFFERENT field still wins — the open field is a fallback, never an
+    override, since the message may genuinely be about another field."""
+    text = json.dumps(
+        {
+            "change": {
+                "field_id": "f2",
+                "new_transform": "copy",
+                "new_rule": {"from": "list_price"},
+                "why": "x",
+                "confidence": 90,
+            }
+        }
+    )
+    reply = parse_response(text, _FIELDS, _SOURCES, open_field_id="f1")
+    assert reply.change is not None
+    assert reply.change.field_id == "f2"
+
+
 def test_parse_response_rejects_unsupported_transform_as_clarification() -> None:
     text = json.dumps(
         {

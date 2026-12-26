@@ -50,6 +50,8 @@ from .read_models import (
 )
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from sqlalchemy.orm import Session, sessionmaker
 
 log = logging.getLogger(__name__)
@@ -74,6 +76,9 @@ orders_table = Table(
     # BE-04: True when client_reference is the ERP's own order id/number, not the
     # reseller's real PO number — set only by OrderObserved (ERP-adopted orders).
     Column("client_reference_is_erp_native", Boolean, nullable=False, server_default="false"),
+    # BE-28: a live `RetryPolicySpec` schedule's own computed due time; `None` means no
+    # schedule applies to this order (the queue's own fixed redrive governs it, unchanged).
+    Column("next_retry_at", DateTime(timezone=True)),
 )
 
 order_status_history_table = Table(
@@ -219,6 +224,9 @@ class PostgresOrderProjectionStore:
 
     def set_erp_order_id(self, order_id: str, erp_order_id: str) -> None:
         self._set(order_id, erp_order_id=erp_order_id)
+
+    def set_next_retry_at(self, order_id: str, next_retry_at: datetime | None) -> None:
+        self._set(order_id, next_retry_at=next_retry_at)
 
     def _set(self, order_id: str, **values: object) -> None:
         session = self._session_factory()

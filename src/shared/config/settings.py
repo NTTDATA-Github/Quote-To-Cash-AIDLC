@@ -19,6 +19,7 @@ _ALL_WORKER_ROLES = frozenset(
         "relay",
         "reconcile",
         "mapping",
+        "retry",
     }
 )
 

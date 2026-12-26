@@ -66,6 +66,14 @@ export interface MappingApi {
       message: string;
       /** The field open in the detail pane, if any, so the reply can speak to it. */
       fieldLabel: string | null;
+      /** That field's real id (BE-29) — sent as the `fieldId` GraphQL variable so the
+       * resolver scopes to it directly, instead of relying only on `fieldLabel`'s text
+       * prefix below and the model's own inference across turns. Never a connection's own
+       * override id — chat only ever edits the type-level field (see the panel's own
+       * "applies to every connection" copy), so a selected override row's caller passes
+       * the type-level id it replaces. No `connectionId` either, for the same reason: the
+       * resolver takes one, but chat never scopes to a single connection. */
+      fieldId: Id | null;
     },
   ) => Promise<ChatReply>;
   /** Accepts a chat-proposed change: saves it straight to the real ERP type document's
@@ -145,12 +153,13 @@ export const fixtureMappingApi: MappingApi = {
   mapping: async (ref) => respond(mappingSet(ref)),
   // Real extraction (BE-13) — see this file's header comment for why this one call isn't
   // a fixture, unlike everything else here.
-  chat: async ({ typeId, message, fieldLabel, history }) => {
+  chat: async ({ typeId, message, fieldLabel, fieldId, history }) => {
     const data = await request<{ proposeFieldMappingChange: ChatProposalReply }>(
       PROPOSE_FIELD_MAPPING_CHANGE_MUTATION,
       {
         erpType: typeId,
         message: fieldLabel ? `Regarding "${fieldLabel}": ${message}` : message,
+        fieldId: fieldId ?? null,
         history: history.map((m) => ({ role: m.role, text: m.text })),
       },
     );

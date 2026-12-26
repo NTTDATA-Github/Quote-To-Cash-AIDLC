@@ -68,9 +68,19 @@ class OrderReaderAdapter:
         self,
         projections: OrderProjectionStore | PostgresOrderProjectionStore,
         customers: CustomerDirectory | None = None,
+        repository: EventSourcedRepository[Order] | None = None,
     ) -> None:
         self._projections = projections
         self._customers = customers
+        # BE-28: optional — only `DeliveryHandler`'s own reader needs the real-time attempt
+        # count `read_retry_attempt` reads off it; the other `OrderReaderAdapter` built for
+        # `ValueConflictRecorder` never calls that method, so it's left without one.
+        self._repository = repository
+
+    def read_retry_attempt(self, order_id: OrderId) -> int:
+        if self._repository is None:
+            return 0
+        return self._repository.get(order_id).retry_attempt
 
     def read_payload(self, order_id: OrderId) -> dict[str, Any] | None:
         view = self._projections.get_operator_view(order_id)

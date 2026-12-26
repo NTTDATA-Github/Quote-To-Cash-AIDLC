@@ -20,17 +20,24 @@ function fieldHeading() {
  * `ApplyFieldMappingChatChange` — by the operation name in the query text, same shape
  * `graphqlRequest` expects back from `fetch`. */
 function mockGraphql(responses: Record<string, unknown>) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((_url: string, init: RequestInit) => {
-      const body = JSON.parse(init.body as string) as { query: string };
-      const opName = /^\s*(?:mutation|query)\s+(\w+)/.exec(body.query)?.[1] ?? "";
-      if (!(opName in responses)) {
-        throw new Error(`unmocked GraphQL operation: ${opName}`);
-      }
-      return { status: 200, json: () => Promise.resolve({ data: responses[opName] }) } as Response;
-    }),
+  const fetchMock = vi.fn((_url: string, init: RequestInit) => {
+    const body = JSON.parse(init.body as string) as { query: string };
+    const opName = /^\s*(?:mutation|query)\s+(\w+)/.exec(body.query)?.[1] ?? "";
+    if (!(opName in responses)) {
+      throw new Error(`unmocked GraphQL operation: ${opName}`);
+    }
+    return { status: 200, json: () => Promise.resolve({ data: responses[opName] }) } as Response;
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+/** The GraphQL variables sent with the most recent call whose query names `opName`. */
+function lastVariables(fetchMock: ReturnType<typeof mockGraphql>, opName: string): Record<string, unknown> {
+  const call = fetchMock.mock.calls.findLast(([, init]) =>
+    (init.body as string).includes(`mutation ${opName}`),
   );
+  return (JSON.parse(call![1].body as string) as { variables: Record<string, unknown> }).variables;
 }
 
 afterEach(() => {
@@ -56,7 +63,7 @@ describe("Field mapping", () => {
   });
 
   it("sends a message, shows a structured proposal (never free text), and accepts it", async () => {
-    mockGraphql({
+    const fetchMock = mockGraphql({
       ProposeFieldMappingChange: {
         proposeFieldMappingChange: {
           change: {
@@ -83,6 +90,8 @@ describe("Field mapping", () => {
     await user.type(input, "use a fixed 99.00 for the unit price");
     await user.click(screen.getByRole("button", { name: "Send" }));
 
+    // BE-29: the open field's real id goes as a GraphQL variable, not just a text prefix.
+    expect(lastVariables(fetchMock, "ProposeFieldMappingChange").fieldId).toBe("sap-r-price");
     expect(screen.getByText("use a fixed 99.00 for the unit price")).toBeInTheDocument();
     expect(input).toHaveValue("");
     // never a free-text echo, and no more JSON-tab redirect

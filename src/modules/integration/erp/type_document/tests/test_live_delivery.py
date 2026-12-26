@@ -355,3 +355,46 @@ def test_get_live_error_rules_ignores_a_pending_draft() -> None:
 def test_get_live_error_rules_with_no_document_is_empty() -> None:
     svc = _service()
     assert svc.get_live_error_rules("SAP") == []
+
+
+_RETRY_CONTENT = {
+    "fields": [],
+    "status_rules": [],
+    "error_rules": [],
+    "retry": {"schedule_minutes": [10, 30], "then_every_minutes": 60, "give_up_after_hours": 4},
+}
+
+
+def test_get_live_retry_policy_reads_the_approved_type_level_schedule() -> None:
+    svc = _service()
+    _approve(svc, "ODOO", _RETRY_CONTENT)
+    policy = svc.get_live_retry_policy("ODOO")
+    assert policy is not None
+    assert policy.schedule_minutes == [10, 30]
+
+
+def test_get_live_retry_policy_ignores_a_pending_draft() -> None:
+    svc = _service()
+    _approve(svc, "ODOO", _RETRY_CONTENT)
+    svc.save_draft(
+        "ODOO",
+        json.dumps({**_RETRY_CONTENT, "retry": {}}),
+        base_version=1,
+        author="alice",
+    )
+    policy = svc.get_live_retry_policy("ODOO")
+    assert policy is not None
+    assert policy.schedule_minutes == [10, 30]
+
+
+def test_get_live_retry_policy_is_none_with_no_document() -> None:
+    svc = _service()
+    assert svc.get_live_retry_policy("SAP") is None
+
+
+def test_get_live_retry_policy_is_none_when_the_schedule_was_never_filled_in() -> None:
+    """A document approved only for Field Mapping (say) still carries a default, empty
+    `RetryPolicySpec` — nothing to compute a delay from, same as having no document."""
+    svc = _service()
+    _approve(svc, "ODOO", _FIELDS_CONTENT)
+    assert svc.get_live_retry_policy("ODOO") is None

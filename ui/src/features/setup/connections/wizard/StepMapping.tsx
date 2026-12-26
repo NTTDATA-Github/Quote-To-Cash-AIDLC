@@ -120,6 +120,7 @@ export function StepMapping({ draft, type }: StepProps) {
           erpShortName={erp}
           readOnly={isReadOnly(mappingVersion)}
           fieldLabel={null}
+          fieldId={null}
         />
       )}
     </>

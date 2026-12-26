@@ -33,6 +33,7 @@ from ..domain.models import (
     FieldMapping,
     InstanceOverride,
     InstanceOverrideContent,
+    RetryPolicySpec,
     StatusRuleSpec,
     TypeDocumentContent,
     TypeDocumentVersion,
@@ -289,6 +290,16 @@ class TypeDocumentService:
         Not instance-overridable (error_rules are type-level only, per BE-08), so unlike
         those two this takes no `connection_id`."""
         return self._live_content(erp_type).error_rules
+
+    def get_live_retry_policy(self, erp_type: str) -> RetryPolicySpec | None:
+        """BE-28: the live retry/backoff schedule real delivery should apply — same
+        live-only, type-level-only rule as `get_live_error_rules` above. `None` when
+        nothing's been approved for this `erp_type`, OR the approved document's schedule is
+        empty (an operator who never touched Error Handling still gets a default, empty
+        `RetryPolicySpec` — nothing to compute a delay from) — delivery then falls back to
+        the queue's own fixed redrive, unchanged, same as BE-27's own "no live rule" case."""
+        retry = self._live_content(erp_type).retry
+        return retry if retry.schedule_minutes else None
 
     def _merge(self, live_content: TypeDocumentContent, connection_id: str) -> TypeDocumentContent:
         override = self._effective_override(connection_id)

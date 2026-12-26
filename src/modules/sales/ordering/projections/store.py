@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from ..domain.calculations import sum_money
 from ..domain.models import OrderState, line_is_delivered
@@ -23,6 +24,9 @@ from .read_models import (
     invoice_status,
     status_label,
 )
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 
 def _subtotal(lines: list[OrderLineView]):
@@ -41,6 +45,7 @@ class _Record:
     timeline: list[TimelineEntry] = field(default_factory=list)
     parties: Parties = field(default_factory=Parties)
     client_reference_is_erp_native: bool = False
+    next_retry_at: datetime | None = None  # BE-28: same meaning as the postgres column
 
 
 class OrderProjectionStore:
@@ -86,6 +91,10 @@ class OrderProjectionStore:
     def set_erp_order_id(self, order_id: str, erp_order_id: str) -> None:
         if (record := self._records.get(order_id)) is not None:
             record.erp_order_id = erp_order_id
+
+    def set_next_retry_at(self, order_id: str, next_retry_at: datetime | None) -> None:
+        if (record := self._records.get(order_id)) is not None:
+            record.next_retry_at = next_retry_at
 
     def _update_line(self, order_id: str, line_id: str, **changes: object) -> None:
         record = self._records.get(order_id)

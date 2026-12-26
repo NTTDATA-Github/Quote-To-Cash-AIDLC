@@ -129,11 +129,19 @@ def build_user_prompt(
 
 
 def parse_response(
-    text: str, fields: list[FieldMapping], source_fields: set[str]
+    text: str,
+    fields: list[FieldMapping],
+    source_fields: set[str],
+    open_field_id: str | None = None,
 ) -> ChatProposalReply:
     """Raises `ValueError` on a malformed reply so the caller retries. An ambiguous field,
     an unknown source, an unsupported transform kind, or a no-op is never an exception —
-    each becomes an honest clarification instead (BE-13's own acceptance criterion)."""
+    each becomes an honest clarification instead (BE-13's own acceptance criterion).
+
+    `open_field_id` (BE-29) is a fallback only, not an override: the model's own
+    `field_id` wins whenever it names a real field, even a different one (the message may
+    genuinely be about another field) — this only catches the model missing or
+    misreading it entirely, the turn-5 failure BE-24 live-verified."""
     match = _OBJECT.search(text)
     if not match:
         raise ValueError(f"model did not return a JSON object: {text[:200]!r}")
@@ -151,6 +159,8 @@ def parse_response(
 
     fields_by_id = {f.id: f for f in fields}
     field = fields_by_id.get(str(change["field_id"]))
+    if field is None and open_field_id is not None:
+        field = fields_by_id.get(open_field_id)
     if field is None:
         return ChatProposalReply(
             change=None,

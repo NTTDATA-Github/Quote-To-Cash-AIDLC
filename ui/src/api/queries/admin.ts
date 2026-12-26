@@ -1259,9 +1259,15 @@ export const PROPOSE_FIELD_MAPPING_CHANGE_MUTATION = /* GraphQL */ `
   mutation ProposeFieldMappingChange(
     $erpType: String!
     $message: String!
+    $fieldId: String
     $history: [ChatHistoryEntryInput!]
   ) {
-    proposeFieldMappingChange(erpType: $erpType, message: $message, history: $history) {
+    proposeFieldMappingChange(
+      erpType: $erpType
+      message: $message
+      fieldId: $fieldId
+      history: $history
+    ) {
       change {
         fieldId
         target
