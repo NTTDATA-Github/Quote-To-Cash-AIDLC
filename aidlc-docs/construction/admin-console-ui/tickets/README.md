@@ -7,7 +7,7 @@ Source: [ux-audit.md](../ux-audit.md). Each ticket below is a standalone markdow
 - **backend/** — needs real persistence, authorization, external integration, or server-side logic; several pair with a frontend ticket above.
 - **polish/** — a deliberate visual/UX polish pass (not bug fixes): design-system foundations, depth and motion, empty/loading states, and other "make it feel professional and crafted" work, scoped 2026-12-24 after the rest of this backlog was asked whether it would deliver that on its own (it doesn't — see [PL-01](polish/PL-01-design-foundations.md) onward).
 
-## Status as of 2026-12-26: 67 of 69 tickets closed (two partially)
+## Status as of 2026-12-26: 67 of 73 tickets closed (two partially)
 
 Reconciled against each ticket file's own `status:` frontmatter, not just this README's
 tables (a prior pass had let the tables drift stale relative to several already-closed
@@ -110,8 +110,45 @@ different strings, and nothing anywhere normalizes between them — confirmed by
 `document_backed_profiles.py` and grepping the whole `type_document` module for case
 normalization (none). A document an operator edits through the real console can never
 reach a real delivered order; BE-17's live wiring silently does nothing for it.
+Independently re-confirmed four separate ways during the strict walkthrough below (two
+direct GraphQL queries, the real Request Tester UI, and a real already-delivered order's
+own "technical request" view all showing the static default, never BE-30's seeded override).
 
-**BE-13 through BE-32 were added after the original gap
+### Found during a strict, feature-by-feature end-to-end walkthrough (2026-12-26)
+
+Driven as a real user over the real backend (not reading code first) — four more real
+findings, all independently reproduced live, not traced:
+
+- **[BE-33](backend/BE-33-wizard-signin-and-subsidiary-checks-not-real.md)** (**Critical**)
+  — the Connect wizard's "test sign-in" accepted a deliberately wrong password
+  ("Odoo accepted the login") and its subsidiary step accepted a nonexistent subsidiary ID
+  — both steps' own UI copy claims a real check happens; neither one does anything beyond
+  a length check and a save. The single most consequential finding of this pass: every
+  "Go live" this engagement has verified was verified on top of a wizard that cannot
+  actually fail these two checks, because it never tries.
+- **[BE-34](backend/BE-34-wizard-subsidiary-hardcoded-netsuite-kind.md)** (Medium) — found
+  in the same wizard run: a subsidiary added while connecting **Odoo** was saved with
+  `erpCompany.kind: "netsuite_subsidiary"` — hardcoded, regardless of the ERP actually
+  being connected.
+- **[BE-35](backend/BE-35-nav-badge-conflict-count-hardcoded.md)** (**High**) — the nav
+  bar's "N open" conflict count is `erpFx.consoleCounts = { openConflicts: 135 }`, a
+  hardcoded fixture, confirmed on a freshly reseeded backend with zero real conflicts
+  still showing "135 open." This is the exact "99+ hardcoded" count asked about at the
+  very start of this engagement; [FE-10](frontend/FE-10-nav-badge-invalidation.md) (closed)
+  only ever fixed the count's cache-invalidation timing, never the fact that the number
+  itself was never real.
+- **[FE-22](frontend/FE-22-copyid-invalid-dom-nesting.md)** (Low) — a real console error
+  (`validateDOMNesting`: `<details>`/`<summary>` inside a `<p>`) on every page using
+  `CopyId` (DS-04's own component), reproduced on Subsidiaries, Resellers, and Orders.
+
+Elsewhere in this pass, confirmed genuinely working, not just claimed: BE-25's "Go live"
+persisting a real connection; the subsidiary pending-move approval workflow end to end
+(request as one user, approve as another, self-approval correctly impossible); real
+server-side validation rejecting a connection reassignment that would violate
+"one connection per subsidiary"; the real literal search box finding and navigating to a
+real order; PL-06's mobile nav collapse and dark mode rendering cleanly together.
+
+**BE-13 through BE-35 were added after the original gap
 analysis**, from hands-on conversation and a production-readiness pass that followed it
 (testing the field-mapping chat panel live, walking the reseller order/quote lifecycle end
 to end, auditing what the config-engine migration left unfinished, a read-only audit of
@@ -175,6 +212,7 @@ tool, not a *polished* one — these were different problems, now both done.
 | [FE-19](frontend/FE-19-wire-ui-to-real-backend.md) | CLOSED — GraphQL client, Keycloak auth, VITE_DATA_SOURCE switch, role-gated routing | High |
 | [FE-20](frontend/FE-20-remove-product-matching-ui.md) | CLOSED — both product-matching surfaces removed, per BE-11/BE-16's "no catalog, ever" decision | Medium |
 | [FE-21](frontend/FE-21-wizard-assistant-entry-points.md) | CLOSED, partially and honestly — Field Mapping step gets the real chat panel; see ticket for the other step's scope note | Medium |
+| [FE-22](frontend/FE-22-copyid-invalid-dom-nesting.md) | OPEN (new) — `CopyId`'s details/summary is nested inside a `p`, a real console error on every page that uses it | Low |
 
 ## Backend
 
@@ -212,3 +250,6 @@ tool, not a *polished* one — these were different problems, now both done.
 | [BE-30](backend/BE-30-no-seed-data-for-type-documents.md) | CLOSED — real `sap-s4`/`netsuite`/`odoo` TypeDocuments seeded (both profiles), chat field resolution live-verified against them | Critical |
 | [BE-31](backend/BE-31-mapping-pages-still-fixture-only.md) | OPEN (new) — Field Mapping/Overview/Status Rules/Errors pages and the JSON/diff editor still read `mappingFixtures`, not the real backend BE-30 seeded | Medium |
 | [BE-32](backend/BE-32-type-document-erp-type-key-case-mismatch.md) | OPEN (new) — the UI/chat's lowercase `erpType` key and the registered connection's uppercase `erp_type` are never reconciled; a real document can never reach live delivery | High |
+| [BE-33](backend/BE-33-wizard-signin-and-subsidiary-checks-not-real.md) | OPEN (new) — the wizard's "test sign-in" and "check subsidiary ID" steps never actually check anything against the real ERP | Critical |
+| [BE-34](backend/BE-34-wizard-subsidiary-hardcoded-netsuite-kind.md) | OPEN (new) — a subsidiary added while connecting Odoo gets saved with `erpCompany.kind: "netsuite_subsidiary"`, hardcoded | Medium |
+| [BE-35](backend/BE-35-nav-badge-conflict-count-hardcoded.md) | OPEN (new) — the nav bar's "N open" conflict count is a hardcoded fixture (135), confirmed unchanged on a backend with zero real conflicts | High |
