@@ -167,6 +167,17 @@ only ERP type with an editable draft at test time):
    non-crashing fallback for exactly this case (BE-13's own acceptance criterion — "an
    ambiguous field... is never an exception").
 
+**Important correction, found 2026-12-26 while re-verifying BE-29**: queried the real
+`fieldMappings` GraphQL field directly against this same running backend and got `[]` for
+every ERP type — **this backend has no seeded type-document data at all** (see
+[BE-30](BE-30-no-seed-data-for-type-documents.md), filed from this finding). The 5 turns
+above are still an accurate account of what happened and prove the real LLM call/routing
+genuinely works — but `fields_by_id` was empty in every one of them, so the "4 of 5
+resolved the field correctly" framing overstates it: the model was reasoning fluently from
+message text alone, never from a real, resolvable field list. The one failure (turn 5) and
+BE-29's own fallback fix are both real and correctly built, but neither could ever be
+proven against real field-resolution until BE-30's seed gap is closed.
+
 **Net**: the stub-vs-real routing bug is fixed and proven — 4 of 5 turns got genuine,
 context-correct reasoning from the real model, and the 5th hit a documented, intentional
 honest-fallback path, not a regression to the stub. GPT-4o's own occasional field-

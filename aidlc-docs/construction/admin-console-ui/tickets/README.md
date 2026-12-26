@@ -7,26 +7,42 @@ Source: [ux-audit.md](../ux-audit.md). Each ticket below is a standalone markdow
 - **backend/** — needs real persistence, authorization, external integration, or server-side logic; several pair with a frontend ticket above.
 - **polish/** — a deliberate visual/UX polish pass (not bug fixes): design-system foundations, depth and motion, empty/loading states, and other "make it feel professional and crafted" work, scoped 2026-12-24 after the rest of this backlog was asked whether it would deliver that on its own (it doesn't — see [PL-01](polish/PL-01-design-foundations.md) onward).
 
-## Status as of 2026-12-25: 63 of 66 tickets closed (one partially)
+## Status as of 2026-12-26: 66 of 67 tickets closed (two partially)
 
 Reconciled against each ticket file's own `status:` frontmatter, not just this README's
 tables (a prior pass had let the tables drift stale relative to several already-closed
-tickets — fixed here). Only these are not fully closed:
+tickets — fixed here).
 
 - **[BE-24](backend/BE-24-mapping-assistant-falls-back-to-clarification.md)** — Closed,
   partial: the stub-vs-real routing bug is fixed and live-verified against a real
   GPT-4o-via-Foundry proposer (not the original "Claude via Foundry" — traced to
   `infra/azure`'s Terraform only ever provisioning an OpenAI-format model, no Claude
   deployment exists; switched providers to match what's actually deployed). One acceptance
-  criterion split out as **[BE-29](backend/BE-29-mapping-chat-no-field-id-scoping.md)**
-  (new) — the chat never sends a real `field_id`, relying on a text prefix and the model's
-  own memory, which a live 5-turn test showed is not fully reliable.
-- **[BE-28](backend/BE-28-retry-backoff-schedule-not-app-level.md)** (new) — the one piece
-  [BE-27](backend/BE-27-error-retry-settings-not-enforced.md) explicitly flagged as
-  separate, structural work and never actually filed until now: the Error Handling tab's
-  retry/backoff *schedule* has no app-level mechanism to apply it to (delivery retry timing
-  is fixed queue-redrive config today, not per-`erp_type` application logic).
-- **[BE-29](backend/BE-29-mapping-chat-no-field-id-scoping.md)** (new) — see BE-24 above.
+  criterion split out as **[BE-29](backend/BE-29-mapping-chat-no-field-id-scoping.md)**,
+  now itself closed.
+- **[BE-30](backend/BE-30-no-seed-data-for-type-documents.md)** (new, **Critical**, open)
+  — found while independently re-verifying BE-29's live claim: this environment's real
+  `TypeDocumentRepository` has **never been seeded with any field-mapping content, for
+  any ERP type, in either profile** — `fieldMappings(erpType: ...)` returns `[]` for
+  everything. Every Field Mapping/Status Rules/Errors page's rich-looking content ("v1
+  live," "Draft v2," a working "Unit price" calculation) is `mappingFixtures`, never the
+  real backend BE-08 through BE-29 all actually built — confirmed directly by querying the
+  real GraphQL API, not by reading the UI. This also means BE-24's and BE-29's own "live
+  verified" claims need the correction now recorded in both those tickets: the real LLM
+  calls and wiring genuinely work, but field *resolution* against real data has never
+  actually been exercised, because there was never any real data to resolve against.
+
+**[BE-28](backend/BE-28-retry-backoff-schedule-not-app-level.md)** and
+**[BE-29](backend/BE-29-mapping-chat-no-field-id-scoping.md)** — both new, both closed
+2026-12-25: BE-28 built the app-level retry-schedule sweep BE-27 had explicitly deferred;
+BE-29 wired the mapping chat's real `field_id` scoping (and fixed a real backend gap the
+live verification surfaced: the real LLM-backed proposer never used it as a fallback when
+the model's own answer didn't resolve — only the in-memory stub did). Both independently
+re-verified 2026-12-26: full test suite (820 backend, 161 UI) and lint all pass; the
+riskiest code claims in both (the fallback-only-not-override logic, the no-policy-path-
+unchanged guarantee, the no-race-with-the-queue guarantee, the attempt-sequence continue-
+vs-restart logic, the migration, the worker-role wiring) spot-checked directly and
+confirmed correct.
 
 Everything else below is closed — see each ticket's own `## Resolution`/`## Closed`
 section for what was actually built, what was deliberately left out (and why), and how it
@@ -64,14 +80,13 @@ GraphQL schema (`src/api/graphql/operator/`), plus two things found along the wa
 
 ## What's left
 
-1. **[BE-29](backend/BE-29-mapping-chat-no-field-id-scoping.md)** — wire the mapping chat's
-   real `field_id` scoping instead of relying on a text prefix and the model's own memory
-   (BE-24's stub-vs-real routing itself is fully fixed and live-verified).
-2. **[BE-28](backend/BE-28-retry-backoff-schedule-not-app-level.md)** (new) — decide the
-   retry-scheduling mechanism (app-level scheduler vs. a queue redelivery primitive) before
-   building it; real infrastructure work, not a quick wiring pass.
+**[BE-30](backend/BE-30-no-seed-data-for-type-documents.md)** (Critical) — seed real
+`TypeDocument` content for at least one ERP type, then re-verify BE-24/BE-29's chat
+behavior against it. This is the one thing standing between "the code is genuinely
+correct" (true, independently re-verified) and "the Field Mapping chat has actually been
+demonstrated working against real data" (not yet true, in this environment).
 
-Nothing else is pending. **BE-13 through BE-29 were added after the original gap
+**BE-13 through BE-30 were added after the original gap
 analysis**, from hands-on conversation and a production-readiness pass that followed it
 (testing the field-mapping chat panel live, walking the reseller order/quote lifecycle end
 to end, auditing what the config-engine migration left unfinished, a read-only audit of
@@ -167,5 +182,6 @@ tool, not a *polished* one — these were different problems, now both done.
 | [BE-25](backend/BE-25-golive-creates-nothing.md) | CLOSED — "Go live" now creates a real, persisted `ErpInstance` via `createConnectionFromDraft` | Critical |
 | [BE-26](backend/BE-26-instance-override-draft-clobbers-live.md) | CLOSED — instance overrides got the same draft/live/retired split as type documents, fixing the clobber bug | High |
 | [BE-27](backend/BE-27-error-retry-settings-not-enforced.md) | CLOSED, partial by design — error-action rules wired to live delivery; retry/backoff schedule split out as BE-28 | Medium |
-| [BE-28](backend/BE-28-retry-backoff-schedule-not-app-level.md) | OPEN (new) — retry/backoff schedule has no app-level mechanism to apply it to; real infra work, needs a decision first | Medium |
-| [BE-29](backend/BE-29-mapping-chat-no-field-id-scoping.md) | OPEN (new) — mapping chat never sends a real field_id; relies on a text prefix and the model's own memory, shown unreliable live | Medium |
+| [BE-28](backend/BE-28-retry-backoff-schedule-not-app-level.md) | CLOSED — app-level retry sweep (`RetrySweeper`/`RetryScheduler`, new `next_retry_at` column); no live schedule leaves delivery unchanged | Medium |
+| [BE-29](backend/BE-29-mapping-chat-no-field-id-scoping.md) | CLOSED — real `fieldId` sent as a GraphQL variable; also fixed the real proposer never using it as a fallback (only the stub did) | Medium |
+| [BE-30](backend/BE-30-no-seed-data-for-type-documents.md) | OPEN (new) — no ERP type document has ever been seeded with real field-mapping data, in any profile; the UI's rich field lists are all fixture | Critical |
